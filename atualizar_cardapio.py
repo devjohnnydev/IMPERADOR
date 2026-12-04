@@ -87,6 +87,9 @@ def aplicar(estado: dict) -> dict:
         base = existentes.get(iid) or {"id": iid, "image": fotos.get(foto_de, ""), "targetMarkup": 100}
         base.update({"categoryId": cat, "name": nome, "description": desc, "price": preco,
                      "badge": selo, "available": True})
+        # foto própria do item (public/cardapio); mantém foto enviada pelo painel (/uploads/...)
+        if not str(base.get("image") or "").startswith("/uploads/"):
+            base["image"] = f"/cardapio/{iid}.jpg"
         base.pop("oldPrice", None)
         novos.append(base)
     estado["menuItems"] = novos + [i for i in itens if i.get("id") not in IDS_NOVOS]
