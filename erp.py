@@ -155,6 +155,32 @@ def garantir_erp(estado: Dict) -> bool:
             except ValueError:
                 o["ts"] = _agora()
             alterou = True
+    if _migrar_instagram(estado):
+        alterou = True
+    return alterou
+
+
+INSTAGRAM_OFICIAL = "@imperador_loungebar__"
+INSTAGRAM_OFICIAL_URL = "https://www.instagram.com/imperador_loungebar__/"
+
+
+def _migrar_instagram(estado: Dict) -> bool:
+    """Troca o Instagram antigo (@imperadorloungebar) pelo oficial do bar.
+    Só mexe no valor antigo: se alguém configurar outro perfil pelo painel, ele é mantido."""
+    antigo = _re_ids.compile(r"^@?imperadorloungebar$|instagram\.com/imperadorloungebar(/|\?|$)", _re_ids.I)
+    alterou = False
+    s = estado.setdefault("settings", {})
+    if antigo.search(str(s.get("instagram") or "")):
+        s["instagram"] = INSTAGRAM_OFICIAL
+        alterou = True
+    cfg = s.get("instagramConfig")
+    if isinstance(cfg, dict) and antigo.search(str(cfg.get("profileUrl") or "")):
+        cfg["profileUrl"] = INSTAGRAM_OFICIAL_URL
+        alterou = True
+    links = (estado.get("home") or {}).get("links")
+    if isinstance(links, dict) and antigo.search(str(links.get("instagram") or "")):
+        links["instagram"] = INSTAGRAM_OFICIAL_URL
+        alterou = True
     return alterou
 
 
