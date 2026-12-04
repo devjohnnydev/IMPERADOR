@@ -72,50 +72,64 @@
  ],
  "categories": [
   {
-   "id": "destaques",
-   "name": "Destaques & Promoções",
-   "icon": "🔥",
+   "id": "combos",
+   "name": "Combos",
+   "icon": "🍾",
    "order": 1,
    "station": "bar",
-   "description": "Os campeões de vendas da noite e combos especiais Happy Hour"
+   "description": "Todo combo acompanha 5 Red Bull, 5 gelos de coco (saquinho) e 1 saco de gelo (opcional)."
+  },
+  {
+   "id": "doses",
+   "name": "Doses",
+   "icon": "🍹",
+   "order": 2,
+   "description": "Doses de gin, whiskey e vodka."
+  },
+  {
+   "id": "cervejas",
+   "name": "Cervejas & Baldes",
+   "icon": "🍺",
+   "order": 3,
+   "station": "bar",
+   "description": "Cerveja lata 269ml, long necks e balde com 10 latas."
   },
   {
    "id": "tabacaria",
-   "name": "Tabacaria & Narguilé (Rosh)",
+   "name": "Narguilé",
    "icon": "💨",
-   "order": 2,
+   "order": 4,
    "station": "tabacaria",
-   "description": "Sessões completas, Rosh avulso (Ziggy, Zomo, Adalya, Nay, Onix), Mix da Casa e Insumos"
+   "description": "Rosh de narguilé."
   },
   {
-   "id": "combos",
-   "name": "Combos & Garrafas VIP",
-   "icon": "🍾",
-   "order": 3,
+   "id": "bebidas",
+   "name": "Água & Energéticos",
+   "icon": "⚡",
+   "order": 5,
+   "description": "Água mineral, Red Bull e Monster."
+  },
+  {
+   "id": "destaques",
+   "name": "Destaques & Promoções",
+   "icon": "🔥",
+   "order": 101,
    "station": "bar",
-   "description": "Combos de Gin, Whisky 12 Anos, Vodka Premium e Espumantes com Energéticos e Gelo de Coco"
+   "description": "Os campeões de vendas da noite e combos especiais Happy Hour"
   },
   {
    "id": "drinks",
    "name": "Drinks Autorais & Caipirinhas",
    "icon": "🍹",
-   "order": 4,
+   "order": 104,
    "station": "bar",
    "description": "Coquetelaria Imperial, Gin Tônica Especiarias, Moscow Mule e Caipiroskas de Frutas Frescas"
-  },
-  {
-   "id": "cervejas",
-   "name": "Cervejas, Baldes & Energéticos",
-   "icon": "🍺",
-   "order": 5,
-   "station": "bar",
-   "description": "Baldes trincando de Heineken, Corona, Spaten, Original 600ml, Beats e Red Bull"
   },
   {
    "id": "porcoes",
    "name": "Porções, Chapas & Petiscos",
    "icon": "🍟",
-   "order": 6,
+   "order": 106,
    "station": "cozinha",
    "description": "Gastronomia de Lounge: Picanha na Chapa, Batata Suprema Cheddar & Bacon, Coxinha sem Massa e Tábuas"
   },
@@ -123,7 +137,7 @@
    "id": "burgers",
    "name": "Burgers & Lanches Artesanais",
    "icon": "🍔",
-   "order": 7,
+   "order": 107,
    "station": "cozinha",
    "description": "Blend bovino suculento na brasa, queijo derretido e batata rústica"
   },
@@ -131,12 +145,188 @@
    "id": "sobremesas",
    "name": "Sobremesas & Sem Álcool",
    "icon": "🍫",
-   "order": 8,
+   "order": 108,
    "station": "bar",
    "description": "Petit Gâteau, Soda Italiana, Sucos Naturais, Refrigerantes e Águas"
   }
  ],
  "menuItems": [
+  {
+   "id": "imp-combo-beefeater",
+   "image": "https://images.unsplash.com/photo-1551024709-8f23befc6f87?auto=format&fit=crop&w=800&q=80",
+   "targetMarkup": 100,
+   "categoryId": "combos",
+   "name": "Combo Beefeater Gin",
+   "description": "Garrafa + 5 Red Bull + 5 gelos de coco (saquinho) + 1 saco de gelo (opcional)",
+   "price": 220.0,
+   "badge": "Combo",
+   "available": true
+  },
+  {
+   "id": "imp-combo-jack",
+   "image": "https://images.unsplash.com/photo-1569529465841-dfecdab7503b?auto=format&fit=crop&w=800&q=80",
+   "targetMarkup": 100,
+   "categoryId": "combos",
+   "name": "Combo Jack Daniel's Tradicional",
+   "description": "Garrafa + 5 Red Bull + 5 gelos de coco (saquinho) + 1 saco de gelo (opcional)",
+   "price": 240.0,
+   "badge": "Combo",
+   "available": true
+  },
+  {
+   "id": "imp-combo-absolut",
+   "image": "https://images.unsplash.com/photo-1514362545857-3bc16c4c7d1b?auto=format&fit=crop&w=800&q=80",
+   "targetMarkup": 100,
+   "categoryId": "combos",
+   "name": "Combo Absolut Vodka",
+   "description": "Garrafa + 5 Red Bull + 5 gelos de coco (saquinho) + 1 saco de gelo (opcional)",
+   "price": 210.0,
+   "badge": "Combo",
+   "available": true
+  },
+  {
+   "id": "imp-combo-tanqueray",
+   "image": "https://images.unsplash.com/photo-1551024709-8f23befc6f87?auto=format&fit=crop&w=800&q=80",
+   "targetMarkup": 100,
+   "categoryId": "combos",
+   "name": "Combo Tanqueray Gin",
+   "description": "Garrafa + 5 Red Bull + 5 gelos de coco (saquinho) + 1 saco de gelo (opcional)",
+   "price": 230.0,
+   "badge": "Combo",
+   "available": true
+  },
+  {
+   "id": "imp-dose-beefeater",
+   "image": "https://images.unsplash.com/photo-1551538827-9c037cb4f32a?auto=format&fit=crop&w=800&q=80",
+   "targetMarkup": 100,
+   "categoryId": "doses",
+   "name": "Dose Beefeater Gin",
+   "description": "Dose de gin Beefeater.",
+   "price": 45.0,
+   "badge": "",
+   "available": true
+  },
+  {
+   "id": "imp-dose-jack",
+   "image": "https://images.unsplash.com/photo-1569529465841-dfecdab7503b?auto=format&fit=crop&w=800&q=80",
+   "targetMarkup": 100,
+   "categoryId": "doses",
+   "name": "Dose Jack Daniel's Tradicional",
+   "description": "Dose de whiskey Jack Daniel's Tradicional.",
+   "price": 50.0,
+   "badge": "",
+   "available": true
+  },
+  {
+   "id": "imp-dose-absolut",
+   "image": "https://images.unsplash.com/photo-1514362545857-3bc16c4c7d1b?auto=format&fit=crop&w=800&q=80",
+   "targetMarkup": 100,
+   "categoryId": "doses",
+   "name": "Dose Absolut Vodka",
+   "description": "Dose de vodka Absolut.",
+   "price": 40.0,
+   "badge": "",
+   "available": true
+  },
+  {
+   "id": "imp-dose-tanqueray",
+   "image": "https://images.unsplash.com/photo-1551538827-9c037cb4f32a?auto=format&fit=crop&w=800&q=80",
+   "targetMarkup": 100,
+   "categoryId": "doses",
+   "name": "Dose Tanqueray Gin",
+   "description": "Dose de gin Tanqueray.",
+   "price": 45.0,
+   "badge": "",
+   "available": true
+  },
+  {
+   "id": "imp-cerveja-lata",
+   "image": "https://images.unsplash.com/photo-1535958636474-b021ee887b13?auto=format&fit=crop&w=800&q=80",
+   "targetMarkup": 100,
+   "categoryId": "cervejas",
+   "name": "Cerveja Lata 269ml",
+   "description": "Cerveja em lata 269ml.",
+   "price": 6.0,
+   "badge": "",
+   "available": true
+  },
+  {
+   "id": "imp-corona",
+   "image": "https://images.unsplash.com/photo-1608270196042-a8690097e270?auto=format&fit=crop&w=800&q=80",
+   "targetMarkup": 100,
+   "categoryId": "cervejas",
+   "name": "Cerveja Corona Long Neck",
+   "description": "Corona Extra long neck.",
+   "price": 10.0,
+   "badge": "",
+   "available": true
+  },
+  {
+   "id": "imp-heineken",
+   "image": "https://images.unsplash.com/photo-1618885472179-5e474019f2a9?auto=format&fit=crop&w=800&q=80",
+   "targetMarkup": 100,
+   "categoryId": "cervejas",
+   "name": "Cerveja Heineken Long Neck",
+   "description": "Heineken long neck.",
+   "price": 10.0,
+   "badge": "",
+   "available": true
+  },
+  {
+   "id": "imp-balde-cerveja",
+   "image": "https://images.unsplash.com/photo-1608270196042-a8690097e270?auto=format&fit=crop&w=800&q=80",
+   "targetMarkup": 100,
+   "categoryId": "cervejas",
+   "name": "Balde de Cerveja (10 latas 269ml)",
+   "description": "Balde com 10 latas de cerveja 269ml no gelo.",
+   "price": 55.0,
+   "badge": "Promoção",
+   "available": true
+  },
+  {
+   "id": "imp-rosh",
+   "image": "https://images.unsplash.com/photo-1527661591475-527312dd65f5?auto=format&fit=crop&w=800&q=80",
+   "targetMarkup": 100,
+   "categoryId": "tabacaria",
+   "name": "Rosh Narguilé",
+   "description": "Rosh de narguilé.",
+   "price": 20.0,
+   "badge": "",
+   "available": true
+  },
+  {
+   "id": "imp-agua",
+   "image": "https://images.unsplash.com/photo-1622483767028-3f66f32aef97?auto=format&fit=crop&w=800&q=80",
+   "targetMarkup": 100,
+   "categoryId": "bebidas",
+   "name": "Água Mineral",
+   "description": "Água mineral.",
+   "price": 5.0,
+   "badge": "",
+   "available": true
+  },
+  {
+   "id": "imp-redbull",
+   "image": "https://images.unsplash.com/photo-1622543925917-763c34d1a86e?auto=format&fit=crop&w=800&q=80",
+   "targetMarkup": 100,
+   "categoryId": "bebidas",
+   "name": "Red Bull (Tradicional / Sabores)",
+   "description": "Energético Red Bull, tradicional ou sabores.",
+   "price": 12.0,
+   "badge": "",
+   "available": true
+  },
+  {
+   "id": "imp-monster",
+   "image": "https://images.unsplash.com/photo-1622543925917-763c34d1a86e?auto=format&fit=crop&w=800&q=80",
+   "targetMarkup": 100,
+   "categoryId": "bebidas",
+   "name": "Monster (Tradicional / Sabores)",
+   "description": "Energético Monster, tradicional ou sabores.",
+   "price": 10.0,
+   "badge": "",
+   "available": true
+  },
   {
    "id": "item-rosh-imperial-double",
    "categoryId": "destaques",
@@ -205,7 +395,8 @@
       }
      ]
     }
-   ]
+   ],
+   "available": false
   },
   {
    "id": "item-balde-heineken-6",
@@ -241,7 +432,8 @@
       }
      ]
     }
-   ]
+   ],
+   "available": false
   },
   {
    "id": "item-tabua-imperador-chapa",
@@ -295,7 +487,8 @@
       }
      ]
     }
-   ]
+   ],
+   "available": false
   },
   {
    "id": "item-sessao-simples",
@@ -342,7 +535,8 @@
       }
      ]
     }
-   ]
+   ],
+   "available": false
   },
   {
    "id": "item-troca-rosh-avulso",
@@ -389,7 +583,8 @@
       }
      ]
     }
-   ]
+   ],
+   "available": false
   },
   {
    "id": "item-rosh-abacaxi-natural",
@@ -424,7 +619,8 @@
       }
      ]
     }
-   ]
+   ],
+   "available": false
   },
   {
    "id": "item-tabacaria-kit-seda-pod",
@@ -463,7 +659,8 @@
       }
      ]
     }
-   ]
+   ],
+   "available": false
   },
   {
    "id": "item-carvao-extra",
@@ -479,7 +676,8 @@
    "badge": "Atendimento Mesa",
    "prepTime": "4 min",
    "image": "https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=800&q=80",
-   "options": []
+   "options": [],
+   "available": false
   },
   {
    "id": "item-combo-tanqueray",
@@ -523,7 +721,8 @@
       }
      ]
     }
-   ]
+   ],
+   "available": false
   },
   {
    "id": "item-combo-old-parr",
@@ -558,7 +757,8 @@
       }
      ]
     }
-   ]
+   ],
+   "available": false
   },
   {
    "id": "item-combo-jack-daniels",
@@ -593,7 +793,8 @@
       }
      ]
     }
-   ]
+   ],
+   "available": false
   },
   {
    "id": "item-combo-absolut",
@@ -609,7 +810,8 @@
    "badge": "Custo-Benefício",
    "prepTime": "4 min",
    "image": "https://images.unsplash.com/photo-1514362545857-3bc16c4c7d1b?auto=format&fit=crop&w=800&q=80",
-   "options": []
+   "options": [],
+   "available": false
   },
   {
    "id": "item-drink-imperador-gold",
@@ -625,7 +827,8 @@
    "badge": "Assinatura Imperador",
    "prepTime": "6 min",
    "image": "https://images.unsplash.com/photo-1536935338788-846bb9981813?auto=format&fit=crop&w=800&q=80",
-   "options": []
+   "options": [],
+   "available": false
   },
   {
    "id": "item-drink-gin-tropical",
@@ -664,7 +867,8 @@
       }
      ]
     }
-   ]
+   ],
+   "available": false
   },
   {
    "id": "item-moscow-mule",
@@ -680,7 +884,8 @@
    "badge": "Clássico",
    "prepTime": "5 min",
    "image": "https://images.unsplash.com/photo-1513558161293-cdaf765ed2fd?auto=format&fit=crop&w=800&q=80",
-   "options": []
+   "options": [],
+   "available": false
   },
   {
    "id": "item-caipiroska-imperial",
@@ -745,7 +950,8 @@
       }
      ]
     }
-   ]
+   ],
+   "available": false
   },
   {
    "id": "item-balde-corona-6",
@@ -761,7 +967,8 @@
    "badge": "Com Limão",
    "prepTime": "3 min",
    "image": "https://images.unsplash.com/photo-1608270196042-a8690097e270?auto=format&fit=crop&w=800&q=80",
-   "options": []
+   "options": [],
+   "available": false
   },
   {
    "id": "item-heineken-avulsa",
@@ -777,7 +984,8 @@
    "badge": "Trincando",
    "prepTime": "2 min",
    "image": "https://images.unsplash.com/photo-1618885472179-5e474019f2a9?auto=format&fit=crop&w=800&q=80",
-   "options": []
+   "options": [],
+   "available": false
   },
   {
    "id": "item-cerveja-original-600",
@@ -793,7 +1001,8 @@
    "badge": "600ml",
    "prepTime": "2 min",
    "image": "https://images.unsplash.com/photo-1535958636474-b021ee887b13?auto=format&fit=crop&w=800&q=80",
-   "options": []
+   "options": [],
+   "available": false
   },
   {
    "id": "item-redbull-lata",
@@ -836,7 +1045,8 @@
       }
      ]
     }
-   ]
+   ],
+   "available": false
   },
   {
    "id": "item-batata-suprema",
@@ -871,7 +1081,8 @@
       }
      ]
     }
-   ]
+   ],
+   "available": false
   },
   {
    "id": "item-coxinha-sem-massa",
@@ -887,7 +1098,8 @@
    "badge": "Imperdível",
    "prepTime": "12 min",
    "image": "https://images.unsplash.com/photo-1626082927389-6cd097cdc6ec?auto=format&fit=crop&w=800&q=80",
-   "options": []
+   "options": [],
+   "available": false
   },
   {
    "id": "item-file-gorgonzola",
@@ -903,7 +1115,8 @@
    "badge": "Gastronomia VIP",
    "prepTime": "16 min",
    "image": "https://images.unsplash.com/photo-1600891964092-4316c288032e?auto=format&fit=crop&w=800&q=80",
-   "options": []
+   "options": [],
+   "available": false
   },
   {
    "id": "item-dadinho-tapioca",
@@ -919,7 +1132,8 @@
    "badge": "Vegetariano",
    "prepTime": "10 min",
    "image": "https://images.unsplash.com/photo-1541592106381-b31e9677c0e5?auto=format&fit=crop&w=800&q=80",
-   "options": []
+   "options": [],
+   "available": false
   },
   {
    "id": "item-isca-frango-crocante",
@@ -935,7 +1149,8 @@
    "badge": "Super Crocante",
    "prepTime": "13 min",
    "image": "https://images.unsplash.com/photo-1562967914-608f82629710?auto=format&fit=crop&w=800&q=80",
-   "options": []
+   "options": [],
+   "available": false
   },
   {
    "id": "item-burger-imperador-duplo",
@@ -966,7 +1181,8 @@
       }
      ]
     }
-   ]
+   ],
+   "available": false
   },
   {
    "id": "item-petit-gateau",
@@ -982,7 +1198,8 @@
    "badge": "Sobremesa",
    "prepTime": "9 min",
    "image": "https://images.unsplash.com/photo-1624353365286-3f8d62daad51?auto=format&fit=crop&w=800&q=80",
-   "options": []
+   "options": [],
+   "available": false
   },
   {
    "id": "item-soda-italiana",
@@ -1021,7 +1238,8 @@
       }
      ]
     }
-   ]
+   ],
+   "available": false
   },
   {
    "id": "item-agua-refri",
@@ -1064,7 +1282,8 @@
       }
      ]
     }
-   ]
+   ],
+   "available": false
   }
  ],
  "tables": [

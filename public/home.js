@@ -339,8 +339,9 @@ const ImperadorHome = (() => {
   // URL: #cardapio/<id-da-categoria>
   // ==========================================================================
   function siteCategories() {
+    const ativos = new Set((S().menuItems || []).filter(i => i.available !== false).map(i => i.categoryId));
     return [...(S().categories || [])]
-      .filter(c => !c.hiddenOnSite)
+      .filter(c => !c.hiddenOnSite && ativos.has(c.id))
       .sort((a, b) => (a.order || 0) - (b.order || 0));
   }
 

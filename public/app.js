@@ -477,6 +477,12 @@ const ImperadorApp = (() => {
   // ==========================================================================
   // VISÃO 1: CARDÁPIO DIGITAL IMPERADOR
   // ==========================================================================
+  // Categorias com pelo menos um item ativo no cardápio
+  function visibleCategories() {
+    const ativos = new Set((state.menuItems || []).filter(i => i.available !== false).map(i => i.categoryId));
+    return [...(state.categories || [])].filter(c => ativos.has(c.id)).sort((a, b) => (a.order || 0) - (b.order || 0));
+  }
+
   function getFilteredCategoriesAndItems() {
     const query = (ui.searchQuery || '').trim().toLowerCase();
     const cats = [...(state.categories || [])].sort((a, b) => (a.order || 0) - (b.order || 0));
@@ -610,7 +616,7 @@ const ImperadorApp = (() => {
             <button class="cat-pill ${ui.activeCategory === 'all' ? 'active' : ''}" onclick="ImperadorApp.setCategoryFilter('all')">
               ✨ Tudo (${state.menuItems.length})
             </button>
-            ${state.categories.map(cat => `
+            ${visibleCategories().map(cat => `
               <button class="cat-pill ${ui.activeCategory === cat.id ? 'active' : ''}" onclick="ImperadorApp.setCategoryFilter('${cat.id}')">
                 <span>${cat.icon}</span>
                 <span>${escapeHtml(cat.name)}</span>
@@ -714,7 +720,7 @@ const ImperadorApp = (() => {
                 <span>✨</span>
                 <span>Todos os Produtos</span>
               </button>
-              ${state.categories.map(cat => `
+              ${visibleCategories().map(cat => `
                 <button class="tablet-cat-btn ${ui.activeCategory === cat.id ? 'active' : ''}" onclick="ImperadorApp.setCategoryFilter('${cat.id}')">
                   <span>${cat.icon}</span>
                   <span>${escapeHtml(cat.name)}</span>
