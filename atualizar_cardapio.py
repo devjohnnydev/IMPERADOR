@@ -61,8 +61,23 @@ IDS_NOVOS = {i[0] for i in ITENS}
 VERSAO_FOTOS = 2  # aumente ao gerar fotos novas (evita o navegador mostrar a foto antiga)
 
 
+INSTAGRAM = "@imperador_loungebar__"
+INSTAGRAM_URL = "https://www.instagram.com/imperador_loungebar__/"
+
+
+def aplicar_instagram(estado: dict) -> None:
+    """Perfil oficial do Instagram: @ do site, link do perfil e botão 'Seguir no Instagram'."""
+    s = estado.setdefault("settings", {})
+    s["instagram"] = INSTAGRAM
+    s.setdefault("instagramConfig", {})["profileUrl"] = INSTAGRAM_URL
+    home = estado.get("home")
+    if isinstance(home, dict) and isinstance(home.get("links"), dict) and "instagram" in home["links"]:
+        home["links"]["instagram"] = INSTAGRAM_URL
+
+
 def aplicar(estado: dict) -> dict:
     """Altera o estado: categorias e itens da tabela ativos, demais itens desativados."""
+    aplicar_instagram(estado)
     cats = estado.setdefault("categories", [])
     por_id = {c.get("id"): c for c in cats}
     novos_ids = {c["id"] for c in CATEGORIAS}
@@ -73,7 +88,7 @@ def aplicar(estado: dict) -> dict:
             cats.append(dict(nova))
     # categorias antigas vão para o fim (aparecem de novo se tiverem itens ativos)
     for c in cats:
-        if c.get("id") not in novos_ids:
+        if c.get("id") not in novos_ids and int(c.get("order") or 0) < 100:
             c["order"] = 100 + int(c.get("order") or 0)
     cats.sort(key=lambda c: int(c.get("order") or 0))
 

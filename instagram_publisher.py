@@ -25,7 +25,7 @@ def gerar_legenda_instagram(
     preco_antigo: float = 0.0,
     badge: str = "",
     nome_lounge: str = "IMPERADOR LOUNGE BAR",
-    instagram_handle: str = "@imperadorloungebar",
+    instagram_handle: str = "@imperador_loungebar__",
     endereco: str = "Av. Imperial, 300 - Centro",
     link_cardapio: str = "",
 ) -> str:

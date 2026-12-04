@@ -580,7 +580,7 @@ const ImperadorApp = (() => {
                 <span class="ig-gradient-badge">📸 INSTAGRAM & MURAL AO VIVO</span>
                 <span>Novidades & Promoções Postadas (${escapeHtml(s.instagram)})</span>
               </h3>
-              <a href="${escapeHtml((s.instagramConfig && s.instagramConfig.profileUrl) || 'https://www.instagram.com/imperadorloungebar/')}" target="_blank" rel="noopener" style="font-size:0.76rem;color:var(--gold-light);text-decoration:none;font-weight:700">
+              <a href="${escapeHtml((s.instagramConfig && s.instagramConfig.profileUrl) || 'https://www.instagram.com/imperador_loungebar__/')}" target="_blank" rel="noopener" style="font-size:0.76rem;color:var(--gold-light);text-decoration:none;font-weight:700">
                 Abrir Perfil no Instagram ↗
               </a>
             </div>
@@ -2737,7 +2737,7 @@ const ImperadorApp = (() => {
 
   function renderAdminInstagramTab() {
     const igCfg = state.settings.instagramConfig || {
-      profileUrl: 'https://www.instagram.com/imperadorloungebar/',
+      profileUrl: 'https://www.instagram.com/imperador_loungebar__/',
       autoPostNewProducts: true,
       autoPostPromotions: true,
       igUserId: '',
@@ -2752,7 +2752,7 @@ const ImperadorApp = (() => {
           <h2>📸 Central Automática: Tudo que Postar no Site ➔ Vai para o Instagram</h2>
           <p>Publique promoções, fotos da noite, combos de camarote ou novos Roshs no Site Principal e envie automaticamente para o Feed e Stories do Instagram.</p>
         </div>
-        <a href="${escapeHtml(igCfg.profileUrl || 'https://www.instagram.com/imperadorloungebar/')}" target="_blank" rel="noopener" class="btn-instagram" style="text-decoration:none">
+        <a href="${escapeHtml(igCfg.profileUrl || 'https://www.instagram.com/imperador_loungebar__/')}" target="_blank" rel="noopener" class="btn-instagram" style="text-decoration:none">
           📸 Abrir Instagram Oficial (${escapeHtml(state.settings.instagram)}) ↗
         </a>
       </div>
@@ -2869,7 +2869,7 @@ const ImperadorApp = (() => {
         <div class="form-grid">
           <div class="form-group">
             <label>Link do Perfil do Instagram</label>
-            <input type="text" id="igCfgProfileUrl" value="${escapeHtml(igCfg.profileUrl || 'https://www.instagram.com/imperadorloungebar/')}" />
+            <input type="text" id="igCfgProfileUrl" value="${escapeHtml(igCfg.profileUrl || 'https://www.instagram.com/imperador_loungebar__/')}" />
           </div>
           <div class="form-group">
             <label>Instagram Business Account ID (Meta Graph API)</label>
@@ -3081,7 +3081,7 @@ const ImperadorApp = (() => {
     }
 
     showToast('📋 Legenda copiada! Abrindo o Instagram para você publicar...', 'emerald');
-    const igUrl = (state.settings.instagramConfig && state.settings.instagramConfig.profileUrl) || 'https://www.instagram.com/imperadorloungebar/';
+    const igUrl = (state.settings.instagramConfig && state.settings.instagramConfig.profileUrl) || 'https://www.instagram.com/imperador_loungebar__/';
     window.open(igUrl, '_blank');
   }
 

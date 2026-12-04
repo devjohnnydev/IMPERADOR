@@ -43,7 +43,7 @@ def _dados_padrao() -> Dict[str, Any]:
             "brandName": "IMPERADOR LOUNGE BAR",
             "brandSubtitle": "Lounge • Tabacaria • Gastrobar • Drinks Autorais",
             "tagline": "A Experiência Imperial inspirada no melhor estilo Lounge & Tabacaria",
-            "instagram": "@imperadorloungebar",
+            "instagram": "@imperador_loungebar__",
             "referenceNote": "Cardápio Digital Imperador",
             "address": "Av. Imperial, 300 - Centro • Lounge & Deck VIP",
             "openingHours": "Terça a Domingo • 17:00 às 04:00",
@@ -61,7 +61,7 @@ def _dados_padrao() -> Dict[str, Any]:
             "heroCoverUrl": "https://images.unsplash.com/photo-1514933651103-005eec06c04b?auto=format&fit=crop&w=1400&q=80",
             "adminPin": "1234",
             "instagramConfig": {
-                "profileUrl": "https://www.instagram.com/imperadorloungebar/",
+                "profileUrl": "https://www.instagram.com/imperador_loungebar__/",
                 "autoPostNewProducts": True,
                 "autoPostPromotions": True,
                 "igUserId": "",
@@ -657,7 +657,7 @@ def _dados_padrao() -> Dict[str, Any]:
             {"id": "FIX-03", "name": "Água, Esgoto & Gás Industrial Cozinha", "category": "Utilidades", "dueDate": "Dia 18", "amount": 460.00, "status": "pago", "notes": "Sabesp + Recarga cilindro GLP P45"},
             {"id": "FIX-04", "name": "Internet Fibra 1Gbps Dedicada (Wi-Fi Clientes + Tablets PIX)", "category": "Tecnologia", "dueDate": "Dia 20", "amount": 199.90, "status": "pago", "notes": "Link principal + roteador Mesh"},
             {"id": "FIX-05", "name": "Contabilidade, Alvará & Taxas Municipais", "category": "Jurídico & Contábil", "dueDate": "Dia 25", "amount": 450.00, "status": "pendente", "notes": "Honorários contábeis + Simples Nacional"},
-            {"id": "FIX-06", "name": "Marketing Instagram (@imperadorloungebar) & Fotógrafo Fim de Semana", "category": "Marketing & Eventos", "dueDate": "Dia 05", "amount": 600.00, "status": "pago", "notes": "Tráfego pago regional + Reels do Lounge"},
+            {"id": "FIX-06", "name": "Marketing Instagram (@imperador_loungebar__) & Fotógrafo Fim de Semana", "category": "Marketing & Eventos", "dueDate": "Dia 05", "amount": 600.00, "status": "pago", "notes": "Tráfego pago regional + Reels do Lounge"},
         ],
         "historicalRevenueAdjustment": {
             "previousDaysRevenue": 24850.00,
