@@ -58,6 +58,7 @@ ITENS = [
     ("imp-monster", "bebidas", "Monster (Tradicional / Sabores)", "Energético Monster, tradicional ou sabores.", 10.00, "", "item-redbull-lata"),
 ]
 IDS_NOVOS = {i[0] for i in ITENS}
+VERSAO_FOTOS = 2  # aumente ao gerar fotos novas (evita o navegador mostrar a foto antiga)
 
 
 def aplicar(estado: dict) -> dict:
@@ -89,7 +90,7 @@ def aplicar(estado: dict) -> dict:
                      "badge": selo, "available": True})
         # foto própria do item (public/cardapio); mantém foto enviada pelo painel (/uploads/...)
         if not str(base.get("image") or "").startswith("/uploads/"):
-            base["image"] = f"/cardapio/{iid}.jpg"
+            base["image"] = f"/cardapio/{iid}.jpg?v={VERSAO_FOTOS}"
         base.pop("oldPrice", None)
         novos.append(base)
     estado["menuItems"] = novos + [i for i in itens if i.get("id") not in IDS_NOVOS]

@@ -12,7 +12,12 @@ import sys
 from PIL import Image, ImageDraw, ImageFilter
 
 W, H = 800, 600
-PASTA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "public", "cardapio")
+RAIZ = os.path.dirname(os.path.abspath(__file__))
+PASTA = os.path.join(RAIZ, "public", "cardapio")
+# Fotos reais dos produtos (opcional): fotos_cardapio/<produto>.png substitui o recorte da arte.
+# Garrafas em fundo branco são recortadas; CENAS são fotos de ambiente usadas inteiras.
+FOTOS = os.path.join(RAIZ, "fotos_cardapio")
+CENAS = {"corona", "balde"}
 
 # Recortes na arte original (1023 x 1537)
 BOX = {
@@ -68,7 +73,35 @@ def fundo():
     return bg
 
 
+def foto_sem_fundo(arquivo):
+    """Foto de produto em fundo branco -> recorte com transparência (preenche o branco a partir das bordas)."""
+    im = Image.open(arquivo).convert("RGB")
+    marca = (255, 0, 255)
+    w, h = im.size
+    pontos = [(x, y) for x in range(0, w, 8) for y in (0, h - 1)] + [(x, y) for y in range(0, h, 8) for x in (0, w - 1)]
+    for p in pontos:
+        r, g, b = im.getpixel(p)
+        if min(r, g, b) > 225:
+            ImageDraw.floodfill(im, p, marca, thresh=28)
+    alfa = Image.new("L", im.size, 255)
+    px, pa = im.load(), alfa.load()
+    for y in range(h):
+        for x in range(w):
+            if px[x, y] == marca:
+                pa[x, y] = 0
+                px[x, y] = (8, 7, 5)
+    alfa = alfa.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(1.2))
+    caixa = alfa.getbbox()
+    return im.crop(caixa), alfa.crop(caixa)
+
+
 def produto(img, nome, altura):
+    arquivo = os.path.join(FOTOS, nome + ".png")
+    if nome not in CENAS and os.path.exists(arquivo):
+        c, m = foto_sem_fundo(arquivo)
+        s = altura / c.height
+        tam = (max(1, int(c.width * s)), int(altura))
+        return c.resize(tam, Image.LANCZOS), m.resize(tam, Image.LANCZOS)
     c = img.crop(BOX[nome])
     s = altura / c.height
     c = c.resize((max(1, int(c.width * s)), int(altura)), Image.LANCZOS)
@@ -98,7 +131,25 @@ def gerar(arte):
     os.makedirs(PASTA, exist_ok=True)
     for item, (prod, combo) in ITENS.items():
         bg = fundo()
-        if prod == "balde":
+        cena = os.path.join(FOTOS, prod + ".png")
+        if prod in CENAS and os.path.exists(cena):
+            # foto de ambiente: ocupa o cartão inteiro (corte central 4:3)
+            f = Image.open(cena).convert("RGB")
+            # tira margens brancas
+            claro = f.convert("L").point(lambda v: 0 if v > 240 else 255)
+            l, t, r, b = claro.getbbox() or (0, 0, f.width, f.height)
+            f = f.crop((l + 4, t, r - 4, b))
+            # fundo: a própria foto ampliada, desfocada e escurecida
+            s = max(W / f.width, H / f.height)
+            g = f.resize((int(f.width * s + 1), int(f.height * s + 1)), Image.LANCZOS)
+            l, t = (g.width - W) // 2, (g.height - H) // 2
+            bg = g.crop((l, t, l + W, t + H)).filter(ImageFilter.GaussianBlur(28))
+            bg = Image.blend(bg, Image.new("RGB", (W, H), (8, 7, 5)), 0.45)
+            # frente: a foto inteira, sem cortar
+            s = min(W / f.width, H / f.height)
+            f = f.resize((int(f.width * s), int(f.height * s)), Image.LANCZOS)
+            bg.paste(f, ((W - f.width) // 2, (H - f.height) // 2))
+        elif prod == "balde":
             colar(bg, img, prod, 430, W / 2, H / 2 + 10)
         elif prod == "hookah":
             colar(bg, img, prod, 540, W / 2, H / 2)
