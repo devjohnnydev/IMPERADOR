@@ -18,6 +18,7 @@ Permissões: cada ação exige um nível mínimo no módulo (view < use < edit).
 import copy
 import secrets
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import auth
@@ -157,6 +158,28 @@ def garantir_erp(estado: Dict) -> bool:
             alterou = True
     if _migrar_instagram(estado):
         alterou = True
+    if _migrar_fotos_cardapio(estado):
+        alterou = True
+    return alterou
+
+
+FOTOS_CARDAPIO_VERSAO = 2
+
+
+def _migrar_fotos_cardapio(estado: Dict) -> bool:
+    """Itens da tabela de preços (imp-*) com foto provisória de banco de imagens recebem a
+    foto própria de public/cardapio. Fotos enviadas pelo painel (/uploads/) são mantidas."""
+    pasta = Path(__file__).resolve().parent / "public" / "cardapio"
+    alterou = False
+    for item in estado.get("menuItems", []) or []:
+        iid = str(item.get("id") or "")
+        img = str(item.get("image") or "")
+        if not iid.startswith("imp-") or not (pasta / f"{iid}.jpg").exists():
+            continue
+        if not img or img.startswith("https://images.unsplash.com/") or \
+                (img.startswith("/cardapio/") and img != f"/cardapio/{iid}.jpg?v={FOTOS_CARDAPIO_VERSAO}"):
+            item["image"] = f"/cardapio/{iid}.jpg?v={FOTOS_CARDAPIO_VERSAO}"
+            alterou = True
     return alterou
 
 
