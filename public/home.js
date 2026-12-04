@@ -693,7 +693,8 @@ const ImperadorHome = (() => {
     });
   }
 
-  async function uploadImageFile(file) {
+  // strict: não usa a imagem embutida se o servidor recusar (fotos do cardápio vão sempre para o banco)
+  async function uploadImageFile(file, strict = false) {
     const dataUrl = await resizeImageFile(file);
     try {
       const res = await fetch('/api/upload', {
@@ -704,8 +705,15 @@ const ImperadorHome = (() => {
       if (res.ok) {
         const j = await res.json();
         if (j && j.ok && j.url) return j.url;
+        if (strict) throw new Error((j && j.error) || 'O servidor não aceitou a foto.');
+      } else if (strict) {
+        const j = await res.json().catch(() => ({}));
+        throw new Error(j.error || 'Sem permissão para enviar fotos.');
       }
-    } catch (e) { /* servidor indisponível → usa imagem embutida */ }
+    } catch (e) {
+      if (strict) throw e;
+      /* servidor indisponível → usa imagem embutida */
+    }
     // Fallback offline: guarda a imagem (menor) dentro dos dados do site
     return await resizeImageFile(file, 1000, 0.78);
   }
@@ -1341,7 +1349,7 @@ const ImperadorHome = (() => {
 
   return {
     ensureHome, renderHome, renderCategoryPage, renderPriceList, filterPrices, isPricesHash, afterRenderHome, renderAdminSiteTab, scrollTo,
-    goHome, filterItems, categoryFromHash, setCategoryField, uploadCategoryCover,
+    pickFiles, uploadImageFile, goHome, filterItems, categoryFromHash, setCategoryField, uploadCategoryCover,
     openLightbox, closeLightbox, stepLightbox,
     setField, uploadHomeImage, move, removeItem, setBarCaption, addBarPhotos, replaceBarPhoto,
     importDish, openDishModal, setDishDraftImage, uploadDishDraft, saveDish,

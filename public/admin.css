@@ -661,4 +661,27 @@ body.tv-mode .ch-widget, body.tv-mode .dev-gear { display: none; }
 
 .adm-tv-cta small strong { display: inline; }
 .tv-sound-unlock { position: absolute; right: 22px; bottom: 84px; z-index: 40; display: inline-flex; align-items: center; gap: 8px; padding: 12px 18px; border-radius: 14px; border: 1px solid rgba(226,182,90,.5); background: rgba(20,22,32,.92); color: var(--adm-accent-2); font: inherit; font-weight: 650; cursor: pointer; animation: tvCallPulse 2s ease-in-out infinite; }
-body.tablet-mode .ch-widget { display: none; }
+body.tablet-mode .ch-fabs { display: none; }
+
+/* ---------- Cardápio do dia ---------- */
+.adm-dish-cat { margin-top: 22px; }
+.adm-dish-cat h4 small { font-weight: 500; color: var(--adm-muted, #9aa0ad); margin-left: 8px; font-size: .78rem; }
+.adm-dish-bulk { display: flex; gap: 8px; margin-left: auto; flex-wrap: wrap; }
+.adm-dish-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; }
+.adm-dish { border-radius: 16px; overflow: hidden; background: var(--adm-surface); border: 1px solid var(--adm-border); transition: opacity .2s, border-color .2s; }
+.adm-dish:hover { border-color: rgba(226,182,90,.35); }
+.adm-dish.off { opacity: .55; }
+.adm-dish.off .adm-dish-img img { filter: grayscale(1); }
+.adm-dish-img { position: relative; display: block; width: 100%; aspect-ratio: 4 / 3; padding: 0; border: 0; background: #11131b; cursor: pointer; overflow: hidden; }
+.adm-dish-img:disabled { cursor: default; }
+.adm-dish-img img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .4s; }
+.adm-dish-img:hover:not(:disabled) img { transform: scale(1.04); }
+.adm-dish-noimg { display: grid; place-items: center; height: 100%; color: rgba(255,255,255,.3); }
+.adm-dish-cam { position: absolute; left: 10px; bottom: 10px; display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 99px; font-size: .76rem; font-weight: 650; color: #1b1508; background: linear-gradient(135deg, #f3d58c, #e2b65a); box-shadow: 0 6px 16px rgba(0,0,0,.35); opacity: .92; }
+.adm-dish-tag { position: absolute; right: 8px; top: 8px; }
+.adm-dish-body { display: flex; align-items: center; gap: 10px; padding: 12px 14px 4px; }
+.adm-dish-body > div { flex: 1; min-width: 0; }
+.adm-dish-body strong { display: block; font-size: .9rem; line-height: 1.25; }
+.adm-dish-body small { color: var(--adm-accent-2, #e2b65a); font-weight: 700; }
+.adm-dish-state { padding: 0 14px 12px; font-size: .74rem; color: var(--adm-muted, #9aa0ad); }
+@media (max-width: 560px) { .adm-dish-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; } .adm-dish-cam { font-size: 0; padding: 7px; } }

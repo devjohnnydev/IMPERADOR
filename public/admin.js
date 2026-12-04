@@ -16,6 +16,7 @@ const ImperadorAdmin = (() => {
     { id: 'aprovacoes', label: 'Aprovações', icon: 'clipboard-check', group: 'Mercadorias', desc: 'Liberação das notas conferidas para o estoque' },
     { id: 'estoque', label: 'Estoque', icon: 'box', group: 'Mercadorias', desc: 'Depósito, bar (venda) e bar (uso/produção)' },
     { id: 'vendas', label: 'Vendas', icon: 'cart', group: 'Vendas', desc: 'PDV, pedidos das mesas e chamados' },
+    { id: 'cardapio', label: 'Cardápio do dia', icon: 'image', group: 'Vendas', perm: 'produtos', desc: 'Ligue o que tem hoje, desligue o que acabou e troque as fotos' },
     { id: 'produtos', label: 'Produtos & preços', icon: 'tag', group: 'Vendas', desc: 'Ficha técnica, custo e margem por produto' },
     { id: 'comissoes', label: 'Vendedores', icon: 'percent', group: 'Vendas', desc: 'Vendas por vendedor, por dia e por mês, e comissões' },
     { id: 'financeiro', label: 'Financeiro', icon: 'wallet', group: 'Gestão', desc: 'Resultado do mês, despesas fixas e folha' },
@@ -53,7 +54,8 @@ const ImperadorAdmin = (() => {
     recebimento: 'pendente', aprovacoes: 'pendente', estoque: 'posicao', estoqueQ: '', estoqueCat: '',
     vendas: 'abertos', vendasPeriodo: 'hoje', vendasVendedor: '', comissoesMes: thisMonth(),
     financeiro: 'resumo', financeiroMes: thisMonth(), site: 'home', produtosQ: '', produtosCat: '',
-    iam: 'usuarios', chatSel: '', reposicaoTodos: false, produtosDisp: 'todos', invQ: '', invMes: thisMonth()
+    iam: 'usuarios', chatSel: '', reposicaoTodos: false, produtosDisp: 'todos', invQ: '', invMes: thisMonth(),
+    cardapioFiltro: 'todos', cardapioQ: ''
   };
 
   function loadSession() {
@@ -72,6 +74,7 @@ const ImperadorAdmin = (() => {
   function isLoggedIn() { return !!(session && session.token && session.expiresAt > Date.now()); }
   function me() { return session && session.user; }
   function level(mod) {
+    mod = (MODULES.find(m => m.id === mod) || {}).perm || mod;
     const u = me();
     if (!u) return 0;
     if (u.isAdmin) return 3;
@@ -130,7 +133,7 @@ const ImperadorAdmin = (() => {
     });
     const oldCalls = new Set((prev.waiterCalls || []).map(x => x.id));
     (next.waiterCalls || []).filter(x => x.status === 'pendente' && !oldCalls.has(x.id))
-      .forEach(x => A().showToast(`${I('bell', 15)} <strong>${esc(x.tableId)}</strong>: ${esc(x.message)}`, 'gold'));
+      .forEach(x => A().showToast(`${I('bell', 15)} <strong>${esc(x.tableId)}${x.customerName ? ' · ' + esc(x.customerName) : ''}</strong>: ${esc(x.message)}`, 'gold'));
   }
   setInterval(async () => {
     if (!isLoggedIn() || A().getUi().viewMode !== 'admin' || document.hidden) return;
@@ -435,6 +438,7 @@ const ImperadorAdmin = (() => {
       case 'aprovacoes': return mAprovacoes();
       case 'estoque': return mEstoque();
       case 'vendas': return mVendas();
+      case 'cardapio': return mCardapio();
       case 'produtos': return mProdutos();
       case 'comissoes': return mComissoes();
       case 'financeiro': return mFinanceiro();
@@ -555,7 +559,7 @@ const ImperadorAdmin = (() => {
       if (calls.length) {
         parts.push(`<div class="adm-card adm-card-alert"><div class="adm-card-head"><h3>${I('bell', 18)} Chamados das mesas</h3><span class="adm-badge warn">${calls.length}</span></div>
           <div class="adm-calls">${calls.map(x => `
-            <div class="adm-call"><div><strong>${esc(x.tableId)}</strong><small>${esc(x.message)} · ${esc(x.createdAt)}</small></div>
+            <div class="adm-call"><div><strong>${esc(x.tableId)}${x.customerName ? ` · ${esc(x.customerName)}` : ''}</strong><small>${esc(x.message)} · ${esc(x.createdAt)}</small></div>
             <button class="adm-btn adm-btn-sm adm-btn-ok" onclick="ImperadorAdmin.act('chamado_resolver',{id:${jsq(x.id)}},{close:false})">${I('check', 15)} Atendido</button></div>`).join('')}
           </div></div>`);
       }
@@ -1723,6 +1727,76 @@ const ImperadorAdmin = (() => {
   }
 
   // --------------------------------------------------------------------------
+  // MÓDULO: CARDÁPIO DO DIA (ligar/desligar itens e trocar fotos)
+  // --------------------------------------------------------------------------
+  function mCardapio() {
+    const st = S();
+    const all = st.menuItems || [];
+    const q = view.cardapioQ.toLowerCase();
+    const f = view.cardapioFiltro;
+    const on = all.filter(i => i.available !== false);
+    const esg = on.filter(i => i.soldOut);
+    const edit = can('cardapio', 'use');
+    const match = (i) => (!q || String(i.name || '').toLowerCase().includes(q))
+      && (f === 'ligados' ? i.available !== false : f === 'desligados' ? i.available === false : true);
+    const cats = [...(st.categories || [])].sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+    const semCat = { id: '_outros', name: 'Outros' };
+    const grupos = [...cats, semCat].map(c => ({
+      c, itens: all.filter(i => (c.id === '_outros' ? !cats.some(x => x.id === i.categoryId) : i.categoryId === c.id) && match(i))
+    })).filter(g => g.itens.length);
+    const card = (i) => {
+      const off = i.available === false;
+      return `<div class="adm-dish ${off ? 'off' : ''}">
+        <button class="adm-dish-img" ${edit ? `onclick="ImperadorAdmin.trocarFoto(${jsq(i.id)})" title="Trocar foto"` : 'disabled'}>
+          ${i.image ? `<img src="${esc(i.image)}" alt="" loading="lazy" />` : `<span class="adm-dish-noimg">${I('image', 30)}</span>`}
+          ${edit ? `<span class="adm-dish-cam">${I('camera', 16)} Trocar foto</span>` : ''}
+          ${i.soldOut && !off ? '<span class="adm-pill bad adm-dish-tag">Esgotado no estoque</span>' : ''}
+        </button>
+        <div class="adm-dish-body">
+          <div><strong>${esc(i.name)}</strong><small>${brl(i.price)}</small></div>
+          ${edit ? `<label class="adm-switch" title="${off ? 'Desligado hoje' : 'Disponível hoje'}"><input type="checkbox" ${off ? '' : 'checked'} onchange="ImperadorAdmin.act('item_disponibilidade',{menuItemId:${jsq(i.id)},available:this.checked},{close:false})" /><span></span></label>`
+            : `<span class="adm-pill ${off ? 'bad' : 'ok'}">${off ? 'Fora' : 'Hoje'}</span>`}
+        </div>
+        <div class="adm-dish-state">${off ? 'Fora do cardápio' : 'Aparece para o cliente'}</div>
+      </div>`;
+    };
+    return `
+      <div class="adm-kpis">
+        ${kpi('Disponíveis hoje', on.length, 'Aparecem no site, QR, tablet e chat', 'check', 'tone-ok')}
+        ${kpi('Desligados', all.length - on.length, 'Ficam guardados para ligar quando quiser', 'eye')}
+        ${kpi('Esgotados no estoque', esg.length, esg.length ? 'Sem estoque no bar' : 'Nenhum', 'alert', esg.length ? 'tone-warn' : '')}
+      </div>
+      <div class="adm-note">${I('info', 16)} <span><strong>Ligue</strong> o que tem hoje e <strong>desligue</strong> o que acabou: muda na hora para o cliente. <strong>Toque na foto</strong> para trocar (tire com o celular ou escolha da galeria); ela fica salva no banco de dados.</span></div>
+      <div class="adm-toolbar">
+        ${tabs('cardapioFiltro', [['todos', 'Todos', all.length], ['ligados', 'Disponíveis', on.length], ['desligados', 'Desligados', all.length - on.length]])}
+        <div class="adm-search">${I('search', 16)}<input placeholder="Buscar item" value="${esc(view.cardapioQ)}" onchange="ImperadorAdmin.setView('cardapioQ', this.value)" /></div>
+      </div>
+      ${grupos.length ? grupos.map(g => `
+        <div class="adm-section-title adm-dish-cat"><h4>${esc(g.c.name)} <small>${g.itens.filter(i => i.available !== false).length}/${g.itens.length} ligados</small></h4>
+          ${edit ? `<div class="adm-dish-bulk">
+            <button class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ImperadorAdmin.act('itens_disponibilidade',{ids:${esc(JSON.stringify(g.itens.map(i => i.id)))},available:true},{close:false})">${I('check', 15)} Ligar todos</button>
+            <button class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ImperadorAdmin.act('itens_disponibilidade',{ids:${esc(JSON.stringify(g.itens.map(i => i.id)))},available:false},{close:false})">${I('x', 15)} Desligar todos</button>
+          </div>` : ''}
+        </div>
+        <div class="adm-dish-grid">${g.itens.map(card).join('')}</div>`).join('')
+        : `<div class="adm-empty">${I('search', 30)}<p>Nenhum item encontrado.</p></div>`}`;
+  }
+
+  async function trocarFoto(id) {
+    const item = (S().menuItems || []).find(i => i.id === id);
+    if (!item || !window.ImperadorHome) return;
+    const files = await ImperadorHome.pickFiles(false);
+    if (!files.length) return;
+    A().showToast(`⏳ Enviando a foto de <strong>${esc(item.name)}</strong>...`);
+    try {
+      const url = await ImperadorHome.uploadImageFile(files[0], true);
+      await act('item_foto', { menuItemId: id, image: url }, { close: false });
+    } catch (e) {
+      A().showToast('❌ ' + esc(e.message || 'Não foi possível enviar a foto.'), 'danger');
+    }
+  }
+
+  // --------------------------------------------------------------------------
   // MÓDULO: PRODUTOS & PREÇOS (ficha técnica e margem)
   // --------------------------------------------------------------------------
   function mProdutos() {
@@ -1902,7 +1976,7 @@ const ImperadorAdmin = (() => {
         ${kpi('Total listado', brl(total), `${valid.length} pedido(s) no filtro`, 'receipt')}
       </div>` : ''}
       ${calls.length ? `<div class="adm-card adm-card-alert"><div class="adm-card-head"><h3>${I('bell', 18)} Chamados das mesas</h3></div><div class="adm-calls">${calls.map(x => `
-        <div class="adm-call"><div><strong>${esc(x.tableId)}</strong><small>${esc(x.message)} · ${esc(x.createdAt)}</small></div>
+        <div class="adm-call"><div><strong>${esc(x.tableId)}${x.customerName ? ` · ${esc(x.customerName)}` : ''}</strong><small>${esc(x.message)} · ${esc(x.createdAt)}</small></div>
         <button class="adm-btn adm-btn-sm adm-btn-ok" onclick="ImperadorAdmin.act('chamado_resolver',{id:${jsq(x.id)}},{close:false})">${I('check', 15)} Atendido</button></div>`).join('')}</div></div>` : ''}
       ${view.vendas === 'chat' ? `<div class="adm-toolbar">${tabs('vendas', [['abertos', 'Em aberto'], ['todos', 'Todos'], ['cancelados', 'Cancelados'], ['chat', 'Chat de pedidos', counts().chats]])}</div>${vendasChat()}` : `
       <div class="adm-toolbar">
@@ -2557,7 +2631,7 @@ const ImperadorAdmin = (() => {
   }
 
   return {
-    render, afterRender, isLoggedIn, me, can, level, applyServer, refresh, sessionInvalid: expire, setView, act, closeModal, openModal,
+    trocarFoto, render, afterRender, isLoggedIn, me, can, level, applyServer, refresh, sessionInvalid: expire, setView, act, closeModal, openModal,
     doLogin, logout, togglePass, openPasswordModal, savePassword,
     openReceipt, dSet, rowSet, rowNP, rowProduct, rowAdd, rowDel, saveReceipt, deleteReceipt, viewReceipt, reviewReceipt,
     openProduct, saveProduct, openTransfer, trRoute, trPreview, doTransfer, openAdjust,

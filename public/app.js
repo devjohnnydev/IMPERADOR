@@ -1166,6 +1166,8 @@ const ImperadorApp = (() => {
 
   // Chamados rápidos de Garçom / Carvão de Narguilé
   function triggerWaiterCall(type) {
+    // Abre o formulário com nome do cliente (a mesa do tablet já vem selecionada)
+    if (window.ImperadorChat && ImperadorChat.openCall) { ImperadorChat.openCall(type === 'carvao' ? 'carvao' : 'garcom'); return; }
     const now = new Date();
     const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const msg = type === 'carvao'

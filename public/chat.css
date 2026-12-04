@@ -14,7 +14,22 @@ body:has(.cart-floating-bar, .tablet-cart-panel) .ch-fab span { display: none; }
   transition: transform .2s, opacity .2s;
 }
 .ch-fab:hover { transform: translateY(-2px); }
-.ch-fab.hidden { opacity: 0; pointer-events: none; transform: scale(.9); }
+.ch-fab.hidden, .ch-fabs.hidden { opacity: 0; pointer-events: none; transform: scale(.9); }
+.ch-fabs { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; transition: opacity .2s, transform .2s; }
+.ch-fab-call { color: #fff; background: linear-gradient(135deg, #3a3f52, #1d2030); border: 1px solid rgba(226,182,90,.55); box-shadow: 0 14px 34px rgba(0,0,0,.4); }
+.ch-fab-call svg { color: #f3d58c; }
+.ch-motivos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ch-motivo input { position: absolute; opacity: 0; pointer-events: none; }
+.ch-motivo span { display: flex; align-items: center; gap: 7px; padding: 10px 11px; border-radius: 12px; font-size: .82rem; font-weight: 600; cursor: pointer; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.04); transition: .15s; }
+.ch-motivo input:checked + span { border-color: #e2b65a; background: rgba(226,182,90,.16); color: #f3d58c; }
+.ch-motivo input:focus-visible + span { outline: 2px solid #e2b65a; outline-offset: 2px; }
+.ch-call-done { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 12px; padding: 26px 22px; }
+.ch-call-done h3 { margin: 0; font-size: 1.25rem; }
+.ch-call-done p { margin: 0 0 6px; color: rgba(238,240,244,.78); line-height: 1.5; }
+.ch-call-ok { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; color: #10b981; background: rgba(16,185,129,.14); border: 1px solid rgba(16,185,129,.4); }
+.ch-call-done .ch-btn { width: 100%; }
+.ch-call-done .ch-btn:disabled { opacity: .55; cursor: default; }
+.ch-link { border: 0; background: none; color: rgba(238,240,244,.7); font: inherit; text-decoration: underline; cursor: pointer; }
 .ch-fab b { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px; background: #ef4444; color: #fff; font-size: .72rem; display: grid; place-items: center; }
 
 .ch-panel {

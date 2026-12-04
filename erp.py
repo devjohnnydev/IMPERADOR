@@ -574,6 +574,14 @@ def acao_chamado_resolver(estado: Dict, p: Dict, user: Dict) -> str:
     return "Chamado atendido."
 
 
+MOTIVOS_CHAMADO = {
+    "garcom": "Atendimento na mesa",
+    "pedido": "Quer fazer um pedido",
+    "conta": "Pediu a conta",
+    "carvao": "Troca de carvão / rosh",
+}
+
+
 def aplicar_sync_publico(estado: Dict, payload: Dict, user: Optional[Dict]) -> int:
     """Pedidos e chamados vindos do cardápio QR / tablet da mesa (sem login, ou com vendedor logado)."""
     adicionados = 0
@@ -614,10 +622,17 @@ def aplicar_sync_publico(estado: Dict, payload: Dict, user: Optional[Dict]) -> i
         ref = str((ch or {}).get("id") or "") if isinstance(ch, dict) else ""
         if not ID_SEGURO.fullmatch(ref) or ref in refs_ch:
             continue
+        tipo = ch.get("type") if ch.get("type") in MOTIVOS_CHAMADO else "garcom"
+        nome = _txt(ch.get("customerName"), 40)
+        obs = _txt(ch.get("note"), 120)
+        if "customerName" in ch:  # botão "Chamar atendente" (texto montado aqui)
+            mensagem = MOTIVOS_CHAMADO[tipo] + (f" — {obs}" if obs else "")
+        else:  # botões antigos do tablet
+            mensagem = _txt(ch.get("message"), 160) or MOTIVOS_CHAMADO[tipo]
         estado["waiterCalls"].insert(0, {
             "id": _id("CALL"), "clientRef": ref, "tableId": _txt(ch.get("tableId"), 40),
-            "type": "carvao" if ch.get("type") == "carvao" else "garcom",
-            "message": _txt(ch.get("message"), 160), "createdAt": _txt(ch.get("createdAt"), 10), "status": "pendente",
+            "customerName": nome, "type": tipo, "message": mensagem,
+            "createdAt": _agora()[11:16], "ts": _agora(), "status": "pendente",
         })
         refs_ch.add(ref)
         adicionados += 1
@@ -779,6 +794,35 @@ def acao_item_disponibilidade(estado: Dict, p: Dict, user: Dict) -> str:
         raise ErroNegocio("Item não encontrado.")
     item["available"] = bool(p.get("available"))
     return f"“{item['name']}” {'voltou para o cardápio' if item['available'] else 'saiu do cardápio (não aparece no site, tablet nem chat)'}."
+
+
+def acao_itens_disponibilidade(estado: Dict, p: Dict, user: Dict) -> str:
+    """Liga/desliga vários itens de uma vez (ex.: toda uma categoria no cardápio do dia)."""
+    ids = {str(i) for i in (p.get("ids") or []) if i}
+    if not ids:
+        raise ErroNegocio("Nenhum item selecionado.")
+    valor = bool(p.get("available"))
+    n = 0
+    for item in estado.get("menuItems", []):
+        if item.get("id") in ids and (item.get("available") is not False) != valor:
+            item["available"] = valor
+            n += 1
+    return f"{n} item(ns) {'ligado(s)' if valor else 'desligado(s)'} no cardápio."
+
+
+FOTO_OK = _re_ids.compile(r"^(/uploads/[A-Za-z0-9_.-]+|/cardapio/[A-Za-z0-9_.-]+(\?v=\d+)?|https://[^\s\"'<>]+)$")
+
+
+def acao_item_foto(estado: Dict, p: Dict, user: Dict) -> str:
+    """Troca a foto de um item do cardápio (a imagem já foi enviada para o banco via /api/upload)."""
+    item = next((i for i in estado.get("menuItems", []) if i.get("id") == p.get("menuItemId")), None)
+    if not item:
+        raise ErroNegocio("Item não encontrado.")
+    url = str(p.get("image") or "").strip()
+    if not FOTO_OK.match(url) or len(url) > 500:
+        raise ErroNegocio("Foto inválida. Envie a imagem novamente.")
+    item["image"] = url
+    return f"Foto de “{item['name']}” atualizada."
 
 
 def acao_item_do_produto(estado: Dict, p: Dict, user: Dict) -> str:
@@ -1159,6 +1203,8 @@ ACOES: Dict[str, Tuple[str, str, Callable]] = {
     "comissao_config": ("comissoes", "edit", acao_comissao_config),
     "pc_salvar": ("estoque", "edit", acao_pc_salvar),
     "item_disponibilidade": ("produtos", "use", acao_item_disponibilidade),
+    "itens_disponibilidade": ("produtos", "use", acao_itens_disponibilidade),
+    "item_foto": ("produtos", "use", acao_item_foto),
     "item_do_produto": ("produtos", "edit", acao_item_do_produto),
     "inv_iniciar": ("estoque", "edit", acao_inv_iniciar),
     "inv_contar": ("estoque", "use", acao_inv_contar),

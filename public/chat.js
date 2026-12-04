@@ -18,6 +18,16 @@ const ImperadorChat = (() => {
   let busy = false;
   let pollTimer = null;
   let localSeq = 0;
+  let mode = 'chat';          // 'chat' = pedido pelo chat · 'call' = chamar atendente
+  let callSent = null;        // {name, table, type, at}
+  let preType = 'garcom';
+  const CALL_KEY = 'IMPERADOR_CALL_NAME';
+  const MOTIVOS = [
+    ['garcom', 'Atendimento na mesa', 'bell'],
+    ['pedido', 'Fazer um pedido', 'utensils'],
+    ['conta', 'Fechar a conta', 'receipt'],
+    ['carvao', 'Trocar carvão', 'flame']
+  ];
 
   function load() {
     try {
@@ -71,21 +81,106 @@ const ImperadorChat = (() => {
     const box = document.getElementById('chWidget');
     if (!box) return;
     box.innerHTML = `
-      <button class="ch-fab ${open ? 'hidden' : ''}" onclick="ImperadorChat.toggle(true)" aria-label="Fazer pedido pelo chat">
-        ${I('chat', 20)}<span>Pedir pelo chat</span>${unread ? `<b>${unread}</b>` : ''}
-      </button>
+      <div class="ch-fabs ${open ? 'hidden' : ''}">
+        <button class="ch-fab ch-fab-call" onclick="ImperadorChat.openCall()" aria-label="Chamar atendente na mesa">
+          ${I('bell', 20)}<span>Chamar atendente</span>
+        </button>
+        <button class="ch-fab" onclick="ImperadorChat.openChat()" aria-label="Fazer pedido pelo chat">
+          ${I('chat', 20)}<span>Pedir pelo chat</span>${unread ? `<b>${unread}</b>` : ''}
+        </button>
+      </div>
       <section class="ch-panel ${open ? 'open' : ''}" role="dialog" aria-label="Chat de pedidos">
         <header class="ch-head">
           <span class="ch-head-icon">${I('crown', 18)}</span>
+          ${mode === 'call' ? `<div><strong>Chamar atendente</strong><small>Um atendente vai até a sua mesa</small></div>` : `
           <div><strong>Pedido pelo chat</strong><small>${conv ? `${esc(conv.name)} · ${esc(conv.table)}` : 'Atendimento na sua mesa'}</small></div>
-          ${conv ? `<button class="ch-icon" title="Nova conversa" onclick="ImperadorChat.reset()">${I('refresh', 16)}</button>` : ''}
+          ${conv ? `<button class="ch-icon" title="Nova conversa" onclick="ImperadorChat.reset()">${I('refresh', 16)}</button>` : ''}`}
           <button class="ch-icon" title="Fechar" onclick="ImperadorChat.toggle(false)">${I('x', 18)}</button>
         </header>
-        ${conv ? conversation() : startForm()}
+        ${mode === 'call' ? callView() : conv ? conversation() : startForm()}
       </section>`;
     if (open && conv) {
       const list = box.querySelector('.ch-msgs');
       if (list) list.scrollTop = list.scrollHeight;
+    }
+  }
+
+  function tableField(id) {
+    const st = A().getState();
+    const ui = A().getUi();
+    const tables = st.tables || [];
+    const fixed = ui.viewMode === 'tablet' || new URLSearchParams(location.search).get('mesa');
+    const pre = (fixed && ui.selectedTable) || (callSent && callSent.table) || (conv && conv.table) || '';
+    return tables.length ? `<select id="${id}" required>
+        <option value="">Selecione a mesa</option>
+        ${tables.map(t => `<option value="${esc(t.id)}" ${t.id === pre ? 'selected' : ''}>${esc(t.id)}${t.area ? ' — ' + esc(t.area) : ''}</option>`).join('')}
+      </select>` : `<input id="${id}" required inputmode="numeric" placeholder="Ex.: 12" value="${esc(pre)}" />`;
+  }
+
+  function savedName() {
+    try { return localStorage.getItem(CALL_KEY) || (conv && conv.name) || ''; } catch (e) { return ''; }
+  }
+
+  function callView() {
+    if (callSent) {
+      const wait = Math.max(0, 30 - Math.floor((Date.now() - callSent.at) / 1000));
+      const motivo = (MOTIVOS.find(m => m[0] === callSent.type) || MOTIVOS[0])[1];
+      return `
+        <div class="ch-call-done">
+          <span class="ch-call-ok">${I('check', 30)}</span>
+          <h3>Pronto, ${esc(callSent.name)}!</h3>
+          <p>Já avisamos a equipe: <strong>${esc(motivo)}</strong> na mesa <strong>${esc(callSent.table)}</strong>. Um atendente está indo até você.</p>
+          <button class="ch-btn" ${wait ? 'disabled' : ''} onclick="ImperadorChat.callAgain()">${I('bell', 16)} ${wait ? `Chamar de novo em ${wait}s` : 'Chamar de novo'}</button>
+          <button class="ch-link" onclick="ImperadorChat.toggle(false)">Fechar</button>
+        </div>`;
+    }
+    return `
+      <form class="ch-start" onsubmit="event.preventDefault(); ImperadorChat.sendCall()">
+        <p>Informe seu nome e a mesa. O atendente vai até você e te chama pelo nome.</p>
+        <label><span>Seu nome</span><input id="clName" maxlength="40" required autocomplete="given-name" placeholder="Como podemos te chamar?" value="${esc(savedName())}" /></label>
+        <label><span>Número da mesa</span>${tableField('clTable')}</label>
+        <div class="ch-motivos" role="radiogroup" aria-label="Motivo">
+          ${MOTIVOS.map(([id, label, icon], k) => `<label class="ch-motivo"><input type="radio" name="clType" value="${id}" ${id === preType ? 'checked' : ''} /><span>${I(icon, 16)} ${label}</span></label>`).join('')}
+        </div>
+        <label><span>Observação (opcional)</span><input id="clNote" maxlength="120" placeholder="Ex.: mais gelo, cardápio, troco para 100" /></label>
+        <div class="ch-error" id="clErr"></div>
+        <button class="ch-btn" type="submit" id="clBtn">${I('bell', 16)} Chamar atendente</button>
+      </form>`;
+  }
+
+  function openCall(type) {
+    mode = 'call';
+    preType = MOTIVOS.some(m => m[0] === type) ? type : 'garcom';
+    if (callSent && Date.now() - callSent.at > 5 * 60 * 1000) callSent = null;
+    toggle(true);
+    setTimeout(() => document.getElementById(savedName() ? 'clTable' : 'clName')?.focus(), 80);
+  }
+
+  function callAgain() { callSent = null; paint(); }
+
+  async function sendCall() {
+    const name = (document.getElementById('clName')?.value || '').trim();
+    const table = (document.getElementById('clTable')?.value || '').trim();
+    const type = (document.querySelector('input[name="clType"]:checked') || {}).value || 'garcom';
+    const note = (document.getElementById('clNote')?.value || '').trim();
+    const err = document.getElementById('clErr');
+    if (!name || !table) { if (err) err.textContent = 'Informe seu nome e a mesa.'; return; }
+    const btn = document.getElementById('clBtn');
+    if (btn) btn.disabled = true;
+    try {
+      const res = await fetch('/api/public/sync', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ waiterCalls: [{ id: 'call-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), tableId: table, customerName: name, type, note }] })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) throw new Error(data.error || 'Não foi possível chamar agora.');
+      try { localStorage.setItem(CALL_KEY, name); } catch (e) { /* ignora */ }
+      callSent = { name, table, type, at: Date.now() };
+      paint();
+      const tick = setInterval(() => { if (mode !== 'call' || !open || !callSent) return clearInterval(tick); paint(); if (Date.now() - callSent.at > 31000) clearInterval(tick); }, 1000);
+    } catch (e) {
+      if (err) err.textContent = e.message;
+      if (btn) btn.disabled = false;
     }
   }
 
@@ -168,8 +263,12 @@ const ImperadorChat = (() => {
   // --------------------------------------------------------------------------
   // Ações
   // --------------------------------------------------------------------------
+  function openChat() { mode = 'chat'; toggle(true); }
+
   function toggle(v) {
     open = v;
+    // ao fechar, o próximo "abrir" volta para o chat de pedidos
+    if (!v) setTimeout(() => { if (!open && mode !== 'chat') { mode = 'chat'; paint(); } }, 260);
     if (open) unread = 0;
     paint();
     if (open) setTimeout(() => document.getElementById(conv ? 'chText' : 'chName')?.focus(), 80);
@@ -295,6 +394,6 @@ const ImperadorChat = (() => {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount);
   else mount();
 
-  return { toggle, start, send, quick, qty, discard, pick, confirm, reset };
+  return { toggle, openChat, start, send, quick, qty, discard, pick, confirm, reset, openCall, sendCall, callAgain };
 })();
 window.ImperadorChat = ImperadorChat;
