@@ -685,3 +685,32 @@ body.tablet-mode .ch-fabs { display: none; }
 .adm-dish-body small { color: var(--adm-accent-2, #e2b65a); font-weight: 700; }
 .adm-dish-state { padding: 0 14px 12px; font-size: .74rem; color: var(--adm-muted, #9aa0ad); }
 @media (max-width: 560px) { .adm-dish-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; } .adm-dish-cam { font-size: 0; padding: 7px; } }
+
+/* Fila de músicas (módulo Modo TV) */
+.adm-music { margin-top: 16px; }
+.adm-music-list { list-style: none; margin: 10px 0; padding: 0; max-height: 420px; overflow-y: auto; }
+.adm-music-list li { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--adm-line, rgba(255,255,255,.08)); }
+.adm-music-list img { width: 64px; height: 48px; object-fit: cover; border-radius: 6px; flex-shrink: 0; }
+.adm-music-list li > div { flex: 1; min-width: 0; }
+.adm-music-list strong { display: block; font-size: .92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.adm-music-list small { color: var(--adm-muted); font-size: .8rem; display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.adm-music-list small b { color: var(--adm-accent); }
+.adm-music .adm-row-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.adm-music .adm-form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+
+/* Cardápio do dia: preço editável no cartão e botão Editar */
+.adm-dish-price { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; padding: 3px 8px; border-radius: 8px; cursor: text;
+  border: 1px dashed rgba(226,182,90,.45); color: var(--adm-accent-2, #e2b65a); font-weight: 700; }
+.adm-dish-price:hover, .adm-dish-price:focus-within { border-style: solid; background: rgba(226,182,90,.08); }
+.adm-dish-price input { width: 7ch; background: transparent; border: 0; outline: none; color: inherit; font: inherit; font-size: 1rem; padding: 2px 0; }
+.adm-dish-price svg { opacity: .6; }
+.adm-dish-price.zero { color: #f87171; border-color: rgba(248,113,113,.6); }
+.adm-dish-old { display: block; font-style: normal; font-size: .78rem; color: var(--adm-muted); text-decoration: line-through; margin-top: 2px; }
+.adm-dish-state { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.adm-dish-edit { display: inline-flex; align-items: center; gap: 5px; padding: 6px 10px; border-radius: 8px; cursor: pointer; font: inherit; font-size: .8rem; font-weight: 600;
+  background: transparent; color: var(--adm-text); border: 1px solid var(--adm-line, rgba(255,255,255,.14)); }
+.adm-dish-edit:hover { border-color: var(--adm-accent); color: var(--adm-accent); }
+.adm-dish-warn { color: #f87171; font-weight: 600; }
+.adm-note-warn { background: rgba(248,113,113,.08); border-color: rgba(248,113,113,.35); color: #fecaca; margin-bottom: 10px; }
+.adm-ie-prices, .adm-form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 520px) { .adm-ie-prices, .adm-form-row { grid-template-columns: 1fr; } }

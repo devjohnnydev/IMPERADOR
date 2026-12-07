@@ -85,6 +85,9 @@ const ImperadorChat = (() => {
         <button class="ch-fab ch-fab-call" onclick="ImperadorChat.openCall()" aria-label="Chamar atendente na mesa">
           ${I('bell', 20)}<span>Chamar atendente</span>
         </button>
+        ${window.ImperadorMusica && ImperadorMusica.enabled() ? `<button class="ch-fab ch-fab-call ch-fab-music" onclick="ImperadorMusica.open()" aria-label="Pedir música na TV">
+          ${I('sparkles', 20)}<span>Pedir música</span>
+        </button>` : ''}
         <button class="ch-fab" onclick="ImperadorChat.openChat()" aria-label="Fazer pedido pelo chat">
           ${I('chat', 20)}<span>Pedir pelo chat</span>${unread ? `<b>${unread}</b>` : ''}
         </button>

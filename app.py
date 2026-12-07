@@ -38,6 +38,7 @@ from urllib.parse import parse_qs, urlparse
 
 import auth
 import erp
+import musica
 import storage
 from database import (
     calcular_resumo_financeiro_dre,
@@ -109,7 +110,9 @@ def estado_publico(estado: dict) -> dict:
     ocultos = ("costPrice", "minStock", "composition", "targetMarkup", "extraCost")
     copia = {"menuItems": [dict(i) for i in (estado.get("menuItems") or [])], "erp": estado.get("erp")}
     erp.marcar_esgotados(copia)
-    itens = [{k: v for k, v in i.items() if k not in ocultos} for i in copia["menuItems"] if i.get("available") is not False]
+    # Item sem preço (R$ 0,00) não aparece para o cliente: evita pedido de graça
+    itens = [{k: v for k, v in i.items() if k not in ocultos} for i in copia["menuItems"]
+             if i.get("available") is not False and erp._num(i.get("price")) > 0]
     pedidos = []
     for o in estado.get("orders", []) or []:
         if o.get("paymentStatus") == "pago" or o.get("orderStatus") == "cancelado":
@@ -123,6 +126,7 @@ def estado_publico(estado: dict) -> dict:
         "tables": estado.get("tables", []), "socialPosts": estado.get("socialPosts", []),
         "orders": pedidos, "waiterCalls": [], "purchases": [], "employees": [], "fixedExpenses": [],
         "historicalRevenueAdjustment": {}, "erp": {"products": [], "receipts": [], "movements": []},
+        "music": musica.publico(estado),
     }
 
 
@@ -215,6 +219,24 @@ class ImperadorPythonHandler(BaseHTTPRequestHandler):
                     self.end_headers()
                     self.wfile.write(conteudo)
                     return
+
+        # ---- Fila de músicas da TV (público) --------------------------------
+        if rota == "/api/music":
+            self._responder_json(200, {"ok": True, "music": musica.publico(carregar_estado())})
+            return
+
+        if rota == "/api/music/search":
+            if not _limite_ok(self._ip(), "musica-busca", 20):
+                self._responder_json(429, {"ok": False, "error": "Muitas buscas seguidas. Aguarde um instante."})
+                return
+            m = musica.publico(carregar_estado())
+            try:
+                achados = musica.buscar(query.get("q", [""])[0], m["maxMinutes"])
+            except musica.ErroMusica as exc:
+                self._responder_json(502, {"ok": False, "error": str(exc)})
+                return
+            self._responder_json(200, {"ok": True, "results": achados})
+            return
 
         if rota == "/api/me":
             user = self._usuario()
@@ -357,6 +379,37 @@ class ImperadorPythonHandler(BaseHTTPRequestHandler):
             self._responder_json(200, {"ok": True, "added": qtd})
             return
 
+        # ---- Fila de músicas: pedir e curtir (sem login) --------------------
+        if rota in ("/api/music/request", "/api/music/like"):
+            if not _limite_ok(self._ip(), "musica", 40):
+                self._responder_json(429, {"ok": False, "error": "Muitas ações seguidas. Aguarde um instante."})
+                return
+            try:
+                if rota == "/api/music/request":
+                    vid = musica.id_do_link(payload.get("videoId") or payload.get("url") or "")
+                    if not vid:
+                        raise musica.ErroMusica("Escolha uma música da busca ou cole o link do YouTube.")
+                    video = musica.info_video(vid)  # fora do lock: consulta o YouTube
+                    try:
+                        video["seconds"] = max(0, int(payload.get("seconds") or 0))
+                    except (TypeError, ValueError):
+                        video["seconds"] = 0
+                    with _estado_lock:
+                        estado = carregar_estado()
+                        resultado = musica.pedir(estado, payload, video)
+                        salvar_estado_completo(estado)
+                else:
+                    with _estado_lock:
+                        estado = carregar_estado()
+                        resultado = {"liked": musica.curtir(estado, payload)}
+                        if resultado["liked"]:
+                            salvar_estado_completo(estado)
+            except musica.ErroMusica as exc:
+                self._responder_json(400, {"ok": False, "error": str(exc)})
+                return
+            self._responder_json(200, {"ok": True, **resultado, "music": musica.publico(estado)})
+            return
+
         # Daqui para baixo é preciso estar logado
         if not user:
             self._negar(None)
@@ -379,7 +432,7 @@ class ImperadorPythonHandler(BaseHTTPRequestHandler):
                 except PermissionError as exc:
                     self._responder_json(403, {"ok": False, "error": str(exc)})
                     return
-                except erp.ErroNegocio as exc:
+                except (erp.ErroNegocio, musica.ErroMusica) as exc:
                     self._responder_json(400, {"ok": False, "error": str(exc)})
                     return
                 salvar_estado_completo(estado)

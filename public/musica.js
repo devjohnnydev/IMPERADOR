@@ -1,0 +1,363 @@
+/* ==========================================================================
+   IMPERADOR — Fila de músicas da TV (clipes do YouTube)
+   - Cliente: busca a música, pede com o nome e a mesa, curte as da fila.
+   - Modo TV: toca a fila em sequência, mostrando quem pediu e as curtidas.
+   ========================================================================== */
+const ImperadorMusica = (() => {
+  const CID_KEY = 'IMPERADOR_MUSIC_CID';
+  const LIKES_KEY = 'IMPERADOR_MUSIC_LIKES';
+  const MINE_KEY = 'IMPERADOR_MUSIC_MINE';
+  const NAME_KEY = 'IMPERADOR_CALL_NAME';
+
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const I = (n, s = 18) => (window.ImperadorIcons ? ImperadorIcons.svg(n, s) : '');
+  const thumb = (id) => `https://i.ytimg.com/vi/${encodeURIComponent(id)}/mqdefault.jpg`;
+  const dur = (s) => (s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '');
+  const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
+  const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ignora */ } };
+
+  function clientId() {
+    let id = '';
+    try { id = localStorage.getItem(CID_KEY) || ''; } catch (e) { /* ignora */ }
+    if (!/^[A-Za-z0-9_-]{8,40}$/.test(id)) {
+      id = 'c' + Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
+      try { localStorage.setItem(CID_KEY, id); } catch (e) { /* ignora */ }
+    }
+    return id;
+  }
+  function savedName() { try { return localStorage.getItem(NAME_KEY) || ''; } catch (e) { return ''; } }
+  function currentTable() {
+    try { return (typeof ImperadorApp !== 'undefined' && ImperadorApp._internal.getUi().selectedTable) || ''; } catch (e) { return ''; }
+  }
+
+  let music = null;           // último estado público da fila
+  async function fetchMusic() {
+    try {
+      const r = await fetch('/api/music', { cache: 'no-store' });
+      const d = await r.json();
+      if (d.ok) music = d.music;
+    } catch (e) { /* sem conexão */ }
+    return music;
+  }
+  function enabled() {
+    if (music) return !!music.enabled;
+    try { const m = ImperadorApp._internal.getState().music; return !m || m.enabled !== false; } catch (e) { return true; }
+  }
+
+  // ==========================================================================
+  // CLIENTE — janela "Pedir música"
+  // ==========================================================================
+  let isOpen = false;
+  let results = [];
+  let searching = false;
+  let lastQuery = '';
+  let msg = null;             // { text, kind }
+  let poll = null;
+
+  function host() {
+    let el = document.getElementById('musicSheet');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'musicSheet';
+      document.body.appendChild(el);
+    }
+    return el;
+  }
+
+  async function open() {
+    isOpen = true;
+    msg = null;
+    render();
+    await fetchMusic();
+    render();
+    clearInterval(poll);
+    poll = setInterval(async () => { if (isOpen && !document.hidden) { await fetchMusic(); renderQueue(); } }, 6000);
+    setTimeout(() => { const q = document.getElementById('musQ'); if (q && window.innerWidth > 700) q.focus(); }, 60);
+  }
+  function close() {
+    isOpen = false;
+    clearInterval(poll);
+    host().innerHTML = '';
+    document.body.classList.remove('mus-open');
+  }
+
+  function render() {
+    if (!isOpen) return;
+    document.body.classList.add('mus-open');
+    const name = savedName();
+    const table = currentTable();
+    host().innerHTML = `
+      <div class="mus-backdrop" onclick="ImperadorMusica.close()"></div>
+      <section class="mus-sheet" role="dialog" aria-label="Pedir música">
+        <header class="mus-head">
+          <div><span class="mus-kicker">Na TV do salão</span><h2>Pedir música</h2></div>
+          <button class="mus-x" onclick="ImperadorMusica.close()" aria-label="Fechar">${I('x', 20)}</button>
+        </header>
+        ${music && !music.enabled ? `<p class="mus-paused">Os pedidos de música estão pausados agora. Volte daqui a pouco.</p>` : `
+        <div class="mus-who">
+          <label><span>Seu nome</span><input id="musName" maxlength="30" value="${esc(name)}" placeholder="Como aparece na TV" autocomplete="given-name" /></label>
+          <label><span>Mesa</span><input id="musTable" maxlength="30" value="${esc(table)}" placeholder="Ex.: Mesa 05" /></label>
+        </div>
+        <form class="mus-search" onsubmit="event.preventDefault();ImperadorMusica.search()">
+          ${I('search', 18)}
+          <input id="musQ" type="search" value="${esc(lastQuery)}" placeholder="Música, artista ou link" autocomplete="off" />
+          <button type="submit">Buscar</button>
+        </form>
+        <div id="musMsg">${msgHtml()}</div>
+        <div id="musResults">${resultsHtml()}</div>`}
+        <div id="musQueue">${queueHtml()}</div>
+      </section>`;
+  }
+  function msgHtml() { return msg ? `<p class="mus-msg ${msg.kind || ''}">${esc(msg.text)}</p>` : ''; }
+  function setMsg(text, kind) { msg = text ? { text, kind } : null; const el = document.getElementById('musMsg'); if (el) el.innerHTML = msgHtml(); }
+
+  function resultsHtml() {
+    if (searching) return `<p class="mus-hint">Buscando no YouTube…</p>`;
+    if (!results.length) return lastQuery ? `<p class="mus-hint">Nada encontrado. Tente outro nome ou cole o link do YouTube.</p>` : '';
+    return `<ul class="mus-results">${results.map((r, i) => `
+      <li>
+        <img src="${thumb(r.videoId)}" alt="" loading="lazy" />
+        <div><strong>${esc(r.title)}</strong><small>${esc(r.author)}${r.seconds ? ` · ${dur(r.seconds)}` : ''}</small></div>
+        <button onclick="ImperadorMusica.request(${i})">Pedir</button>
+      </li>`).join('')}</ul>`;
+  }
+
+  function queueHtml() {
+    const m = music;
+    if (!m) return `<p class="mus-hint">Carregando a fila…</p>`;
+    const liked = new Set(load(LIKES_KEY, []));
+    const mine = new Set(load(MINE_KEY, []));
+    const row = (x, pos) => `
+      <li class="${mine.has(x.id) ? 'mine' : ''}">
+        <span class="mus-pos">${pos}</span>
+        <div><strong>${esc(x.title)}</strong><small>pedida por ${esc(x.name)}${x.table ? ` · ${esc(x.table)}` : ''}${mine.has(x.id) ? ' · <b>sua</b>' : ''}</small></div>
+        <button class="mus-like ${liked.has(x.id) ? 'on' : ''}" onclick="ImperadorMusica.like('${esc(x.id)}')" aria-label="Curtir">${I('heart', 16)}<span>${x.likes || 0}</span></button>
+      </li>`;
+    return `
+      ${m.now ? `<div class="mus-now">
+        <img src="${thumb(m.now.videoId)}" alt="" />
+        <div><span class="mus-kicker">Tocando agora</span><strong>${esc(m.now.title)}</strong><small>pedida por ${esc(m.now.name)}${m.now.table ? ` · ${esc(m.now.table)}` : ''}</small></div>
+        <button class="mus-like ${liked.has(m.now.id) ? 'on' : ''}" onclick="ImperadorMusica.like('${esc(m.now.id)}')" aria-label="Curtir">${I('heart', 16)}<span>${m.now.likes || 0}</span></button>
+      </div>` : ''}
+      <h3 class="mus-sub">A seguir <small>${m.queue.length ? `${m.queue.length} na fila · as mais curtidas sobem` : ''}</small></h3>
+      ${m.queue.length ? `<ol class="mus-queue">${m.queue.map((x, i) => row(x, i + 1)).join('')}</ol>` : `<p class="mus-hint">A fila está vazia. A próxima pode ser a sua.</p>`}`;
+  }
+  function renderQueue() { const el = document.getElementById('musQueue'); if (el) el.innerHTML = queueHtml(); }
+
+  async function search() {
+    const q = (document.getElementById('musQ') || {}).value || '';
+    lastQuery = q.trim();
+    if (!lastQuery) return;
+    // Link do YouTube colado: pede direto
+    if (/youtu\.?be/.test(lastQuery)) return send({ url: lastQuery });
+    searching = true; results = []; setMsg('');
+    document.getElementById('musResults').innerHTML = resultsHtml();
+    try {
+      const r = await fetch('/api/music/search?q=' + encodeURIComponent(lastQuery));
+      const d = await r.json();
+      if (!d.ok) throw new Error(d.error || 'Falha na busca.');
+      results = d.results || [];
+    } catch (e) { setMsg(e.message, 'err'); }
+    searching = false;
+    const el = document.getElementById('musResults');
+    if (el) el.innerHTML = resultsHtml();
+  }
+
+  function request(i) { const r = results[i]; if (r) send({ videoId: r.videoId, seconds: r.seconds }); }
+
+  async function send(video) {
+    const name = ((document.getElementById('musName') || {}).value || '').trim();
+    const table = ((document.getElementById('musTable') || {}).value || '').trim();
+    if (name.length < 2) { setMsg('Diga seu nome para aparecer na TV.', 'err'); const n = document.getElementById('musName'); if (n) n.focus(); return; }
+    try { localStorage.setItem(NAME_KEY, name); } catch (e) { /* ignora */ }
+    setMsg('Enviando…');
+    try {
+      const r = await fetch('/api/music/request', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(Object.assign({ clientId: clientId(), name, table }, video)),
+      });
+      const d = await r.json();
+      if (!d.ok) throw new Error(d.error || 'Não foi possível pedir agora.');
+      save(MINE_KEY, load(MINE_KEY, []).concat(d.id).slice(-30));
+      music = d.music;
+      results = []; lastQuery = '';
+      const q = document.getElementById('musQ'); if (q) q.value = '';
+      document.getElementById('musResults').innerHTML = '';
+      setMsg(d.position === 1 && !music.now ? 'Pedido feito! Já vai começar na TV.' : `Pedido feito! Sua música está em ${d.position}º na fila.`, 'ok');
+      renderQueue();
+    } catch (e) { setMsg(e.message, 'err'); }
+  }
+
+  async function like(id) {
+    const liked = load(LIKES_KEY, []);
+    if (liked.includes(id)) return;
+    save(LIKES_KEY, liked.concat(id).slice(-200));
+    renderQueue();
+    try {
+      const r = await fetch('/api/music/like', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clientId: clientId(), id }) });
+      const d = await r.json();
+      if (d.music) music = d.music;
+    } catch (e) { /* ignora */ }
+    renderQueue();
+  }
+
+  // ==========================================================================
+  // MODO TV — player do YouTube + fila na lateral
+  // ==========================================================================
+  let dock = null;
+  let player = null;
+  let playerReady = false;
+  let playingId = '';         // id do item da fila que está no player
+  let advancing = false;
+  let tvPoll = null;
+  let lastLikes = {};
+  let needsSound = false;
+
+  function loadYT() {
+    if (window.YT && window.YT.Player) return Promise.resolve();
+    if (loadYT.p) return loadYT.p;
+    loadYT.p = new Promise((res) => {
+      const prev = window.onYouTubeIframeAPIReady;
+      window.onYouTubeIframeAPIReady = () => { if (prev) prev(); res(); };
+      const s = document.createElement('script');
+      s.src = 'https://www.youtube.com/iframe_api';
+      document.head.appendChild(s);
+    });
+    return loadYT.p;
+  }
+
+  function tvActive() { return document.body.classList.contains('tv-mode'); }
+
+  async function tvTick() {
+    const on = tvActive();
+    if (!on) { if (dock) tvStop(); return; }
+    await fetchMusic();
+    if (!music || !music.enabled && !music.now) { if (dock) tvStop(); return; }
+    if (!dock) tvStart();
+    if (!music.now && music.queue.length) return advance('');
+    syncPlayer();
+    tvPaint();
+  }
+
+  function tvStart() {
+    dock = document.createElement('aside');
+    dock.id = 'tvMusic';
+    dock.innerHTML = `
+      <div class="tvm-screen"><div id="tvmPlayer"></div>
+        <div class="tvm-idle" id="tvmIdle"><span>${I('sparkles', 34)}</span><strong>Peça sua música</strong><small>No cardápio da mesa, toque em <b>Pedir música</b>.<br>A sua aparece aqui com o seu nome.</small></div>
+        <button class="tvm-sound" id="tvmSound" hidden>${I('bell', 18)} Toque para ligar o som</button>
+      </div>
+      <div class="tvm-info" id="tvmInfo"></div>`;
+    document.body.appendChild(dock);
+    document.body.classList.add('tv-music-on');
+    loadYT().then(() => {
+      if (!dock) return;
+      player = new YT.Player('tvmPlayer', {
+        width: '100%', height: '100%',
+        playerVars: { autoplay: 1, controls: 0, rel: 0, modestbranding: 1, iv_load_policy: 3, playsinline: 1, fs: 0, disablekb: 1 },
+        events: {
+          onReady: () => { playerReady = true; syncPlayer(true); },
+          onStateChange: (ev) => { if (ev.data === YT.PlayerState.ENDED) advance(playingId); },
+          onError: () => { advance(playingId); },
+        },
+      });
+    });
+  }
+
+  function tvStop() {
+    try { if (player && player.destroy) player.destroy(); } catch (e) { /* ignora */ }
+    player = null; playerReady = false; playingId = '';
+    if (dock) dock.remove();
+    dock = null;
+    document.body.classList.remove('tv-music-on');
+  }
+
+  function syncPlayer(force) {
+    if (!playerReady || !music) return;
+    const now = music.now;
+    const idle = document.getElementById('tvmIdle');
+    if (idle) idle.hidden = !!now;
+    if (!now) {
+      if (playingId) { try { player.stopVideo(); } catch (e) { /* ignora */ } playingId = ''; }
+      return;
+    }
+    if (now.id !== playingId || force && !playingId) {
+      playingId = now.id;
+      player.loadVideoById(now.videoId);
+      setTimeout(checkAutoplay, 2500);
+    }
+    // Limite de duração definido no painel
+    try {
+      const max = (music.maxMinutes || 8) * 60;
+      if (player.getCurrentTime && player.getCurrentTime() > max) advance(playingId);
+    } catch (e) { /* ignora */ }
+  }
+
+  function checkAutoplay() {
+    if (!player || !player.getPlayerState) return;
+    const st = player.getPlayerState();
+    if (st !== YT.PlayerState.PLAYING && st !== YT.PlayerState.BUFFERING) {
+      // O navegador bloqueou o som: toca sem som e pede um toque na tela
+      player.mute(); player.playVideo();
+      needsSound = true;
+    }
+    const b = document.getElementById('tvmSound');
+    if (b) b.hidden = !needsSound && !(player.isMuted && player.isMuted());
+  }
+
+  document.addEventListener('pointerdown', () => {
+    if (!player || !player.unMute) return;
+    try { player.unMute(); player.setVolume(100); if (player.getPlayerState() !== 1) player.playVideo(); } catch (e) { /* ignora */ }
+    needsSound = false;
+    const b = document.getElementById('tvmSound'); if (b) b.hidden = true;
+  }, true);
+
+  async function advance(currentId) {
+    if (advancing) return;
+    advancing = true;
+    try {
+      await fetch('/api/erp/musica_proxima', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ currentId }) });
+      await fetchMusic();
+      syncPlayer();
+      tvPaint();
+    } catch (e) { /* tenta de novo no próximo ciclo */ }
+    advancing = false;
+  }
+
+  function tvPaint() {
+    const el = document.getElementById('tvmInfo');
+    if (!el || !music) return;
+    const now = music.now;
+    const pop = (x) => {
+      const was = lastLikes[x.id];
+      lastLikes[x.id] = x.likes;
+      return was != null && x.likes > was ? 'pop' : '';
+    };
+    el.innerHTML = `
+      ${now ? `<div class="tvm-now">
+        <span class="tvm-kicker">Tocando agora</span>
+        <strong class="tvm-title">${esc(now.title)}</strong>
+        <div class="tvm-by"><span>pedida por <b>${esc(now.name)}</b>${now.table ? ` · ${esc(now.table)}` : ''}</span>
+          <span class="tvm-likes ${pop(now)}">${I('heart', 18)} ${now.likes || 0}</span></div>
+      </div>` : ''}
+      <div class="tvm-next">
+        <h3>A seguir ${music.queue.length ? `<small>${music.queue.length}</small>` : ''}</h3>
+        ${music.queue.length ? `<ol>${music.queue.slice(0, 6).map((x, i) => `<li>
+          <span class="tvm-pos">${i + 1}</span>
+          <div><strong>${esc(x.title)}</strong><small>${esc(x.name)}${x.table ? ` · ${esc(x.table)}` : ''}</small></div>
+          <span class="tvm-likes ${pop(x)}">${I('heart', 15)} ${x.likes || 0}</span></li>`).join('')}</ol>`
+          : `<p class="tvm-empty">${music.enabled ? 'Fila vazia. Peça pelo cardápio da mesa.' : 'Pedidos de música pausados.'}</p>`}
+      </div>
+      <p class="tvm-cta">${I('sparkles', 15)} Peça e curta músicas pelo cardápio da mesa</p>`;
+  }
+
+  setInterval(() => { if (tvActive() || dock) { if (!tvPoll) { tvPoll = true; tvTick().finally(() => { tvPoll = false; }); } } }, 4000);
+  // Entra/sai do Modo TV sem esperar o ciclo
+  new MutationObserver(() => { if (tvActive() !== !!dock) tvTick(); }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+
+  // Estado inicial (para saber se os pedidos estão ligados)
+  fetchMusic();
+
+  return { open, close, search, request, like, enabled, fetchMusic };
+})();
+window.ImperadorMusica = ImperadorMusica;

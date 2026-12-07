@@ -26,7 +26,7 @@ def gerar_legenda_instagram(
     badge: str = "",
     nome_lounge: str = "IMPERADOR LOUNGE BAR",
     instagram_handle: str = "@imperador_loungebar__",
-    endereco: str = "Av. Imperial, 300 - Centro",
+    endereco: str = "Estr. Bonsucesso Itaquaquecetuba - Rio Abaixo, Guarulhos - SP, 08579-000",
     link_cardapio: str = "",
 ) -> str:
     """Gera automaticamente uma legenda de alta conversão para o Instagram."""

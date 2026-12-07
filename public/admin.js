@@ -779,6 +779,37 @@ const ImperadorAdmin = (() => {
           <label class="adm-check"><input type="checkbox" id="tvRestock" ${tv.showRestock !== false ? 'checked' : ''} /> Mostrar “precisa repor” (quando o usuário da TV pode ver o estoque)</label>
           <button class="adm-btn adm-btn-primary" style="margin-top:12px" onclick="ImperadorAdmin.tvSaveConfig()">${I('save', 16)} Salvar promoções e exibição</button>` : ''}
         </div>
+      </div>
+      ${tvMusicCard(edit, use)}`;
+  }
+
+  // Fila de músicas pedidas pelos clientes (clipes do YouTube na TV)
+  function tvMusicCard(edit, use) {
+    const m = (S().tv || {}).music || {};
+    const on = m.enabled !== false;
+    const q = m.queue || [];
+    const likes = (x) => (x.likedBy || []).length;
+    const row = (x, label) => `<li>
+      <img src="https://i.ytimg.com/vi/${esc(x.videoId)}/default.jpg" alt="" loading="lazy" />
+      <div><strong>${esc(x.title)}</strong><small>${label ? `<b>${label}</b> · ` : ''}${esc(x.name)}${x.table ? ` · ${esc(x.table)}` : ''} · ${I('heart', 12)} ${likes(x)}</small></div>
+      ${use ? `<button class="adm-icon-btn danger" title="${label ? 'Pular' : 'Tirar da fila'}" onclick="ImperadorAdmin.act('musica_remover',{id:${jsq(x.id)}},{close:false})">${I(label ? 'arrow-right' : 'trash', 15)}</button>` : ''}
+    </li>`;
+    return `
+      <div class="adm-card adm-music"><div class="adm-card-head"><h3>${I('sparkles', 18)} Músicas pedidas pelos clientes</h3>
+        <span class="adm-badge ${on ? 'ok' : ''}">${on ? 'Pedidos ligados' : 'Pausado'}</span></div>
+        <p class="adm-muted-p">O cliente toca em <strong>Pedir música</strong> no cardápio da mesa, busca o clipe no YouTube e entra na fila com o nome dele. A TV (Modo TV) toca a fila e mostra quem pediu; as músicas mais curtidas sobem.</p>
+        ${m.now || q.length ? `<ul class="adm-music-list">${m.now ? row(m.now, 'Tocando') : ''}${q.map(x => row(x, '')).join('')}</ul>`
+          : `<div class="adm-empty sm">${I('sparkles', 24)}<p>Nenhuma música na fila.</p></div>`}
+        ${use && (q.length || m.now) ? `<div class="adm-row-actions">
+          ${m.now ? `<button class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ImperadorAdmin.act('musica_proxima',{currentId:${jsq(m.now.id)}},{close:false})">${I('arrow-right', 14)} Pular a atual</button>` : ''}
+          <button class="adm-btn adm-btn-ghost adm-btn-sm" onclick="if(confirm('Limpar toda a fila de músicas?'))ImperadorAdmin.act('musica_limpar',{all:true},{close:false})">${I('trash', 14)} Limpar fila</button></div>` : ''}
+        ${edit ? `<div class="adm-section-title"><h4>Regras</h4></div>
+          <label class="adm-check"><input type="checkbox" id="musOn" ${on ? 'checked' : ''} /> Clientes podem pedir músicas</label>
+          <div class="adm-form-row">
+            <label class="adm-field"><span>Músicas por pessoa na fila</span><input id="musMax" type="number" min="1" max="10" value="${Number(m.maxPerPerson) || 2}" /></label>
+            <label class="adm-field"><span>Duração máxima (minutos)</span><input id="musMin" type="number" min="2" max="20" value="${Number(m.maxMinutes) || 8}" /></label>
+          </div>
+          <button class="adm-btn adm-btn-primary" style="margin-top:12px" onclick="ImperadorAdmin.act('musica_config',{enabled:document.getElementById('musOn').checked,maxPerPerson:+document.getElementById('musMax').value,maxMinutes:+document.getElementById('musMin').value},{close:false})">${I('save', 16)} Salvar regras</button>` : ''}
       </div>`;
   }
   function tvPromoRows(edit) {
@@ -1737,6 +1768,8 @@ const ImperadorAdmin = (() => {
     const on = all.filter(i => i.available !== false);
     const esg = on.filter(i => i.soldOut);
     const edit = can('cardapio', 'use');
+    const editPrice = can('cardapio', 'edit');
+    const semPreco = all.filter(i => !(Number(i.price) > 0));
     const match = (i) => (!q || String(i.name || '').toLowerCase().includes(q))
       && (f === 'ligados' ? i.available !== false : f === 'desligados' ? i.available === false : true);
     const cats = [...(st.categories || [])].sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
@@ -1753,11 +1786,18 @@ const ImperadorAdmin = (() => {
           ${i.soldOut && !off ? '<span class="adm-pill bad adm-dish-tag">Esgotado no estoque</span>' : ''}
         </button>
         <div class="adm-dish-body">
-          <div><strong>${esc(i.name)}</strong><small>${brl(i.price)}</small></div>
+          <div><strong>${esc(i.name)}</strong>
+            ${editPrice ? `<label class="adm-dish-price ${Number(i.price) > 0 ? '' : 'zero'}" title="Toque para mudar o preço">
+                <span>R$</span><input type="text" inputmode="decimal" value="${esc((Number(i.price) || 0).toFixed(2).replace('.', ','))}"
+                  onfocus="this.select()" onkeydown="if(event.key==='Enter'){this.blur()}if(event.key==='Escape'){this.value=this.defaultValue;this.blur()}"
+                  onchange="ImperadorAdmin.salvarPreco(${jsq(i.id)}, this)" />${I('edit', 13)}</label>`
+              : `<small>${brl(i.price)}</small>`}
+            ${i.oldPrice ? `<em class="adm-dish-old">de ${brl(i.oldPrice)}</em>` : ''}</div>
           ${edit ? `<label class="adm-switch" title="${off ? 'Desligado hoje' : 'Disponível hoje'}"><input type="checkbox" ${off ? '' : 'checked'} onchange="ImperadorAdmin.act('item_disponibilidade',{menuItemId:${jsq(i.id)},available:this.checked},{close:false})" /><span></span></label>`
             : `<span class="adm-pill ${off ? 'bad' : 'ok'}">${off ? 'Fora' : 'Hoje'}</span>`}
         </div>
-        <div class="adm-dish-state">${off ? 'Fora do cardápio' : 'Aparece para o cliente'}</div>
+        <div class="adm-dish-state">${!(Number(i.price) > 0) ? '<b class="adm-dish-warn">Sem preço: não aparece para o cliente</b>' : off ? 'Fora do cardápio' : 'Aparece para o cliente'}
+          ${editPrice ? `<button class="adm-dish-edit" onclick="ImperadorAdmin.editarItem(${jsq(i.id)})">${I('edit', 14)} Editar</button>` : ''}</div>
       </div>`;
     };
     return `
@@ -1766,10 +1806,12 @@ const ImperadorAdmin = (() => {
         ${kpi('Desligados', all.length - on.length, 'Ficam guardados para ligar quando quiser', 'eye')}
         ${kpi('Esgotados no estoque', esg.length, esg.length ? 'Sem estoque no bar' : 'Nenhum', 'alert', esg.length ? 'tone-warn' : '')}
       </div>
-      <div class="adm-note">${I('info', 16)} <span><strong>Ligue</strong> o que tem hoje e <strong>desligue</strong> o que acabou: muda na hora para o cliente. <strong>Toque na foto</strong> para trocar (tire com o celular ou escolha da galeria); ela fica salva no banco de dados.</span></div>
+      ${semPreco.length ? `<div class="adm-note adm-note-warn">${I('alert', 16)} <span><strong>${semPreco.length} item(ns) sem preço</strong> (${semPreco.slice(0, 4).map(i => esc(i.name)).join(', ')}${semPreco.length > 4 ? '…' : ''}) não aparecem para o cliente. Toque no preço do item para corrigir.</span></div>` : ''}
+      <div class="adm-note">${I('info', 16)} <span><strong>Mudar preço:</strong> toque no valor, digite e aperte Enter. <strong>Editar</strong> muda nome, descrição, selo, categoria e preço “de/por”. <strong>Ligue</strong> o que tem hoje e <strong>desligue</strong> o que acabou: muda na hora para o cliente. <strong>Toque na foto</strong> para trocar (tire com o celular ou escolha da galeria); ela fica salva no banco de dados.</span></div>
       <div class="adm-toolbar">
         ${tabs('cardapioFiltro', [['todos', 'Todos', all.length], ['ligados', 'Disponíveis', on.length], ['desligados', 'Desligados', all.length - on.length]])}
         <div class="adm-search">${I('search', 16)}<input placeholder="Buscar item" value="${esc(view.cardapioQ)}" onchange="ImperadorAdmin.setView('cardapioQ', this.value)" /></div>
+        ${editPrice ? `<button class="adm-btn adm-btn-primary" onclick="ImperadorAdmin.editarItem('')">${I('plus', 16)} Novo item</button>` : ''}
       </div>
       ${grupos.length ? grupos.map(g => `
         <div class="adm-section-title adm-dish-cat"><h4>${esc(g.c.name)} <small>${g.itens.filter(i => i.available !== false).length}/${g.itens.length} ligados</small></h4>
@@ -1780,6 +1822,47 @@ const ImperadorAdmin = (() => {
         </div>
         <div class="adm-dish-grid">${g.itens.map(card).join('')}</div>`).join('')
         : `<div class="adm-empty">${I('search', 30)}<p>Nenhum item encontrado.</p></div>`}`;
+  }
+
+  // Preço: edição rápida direto no cartão
+  async function salvarPreco(id, input) {
+    const v = String(input.value || '').replace(/[^\d,.]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.');
+    const price = Number(v);
+    if (!(price > 0)) { A().showToast('Digite um preço válido, ex.: 220,00', 'danger'); input.value = input.defaultValue; return; }
+    const r = await act('item_preco', { menuItemId: id, price }, { close: false });
+    if (!r) input.value = input.defaultValue;
+  }
+
+  // Editar (ou criar) item: nome, preço, preço "de", descrição, selo e categoria
+  function editarItem(id) {
+    const st = S();
+    const i = (st.menuItems || []).find(x => x.id === id) || { name: '', price: '', description: '', badge: '', categoryId: view.cardapioNovoCat || '' };
+    const cats = [...(st.categories || [])].sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+    const money = (v) => (Number(v) > 0 ? Number(v).toFixed(2).replace('.', ',') : '');
+    openModal({
+      title: id ? 'Editar item' : 'Novo item do cardápio', icon: 'edit', size: 'md',
+      subtitle: id ? esc(i.name) : 'Depois de salvar, toque na foto do cartão para colocar a imagem.',
+      body: `<div class="adm-form">
+        <label class="adm-field"><span>Nome</span><input id="ieName" maxlength="120" value="${esc(i.name)}" placeholder="Ex.: Combo Tanqueray Gin" /></label>
+        <div class="adm-form-row adm-ie-prices">
+          <label class="adm-field"><span>Preço (R$)</span><input id="iePrice" inputmode="decimal" value="${money(i.price)}" placeholder="0,00" /></label>
+          <label class="adm-field"><span>Preço “de” (opcional)</span><input id="ieOld" inputmode="decimal" value="${money(i.oldPrice)}" placeholder="riscado, p/ promoção" /></label>
+        </div>
+        <label class="adm-field"><span>Descrição</span><textarea id="ieDesc" rows="3" maxlength="300" placeholder="O que vem no item">${esc(i.description || '')}</textarea></label>
+        <div class="adm-form-row">
+          <label class="adm-field"><span>Categoria</span><select id="ieCat">${cats.map(c => `<option value="${esc(c.id)}" ${c.id === i.categoryId ? 'selected' : ''}>${esc(String(c.name || '').replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, '').trim())}</option>`).join('')}</select></label>
+          <label class="adm-field"><span>Selo (opcional)</span><input id="ieBadge" maxlength="30" value="${esc(i.badge || '')}" placeholder="Ex.: Promoção, Novo" /></label>
+        </div>
+      </div>`,
+      footer: `<button class="adm-btn adm-btn-ghost" onclick="ImperadorAdmin.closeModal()">Cancelar</button>
+        <button class="adm-btn adm-btn-primary" onclick="ImperadorAdmin.salvarItem(${jsq(id || '')})">${I('save', 16)} Salvar</button>`,
+    });
+    setTimeout(() => { const el = document.getElementById(id ? 'iePrice' : 'ieName'); if (el) { el.focus(); el.select && el.select(); } }, 50);
+  }
+  function salvarItem(id) {
+    const n = (s) => Number(String(s || '').replace(/[^\d,.]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')) || 0;
+    act('item_editar', { id, name: val('ieName'), price: n(val('iePrice')), oldPrice: n(val('ieOld')),
+      description: val('ieDesc'), categoryId: val('ieCat'), badge: val('ieBadge') });
   }
 
   async function trocarFoto(id) {
@@ -2631,7 +2714,7 @@ const ImperadorAdmin = (() => {
   }
 
   return {
-    trocarFoto, render, afterRender, isLoggedIn, me, can, level, applyServer, refresh, sessionInvalid: expire, setView, act, closeModal, openModal,
+    trocarFoto, salvarPreco, editarItem, salvarItem, render, afterRender, isLoggedIn, me, can, level, applyServer, refresh, sessionInvalid: expire, setView, act, closeModal, openModal,
     doLogin, logout, togglePass, openPasswordModal, savePassword,
     openReceipt, dSet, rowSet, rowNP, rowProduct, rowAdd, rowDel, saveReceipt, deleteReceipt, viewReceipt, reviewReceipt,
     openProduct, saveProduct, openTransfer, trRoute, trPreview, doTransfer, openAdjust,

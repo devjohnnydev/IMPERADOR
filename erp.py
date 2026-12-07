@@ -23,6 +23,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import auth
 import chat_pedido
+import musica
 import time as _time
 
 import re as _re_ids
@@ -160,8 +161,52 @@ def garantir_erp(estado: Dict) -> bool:
         alterou = True
     if _migrar_fotos_cardapio(estado):
         alterou = True
+    if _migrar_contato(estado):
+        alterou = True
+    if _migrar_precos_zerados(estado):
+        alterou = True
     return alterou
 
+
+# Preços da tabela oficial: usados só se um desses itens ficar com R$ 0,00
+PRECOS_TABELA = {
+    "imp-combo-beefeater": 220.0, "imp-combo-jack": 240.0, "imp-combo-absolut": 210.0, "imp-combo-tanqueray": 230.0,
+    "imp-dose-beefeater": 45.0, "imp-dose-jack": 50.0, "imp-dose-absolut": 40.0, "imp-dose-tanqueray": 45.0,
+    "imp-cerveja-lata": 6.0, "imp-corona": 10.0, "imp-heineken": 10.0, "imp-balde-cerveja": 55.0,
+    "imp-rosh": 20.0, "imp-agua": 5.0, "imp-redbull": 12.0, "imp-monster": 10.0,
+}
+
+
+def _migrar_precos_zerados(estado: Dict) -> bool:
+    alterou = False
+    for item in estado.get("menuItems", []) or []:
+        base = PRECOS_TABELA.get(str(item.get("id") or ""))
+        if base and _num(item.get("price")) <= 0:
+            item["price"] = base
+            alterou = True
+    return alterou
+
+ENDERECO_OFICIAL = "Estr. Bonsucesso Itaquaquecetuba - Rio Abaixo, Guarulhos - SP, 08579-000"
+WHATSAPP_OFICIAL = "5511971332274"
+
+
+def _migrar_contato(estado: Dict) -> bool:
+    """Troca o endereço e o WhatsApp de exemplo pelos dados reais do bar.
+    Só mexe nos valores de exemplo: o que for alterado pelo painel é mantido."""
+    s = estado.setdefault("settings", {})
+    alterou = False
+    if not s.get("address") or "Av. Imperial" in str(s.get("address")):
+        s["address"] = ENDERECO_OFICIAL
+        alterou = True
+    if not s.get("whatsapp") or _re_ids.sub(r"\D", "", str(s.get("whatsapp"))) == "5511999990003":
+        s["whatsapp"] = WHATSAPP_OFICIAL
+        alterou = True
+    for post in estado.get("socialPosts", []) or []:
+        cap = str(post.get("caption") or "")
+        if "Av. Imperial" in cap:
+            post["caption"] = _re_ids.sub(r"Av\. Imperial, 300 - Centro[^\n]*", ENDERECO_OFICIAL, cap)
+            alterou = True
+    return alterou
 
 FOTOS_CARDAPIO_VERSAO = 3
 
@@ -547,7 +592,7 @@ def _montar_pedido(estado: Dict, linhas_in: List[Dict], user: Optional[Dict], re
     for ln in (linhas_in or [])[:60]:
         item = itens_cardapio.get(ln.get("itemId"))
         qtd = int(max(1, min(99, _num(ln.get("qty"), 1))))
-        if not item or item.get("available") is False or (publico and item.get("soldOut")):
+        if not item or item.get("available") is False or (publico and (item.get("soldOut") or _num(item.get("price")) <= 0)):
             continue
         preco = round(_num(item.get("price")), 2) if publico else round(_num(ln.get("price"), _num(item.get("price"))), 2)
         custo, uso = _baixar_estoque_venda(estado, item, qtd, user, ref)
@@ -873,6 +918,55 @@ def acao_item_foto(estado: Dict, p: Dict, user: Dict) -> str:
     item["image"] = url
     return f"Foto de “{item['name']}” atualizada."
 
+
+
+def acao_item_editar(estado: Dict, p: Dict, user: Dict) -> str:
+    """Edita (ou cria, sem id) um item do cardápio: nome, preço, preço antigo, descrição, selo e categoria."""
+    itens = estado.setdefault("menuItems", [])
+    iid = _txt(p.get("id"), 60)
+    item = next((i for i in itens if i.get("id") == iid), None) if iid else None
+    if iid and not item:
+        raise ErroNegocio("Item não encontrado.")
+    nome = _txt(p.get("name"), 120)
+    if len(nome) < 2:
+        raise ErroNegocio("Informe o nome do item.")
+    preco = round(_num(str(p.get("price", "")).replace(",", ".")), 2)
+    if preco <= 0:
+        raise ErroNegocio("Informe um preço maior que zero.")
+    antigo = round(_num(str(p.get("oldPrice") or "").replace(",", ".")), 2)
+    cats = {c.get("id") for c in estado.get("categories", []) or []}
+    cat = _txt(p.get("categoryId"), 60)
+    if cat not in cats:
+        cat = (item or {}).get("categoryId") or next(iter(cats), "")
+    dados = {"name": nome, "price": preco, "description": _txt(p.get("description"), 300),
+             "badge": _txt(p.get("badge"), 30), "categoryId": cat}
+    if not item:
+        item = {"id": _id("ITEM").lower(), "image": "", "available": bool(p.get("available", True)), "targetMarkup": 100}
+        itens.append(item)
+        criado = True
+    else:
+        criado = False
+    item.update(dados)
+    if antigo > preco:
+        item["oldPrice"] = antigo
+    else:
+        item.pop("oldPrice", None)
+    preco_txt = f"{preco:.2f}".replace(".", ",")
+    return (f"“{nome}” criado por R$ {preco_txt}." if criado else f"“{nome}” salvo: R$ {preco_txt}.")
+
+
+def acao_item_preco(estado: Dict, p: Dict, user: Dict) -> str:
+    """Troca só o preço (edição rápida no Cardápio do dia)."""
+    item = next((i for i in estado.get("menuItems", []) if i.get("id") == p.get("menuItemId")), None)
+    if not item:
+        raise ErroNegocio("Item não encontrado.")
+    preco = round(_num(str(p.get("price", "")).replace(",", ".")), 2)
+    if preco <= 0:
+        raise ErroNegocio("Informe um preço maior que zero.")
+    item["price"] = preco
+    if _num(item.get("oldPrice")) <= preco:
+        item.pop("oldPrice", None)
+    return f"Preço de “{item['name']}” agora é R$ {preco:.2f}".replace(".", ",") + "."
 
 def acao_item_do_produto(estado: Dict, p: Dict, user: Dict) -> str:
     """Cria um item de venda a partir de um produto do estoque (ex.: garrafa vendida inteira)."""
@@ -1254,6 +1348,8 @@ ACOES: Dict[str, Tuple[str, str, Callable]] = {
     "item_disponibilidade": ("produtos", "use", acao_item_disponibilidade),
     "itens_disponibilidade": ("produtos", "use", acao_itens_disponibilidade),
     "item_foto": ("produtos", "use", acao_item_foto),
+    "item_editar": ("produtos", "edit", acao_item_editar),
+    "item_preco": ("produtos", "edit", acao_item_preco),
     "item_do_produto": ("produtos", "edit", acao_item_do_produto),
     "inv_iniciar": ("estoque", "edit", acao_inv_iniciar),
     "inv_contar": ("estoque", "use", acao_inv_contar),
@@ -1261,6 +1357,10 @@ ACOES: Dict[str, Tuple[str, str, Callable]] = {
     "inv_cancelar": ("estoque", "edit", acao_inv_cancelar),
     "tv_config": ("tv", "edit", acao_tv_config),
     "tv_chamar": ("tv", "use", acao_tv_chamar),
+    "musica_proxima": ("tv", "view", musica.acao_proxima),
+    "musica_remover": ("tv", "use", musica.acao_remover),
+    "musica_limpar": ("tv", "use", musica.acao_limpar),
+    "musica_config": ("tv", "edit", musica.acao_config),
     "pc_status": ("estoque", "edit", acao_pc_status),
     "pc_excluir": ("estoque", "edit", acao_pc_excluir),
     "chat_responder": ("vendas", "use", acao_chat_responder),

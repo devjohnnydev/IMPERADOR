@@ -411,7 +411,13 @@ const ImperadorApp = (() => {
 
   function setSearchQuery(q) {
     ui.searchQuery = q;
+    const el = document.activeElement;
+    const keep = el && el.id === 'menuSearch' ? el.selectionStart : null;
     renderMainViewOnly();
+    if (keep != null) {
+      const inp = document.getElementById('menuSearch');
+      if (inp) { inp.focus(); try { inp.setSelectionRange(keep, keep); } catch (e) { /* ignora */ } }
+    }
   }
 
   function setAdminTab(tab) {
@@ -513,135 +519,95 @@ const ImperadorApp = (() => {
       .filter(group => group.items.length > 0);
   }
 
+  // Ícone SVG (sem emojis) e foto de reserva quando o item não tem imagem
+  const ico = (name, size = 18) => (window.ImperadorIcons ? ImperadorIcons.svg(name, size) : '');
+  const FOTO_RESERVA = '/img/logo-imperador-sm.webp';
+  const semEmoji = (t) => String(t == null ? '' : t).replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}]/gu, '').replace(/\s{2,}/g, ' ').trim();
+  const NOME_KEY = 'IMPERADOR_CALL_NAME';
+  const nomeSalvo = () => { try { return localStorage.getItem(NOME_KEY) || ''; } catch (e) { return ''; } };
+  const qtdNoCarrinho = (itemId) => ui.cart.filter(c => c.itemId === itemId).reduce((s, c) => s + c.qty, 0);
+
   function renderDigitalMenu() {
     const s = state.settings;
     const groups = getFilteredCategoriesAndItems();
     const cartCount = ui.cart.reduce((sum, i) => sum + i.qty, 0);
     const cartSubtotal = ui.cart.reduce((sum, i) => sum + i.unitPrice * i.qty, 0);
+    const disponiveis = (state.menuItems || []).filter(i => i.available !== false).length;
+    const musica = window.ImperadorMusica && ImperadorMusica.enabled();
 
     return `
-      <div class="imp-shell">
-        <!-- CAPA DO CARDÁPIO -->
-        <div class="imp-hero" style="background-image: url('${escapeHtml(s.heroCoverUrl)}')">
-          <div class="imp-hero-overlay"></div>
-        </div>
+      <div class="imp-shell mn">
+        <div class="imp-hero" style="background-image: url('${escapeHtml(s.heroCoverUrl)}')"><div class="imp-hero-overlay"></div></div>
 
-        <!-- CARD DE PERFIL DO LOUNGE & TABACARIA -->
         <section class="imp-profile-card">
           <div class="imp-profile-top">
             <div class="imp-avatar-wrap">
               <img class="imp-logo" src="/img/logo-imperador-sm.webp" alt="${escapeHtml(s.brandName)}" width="480" height="283" />
               <div class="imp-title-block">
                 <h2>Cardápio da mesa</h2>
-                <div class="subtitle">Peça por aqui. O atendente leva até você.</div>
+                <div class="subtitle">Escolha, envie o pedido e a gente leva até você.</div>
                 <div class="imp-badges-row">
                   <span class="status-badge ${s.isOpen ? 'open' : 'closed'}">${s.isOpen ? 'Aberto agora' : 'Fechado'}</span>
-                  <span class="status-badge info-chip">${escapeHtml(ui.selectedTable)}</span>
-                  ${s.wifiSsid ? `<span class="status-badge info-chip" onclick="ImperadorApp.copyWifi()" style="cursor:pointer" title="Toque para copiar a senha do Wi-Fi">Wi-Fi ${escapeHtml(s.wifiSsid)} · copiar senha</span>` : ''}
-                  ${s.instagram ? `<span class="status-badge info-chip">${escapeHtml(s.instagram)}</span>` : ''}
+                  <span class="status-badge info-chip mn-table-chip">${ico('map-pin', 13)} ${escapeHtml(ui.selectedTable)}</span>
+                  ${s.wifiSsid ? `<button type="button" class="status-badge info-chip" onclick="ImperadorApp.copyWifi()" title="Toque para copiar a senha do Wi-Fi">${ico('wifi', 13)} Wi-Fi · copiar senha</button>` : ''}
                 </div>
               </div>
             </div>
 
-            <!-- BOTÕES DE ATENDIMENTO RÁPIDO NA MESA (GARÇOM / CARVÃO / COMANDA) -->
-            <div class="imp-quick-actions">
-              <button class="quick-action-btn" onclick="ImperadorApp.triggerWaiterCall('garcom')">Chamar atendente</button>
-              <button class="quick-action-btn" onclick="ImperadorApp.triggerWaiterCall('carvao')">Trocar carvão</button>
-              <button class="quick-action-btn" onclick="ImperadorApp.openTableBillModal()">Ver conta da mesa</button>
+            <div class="imp-quick-actions mn-actions">
+              <button class="quick-action-btn" onclick="ImperadorApp.triggerWaiterCall('garcom')">${ico('bell', 18)}<span>Chamar atendente</span></button>
+              <button class="quick-action-btn" onclick="ImperadorApp.openTableBillModal()">${ico('receipt', 18)}<span>Conta da mesa</span></button>
+              <button class="quick-action-btn" onclick="ImperadorApp.triggerWaiterCall('carvao')">${ico('flame', 18)}<span>Trocar carvão</span></button>
+              ${musica ? `<button class="quick-action-btn" onclick="ImperadorMusica.open()">${ico('sparkles', 18)}<span>Pedir música</span></button>` : ''}
             </div>
           </div>
-
-          ${s.bannerAnnouncement ? `
-            <div class="imp-announcement">
-              <span>${escapeHtml(String(s.bannerAnnouncement).replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, '').trim())}</span>
-            </div>
-          ` : ''}
+          ${s.bannerAnnouncement ? `<div class="imp-announcement"><span>${escapeHtml(semEmoji(s.bannerAnnouncement))}</span></div>` : ''}
         </section>
 
-        <!-- BARRA DE STORIES & FEED DO INSTAGRAM SINCRONIZADA COM O SITE -->
-        ${(state.socialPosts && state.socialPosts.length > 0) ? `
-          <section class="ig-stories-strip">
-            <div class="ig-stories-header">
-              <h3>
-                <span class="ig-gradient-badge">📸 INSTAGRAM & MURAL AO VIVO</span>
-                <span>Novidades & Promoções Postadas (${escapeHtml(s.instagram)})</span>
-              </h3>
-              <a href="${escapeHtml((s.instagramConfig && s.instagramConfig.profileUrl) || 'https://www.instagram.com/imperador_loungebar__/')}" target="_blank" rel="noopener" style="font-size:0.76rem;color:var(--gold-light);text-decoration:none;font-weight:700">
-                Abrir Perfil no Instagram ↗
-              </a>
-            </div>
-            <div class="ig-stories-carousel">
-              ${state.socialPosts.map(post => `
-                <div class="ig-story-item" onclick="ImperadorApp.openSocialPostModal('${post.id}')">
-                  <div class="ig-story-ring">
-                    <img src="${escapeHtml(post.imageUrl)}" alt="${escapeHtml(post.title)}" loading="lazy" onerror="this.src='https://images.unsplash.com/photo-1514933651103-005eec06c04b?auto=format&fit=crop&w=400&q=80'" />
-                  </div>
-                  <div class="ig-story-title">${escapeHtml(post.title)}</div>
-                  ${post.price ? `<div class="ig-story-price">${formatBRL(post.price)}</div>` : ''}
-                </div>
-              `).join('')}
-            </div>
-          </section>
-        ` : ''}
-
-        <!-- BARRA STICKY DE BUSCA E CATEGORIAS -->
         <div class="imp-sticky-nav">
           <div class="imp-search-row">
             <div class="search-input-wrap">
-              <span class="search-icon">🔍</span>
-              <input
-                type="text"
-                placeholder="Buscar no cardápio"
-                value="${escapeHtml(ui.searchQuery)}"
-                oninput="ImperadorApp.setSearchQuery(this.value)"
-              />
+              <span class="search-icon">${ico('search', 16)}</span>
+              <input id="menuSearch" type="search" placeholder="Buscar no cardápio" value="${escapeHtml(ui.searchQuery)}"
+                oninput="ImperadorApp.setSearchQuery(this.value)" autocomplete="off" />
             </div>
           </div>
-
           <div class="category-Variable-pills">
-            <button class="cat-pill ${ui.activeCategory === 'all' ? 'active' : ''}" onclick="ImperadorApp.setCategoryFilter('all')">
-              ✨ Tudo (${state.menuItems.length})
-            </button>
+            <button class="cat-pill ${ui.activeCategory === 'all' ? 'active' : ''}" onclick="ImperadorApp.setCategoryFilter('all')">Tudo <small>${disponiveis}</small></button>
             ${visibleCategories().map(cat => `
-              <button class="cat-pill ${ui.activeCategory === cat.id ? 'active' : ''}" onclick="ImperadorApp.setCategoryFilter('${cat.id}')">
-                <span>${cat.icon}</span>
-                <span>${escapeHtml(cat.name)}</span>
-              </button>
+              <button class="cat-pill ${ui.activeCategory === cat.id ? 'active' : ''}" onclick="ImperadorApp.setCategoryFilter('${escapeHtml(cat.id)}')">${escapeHtml(semEmoji(cat.name))}</button>
             `).join('')}
           </div>
         </div>
 
-        <!-- LISTA DE SEÇÕES E PRODUTOS -->
         <div class="menu-sections-container">
           ${groups.length === 0 ? `
-            <div class="admin-panel-box" style="text-align:center;padding:40px 20px">
-              <h3>Nenhum item encontrado para "${escapeHtml(ui.searchQuery)}"</h3>
-              <p style="color:var(--text-muted);margin-top:8px">Tente buscar por outra bebida, porção ou essência de narguilé.</p>
-              <button class="btn-gold" style="margin-top:14px" onclick="ImperadorApp.setSearchQuery('');ImperadorApp.setCategoryFilter('all')">
-                Ver Cardápio Completo
-              </button>
+            <div class="mn-empty">
+              <h3>${ui.searchQuery ? `Nada encontrado para “${escapeHtml(ui.searchQuery)}”` : 'Cardápio sendo atualizado'}</h3>
+              <p>${ui.searchQuery ? 'Tente outro nome ou veja o cardápio completo.' : 'Chame o atendente que ele te passa as opções de hoje.'}</p>
+              ${ui.searchQuery ? `<button class="btn-gold" onclick="ImperadorApp.setSearchQuery('');ImperadorApp.setCategoryFilter('all')">Ver cardápio completo</button>`
+                : `<button class="btn-gold" onclick="ImperadorApp.triggerWaiterCall('garcom')">Chamar atendente</button>`}
             </div>
           ` : groups.map(group => `
-            <section class="menu-category-block" id="sec-${group.category.id}">
+            <section class="menu-category-block" id="sec-${escapeHtml(group.category.id)}">
               <div class="category-header">
                 <div>
-                  <h3><span>${group.category.icon}</span> ${escapeHtml(group.category.name)}</h3>
-                  <p>${escapeHtml(group.category.description || '')}</p>
+                  <h3>${escapeHtml(semEmoji(group.category.name))}</h3>
+                  ${group.category.description ? `<p>${escapeHtml(group.category.description)}</p>` : ''}
                 </div>
-                <span class="pill-badge emerald">${group.items.length} opções</span>
+                <span class="pill-badge emerald">${group.items.length} ${group.items.length === 1 ? 'opção' : 'opções'}</span>
               </div>
-
               <div class="menu-items-grid">
-                ${group.items.map(item => `
-                  <article class="imp-item-card ${item.soldOut ? 'sold-out' : ''}" onclick="ImperadorApp.openProductModal('${item.id}')">${item.soldOut ? '<span class="sold-out-tag">Esgotado</span>' : ''}
+                ${group.items.map(item => {
+                  const q = qtdNoCarrinho(item.id);
+                  return `
+                  <article class="imp-item-card ${item.soldOut ? 'sold-out' : ''} ${q ? 'in-cart' : ''}" onclick="ImperadorApp.openProductModal('${item.id}')">
+                    ${item.soldOut ? '<span class="sold-out-tag">Esgotado</span>' : ''}
                     <div class="imp-item-info">
                       <div>
-                        <div class="item-badge-row">
-                          ${item.badge ? `<span class="item-tag-badge">${escapeHtml(item.badge)}</span>` : ''}
-                          ${item.prepTime ? `<span class="item-prep-badge">⏱ ${escapeHtml(item.prepTime)}</span>` : ''}
-                        </div>
+                        ${item.badge ? `<div class="item-badge-row"><span class="item-tag-badge">${escapeHtml(item.badge)}</span></div>` : ''}
                         <h4 class="imp-item-title">${escapeHtml(item.name)}</h4>
-                        <p class="imp-item-desc">${escapeHtml(item.description)}</p>
+                        ${item.description ? `<p class="imp-item-desc">${escapeHtml(item.description)}</p>` : ''}
                       </div>
                       <div class="imp-item-price-row">
                         <span class="price-current">${formatBRL(item.price)}</span>
@@ -649,33 +615,199 @@ const ImperadorApp = (() => {
                       </div>
                     </div>
                     <div class="imp-item-media">
-                      <img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.name)}" loading="lazy" onerror="this.src='https://images.unsplash.com/photo-1514933651103-005eec06c04b?auto=format&fit=crop&w=400&q=80'" />
-                      <button class="add-quick-btn" title="Adicionar ao pedido">+</button>
+                      <img src="${escapeHtml(item.image || FOTO_RESERVA)}" alt="${escapeHtml(item.name)}" loading="lazy" class="${item.image ? '' : 'mn-noimg'}" onerror="this.onerror=null;this.src='${FOTO_RESERVA}';this.classList.add('mn-noimg')" />
+                      ${item.soldOut ? '' : q
+                        ? `<div class="mn-stepper" onclick="event.stopPropagation()">
+                            <button aria-label="Tirar um" onclick="ImperadorApp.quickAdd('${item.id}', -1)">${ico('minus', 16)}</button>
+                            <b>${q}</b>
+                            <button aria-label="Mais um" onclick="ImperadorApp.quickAdd('${item.id}', 1)">${ico('plus', 16)}</button>
+                          </div>`
+                        : `<button class="add-quick-btn" aria-label="Adicionar ${escapeHtml(item.name)}" onclick="event.stopPropagation();ImperadorApp.quickAdd('${item.id}', 1)">${ico('plus', 18)}</button>`}
                     </div>
-                  </article>
-                `).join('')}
+                  </article>`;
+                }).join('')}
               </div>
             </section>
           `).join('')}
         </div>
 
-        <!-- BARRA FLUTUANTE DE SACOLA / PAGAMENTO PIX QR CODE -->
-        ${cartCount > 0 ? `
-          <div class="floating-cart-bar" onclick="ImperadorApp.openCheckoutPixModal()">
-            <div class="cart-bar-left">
-              <div class="cart-count-badge">${cartCount}</div>
-              <div class="cart-bar-info">
-                <strong>Pedido da ${escapeHtml(ui.selectedTable)} • ${formatBRL(cartSubtotal)}</strong>
-                <span>Toque para finalizar com PIX QR Code ou lançar na comanda</span>
-              </div>
-            </div>
-            <button class="cart-bar-cta">
-              💠 Pagar c/ PIX ou Pedir →
-            </button>
-          </div>
-        ` : ''}
+        <!-- Barra fixa: chamar atendente e ver o pedido -->
+        <nav class="mn-bar" aria-label="Ações da mesa">
+          <button class="mn-bar-call" onclick="ImperadorApp.triggerWaiterCall('garcom')">${ico('bell', 20)}<span>Atendente</span></button>
+          <button class="mn-bar-cart ${cartCount ? '' : 'empty'}" onclick="ImperadorApp.openCartSheet()">
+            <span class="mn-bar-count">${cartCount}</span>
+            <span class="mn-bar-label">${cartCount ? 'Ver pedido' : 'Seu pedido'}</span>
+            <strong>${cartCount ? formatBRL(cartSubtotal) : 'vazio'}</strong>
+          </button>
+        </nav>
       </div>
     `;
+  }
+
+  // Toque no "+": adiciona direto (itens com opções abrem a janela de escolha)
+  function quickAdd(itemId, delta) {
+    const item = (state.menuItems || []).find(i => i.id === itemId);
+    if (!item || item.available === false || item.soldOut) return;
+    if (delta > 0 && (item.options || []).length) { openProductModal(itemId); return; }
+    if (delta > 0) {
+      const line = ui.cart.find(c => c.itemId === itemId && !c.notes);
+      if (line) line.qty += 1;
+      else ui.cart.push({ itemId: item.id, name: item.name, qty: 1, unitPrice: Number(item.price) || 0, costPrice: Number(item.costPrice) || 0, notes: '' });
+      if (navigator.vibrate) { try { navigator.vibrate(12); } catch (e) { /* ignora */ } }
+    } else {
+      for (let i = ui.cart.length - 1; i >= 0; i--) {
+        if (ui.cart[i].itemId === itemId) { ui.cart[i].qty -= 1; if (ui.cart[i].qty <= 0) ui.cart.splice(i, 1); break; }
+      }
+    }
+    renderMainViewOnly();
+  }
+
+  // ---------------------------------------------------------------- pedido
+  let menuPay = 'Aberto na Comanda';
+  let menuSent = null;      // { table, total, items, pay }
+  let menuSending = false;
+
+  function openCartSheet() {
+    const modal = document.getElementById('modalContainer');
+    if (!modal) return;
+    modal.style.display = 'block';
+    modal.innerHTML = `<div class="modal-backdrop mn-sheet-backdrop" onclick="if(event.target===this) ImperadorApp.closeModal()"><div class="mn-sheet" role="dialog" aria-label="Seu pedido">${cartSheetHtml()}</div></div>`;
+  }
+  function refreshCartSheet() {
+    const el = document.querySelector('.mn-sheet');
+    if (el) el.innerHTML = cartSheetHtml();
+    renderMainViewOnly();
+  }
+
+  function cartSheetHtml() {
+    const head = (title, sub) => `<header class="mn-sheet-head"><div><span class="mn-kicker">${escapeHtml(ui.selectedTable)}</span><h3>${title}</h3>${sub ? `<p>${sub}</p>` : ''}</div>
+      <button class="mn-x" onclick="ImperadorApp.closeModal()" aria-label="Fechar">${ico('x', 20)}</button></header>`;
+
+    if (menuSent) {
+      const s = menuSent;
+      return `${head('Pedido enviado', 'O atendente já recebeu e vai levar até a sua mesa.')}
+        <div class="mn-done">
+          <span class="mn-done-icon">${ico('check', 30)}</span>
+          <ul class="mn-done-list">${s.items.map(c => `<li><span>${c.qty}× ${escapeHtml(c.name)}</span><span>${formatBRL(c.unitPrice * c.qty)}</span></li>`).join('')}</ul>
+          <p class="mn-done-total">Total <strong>${formatBRL(s.total)}</strong> · ${escapeHtml(s.pay === 'PIX QR Code' ? 'PIX' : s.pay === 'Cartão na Mesa' ? 'cartão na mesa' : 'na comanda')}</p>
+          ${s.pay === 'PIX QR Code' ? pixBlock(s.total) : ''}
+        </div>
+        <div class="mn-sheet-foot">
+          <button class="btn-outline" onclick="ImperadorApp.menuDone();ImperadorApp.triggerWaiterCall('garcom')">${ico('bell', 16)} Chamar atendente</button>
+          <button class="btn-gold" onclick="ImperadorApp.menuDone()">Voltar ao cardápio</button>
+        </div>`;
+    }
+
+    if (!ui.cart.length) {
+      return `${head('Seu pedido', '')}
+        <div class="mn-empty-cart"><p>Seu pedido está vazio.</p><small>Toque no <b>+</b> ao lado de um item para adicionar.</small></div>
+        <div class="mn-sheet-foot"><button class="btn-gold" onclick="ImperadorApp.closeModal()">Ver o cardápio</button></div>`;
+    }
+
+    const subtotal = ui.cart.reduce((sum, i) => sum + i.unitPrice * i.qty, 0);
+    const feePct = Number(state.settings.serviceFeePercent) || 0;
+    const fee = ui.includeServiceFee && feePct ? subtotal * feePct / 100 : 0;
+    const total = subtotal + fee;
+    const pays = [['Aberto na Comanda', 'Pagar no final', 'lança na conta da mesa'], ['PIX QR Code', 'PIX agora', 'QR Code e copia e cola'], ['Cartão na Mesa', 'Cartão', 'o atendente leva a maquininha']];
+    return `${head('Seu pedido', 'Confira os itens e envie. É só isso.')}
+      <ul class="mn-lines">
+        ${ui.cart.map((c, idx) => `<li>
+          <div><strong>${escapeHtml(c.name)}</strong>${c.notes ? `<small>${escapeHtml(c.notes)}</small>` : ''}<span>${formatBRL(c.unitPrice * c.qty)}</span></div>
+          <div class="mn-stepper">
+            <button aria-label="Tirar um" onclick="ImperadorApp.menuCartQty(${idx}, -1)">${ico(c.qty > 1 ? 'minus' : 'trash', 15)}</button>
+            <b>${c.qty}</b>
+            <button aria-label="Mais um" onclick="ImperadorApp.menuCartQty(${idx}, 1)">${ico('plus', 15)}</button>
+          </div>
+        </li>`).join('')}
+      </ul>
+      <button class="mn-more" onclick="ImperadorApp.closeModal()">${ico('plus', 15)} Adicionar mais itens</button>
+
+      <label class="mn-field"><span>Seu nome</span><input id="checkoutCustomerName" maxlength="40" value="${escapeHtml(nomeSalvo())}" placeholder="Para o atendente saber quem pediu" autocomplete="given-name" /></label>
+      <label class="mn-field"><span>Observação (opcional)</span><input id="mnNote" maxlength="120" placeholder="Ex.: bem gelado, sem gelo, copo extra" /></label>
+
+      <div class="mn-field"><span>Pagamento</span>
+        <div class="mn-pay">${pays.map(([v, t, d]) => `<button type="button" class="${menuPay === v ? 'on' : ''}" onclick="ImperadorApp.menuSetPay('${v}')"><strong>${t}</strong><small>${d}</small></button>`).join('')}</div>
+      </div>
+
+      <div class="mn-totals">
+        <div><span>Itens</span><span>${formatBRL(subtotal)}</span></div>
+        ${feePct ? `<label class="mn-fee"><input type="checkbox" ${ui.includeServiceFee ? 'checked' : ''} onchange="ImperadorApp.menuFee(this.checked)" /> <span>Taxa de serviço (${feePct}%)</span><span>${formatBRL(fee)}</span></label>` : ''}
+        <div class="mn-total"><span>Total</span><strong>${formatBRL(total)}</strong></div>
+      </div>
+      <p class="mn-err" id="mnErr" hidden></p>
+      <div class="mn-sheet-foot">
+        <button class="btn-gold mn-send" ${menuSending ? 'disabled' : ''} onclick="ImperadorApp.sendMenuOrder()">${menuSending ? 'Enviando…' : `Enviar pedido · ${formatBRL(total)}`}</button>
+      </div>`;
+  }
+
+  function pixBlock(total) {
+    const payload = generatePixPayload(total);
+    return `<div class="mn-pix">
+      <p>Pague com o app do seu banco: leia o QR Code ou use o copia e cola.</p>
+      <div class="pix-qr-box">${renderQrCodeSvg(payload, 190)}</div>
+      <div class="pix-copy-box" id="pixCopyCodeText">${escapeHtml(payload)}</div>
+      <button class="btn-outline" onclick="ImperadorApp.copyPixCode()">${ico('copy', 15)} Copiar código PIX</button>
+      <small>Mostre o comprovante ao atendente.</small>
+    </div>`;
+  }
+
+  function menuCartQty(idx, delta) {
+    if (!ui.cart[idx]) return;
+    ui.cart[idx].qty += delta;
+    if (ui.cart[idx].qty <= 0) ui.cart.splice(idx, 1);
+    refreshCartSheet();
+  }
+  function menuSetPay(v) { keepCartFields(() => { menuPay = v; }); }
+  function menuFee(on) { keepCartFields(() => { ui.includeServiceFee = !!on; }); }
+  function keepCartFields(fn) {
+    const name = document.getElementById('checkoutCustomerName')?.value;
+    const note = document.getElementById('mnNote')?.value;
+    fn();
+    refreshCartSheet();
+    if (name != null) document.getElementById('checkoutCustomerName').value = name;
+    if (note != null) document.getElementById('mnNote').value = note;
+  }
+  function menuDone() { menuSent = null; closeModal(); renderMainViewOnly(); }
+
+  async function sendMenuOrder() {
+    if (!ui.cart.length || menuSending) return;
+    const nameEl = document.getElementById('checkoutCustomerName');
+    const name = (nameEl?.value || '').trim();
+    const note = (document.getElementById('mnNote')?.value || '').trim();
+    const err = document.getElementById('mnErr');
+    const fail = (m) => { if (err) { err.textContent = m; err.hidden = false; } };
+    if (name.length < 2) { fail('Diga seu nome para o atendente saber quem pediu.'); nameEl?.focus(); return; }
+    try { localStorage.setItem(NOME_KEY, name); } catch (e) { /* ignora */ }
+
+    const subtotal = ui.cart.reduce((sum, i) => sum + i.unitPrice * i.qty, 0);
+    const feePct = Number(state.settings.serviceFeePercent) || 0;
+    const fee = ui.includeServiceFee && feePct ? subtotal * feePct / 100 : 0;
+    const items = ui.cart.map((c, i) => ({ itemId: c.itemId, name: c.name, qty: c.qty, price: c.unitPrice,
+      notes: [c.notes, i === 0 ? note : ''].filter(Boolean).join(' • ') }));
+    const order = {
+      id: 'QR' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      tableId: ui.selectedTable, customerName: name, source: 'Cardápio QR Code',
+      paymentMethod: menuPay, serviceFee: fee > 0 ? 1 : 0, items,
+    };
+    menuSending = true;
+    keepCartFields(() => {});
+    try {
+      const res = await fetch('/api/public/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orders: [order], waiterCalls: [] }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok || !data.added) throw new Error(data.error || 'Não conseguimos enviar. Confira a internet e tente de novo, ou chame o atendente.');
+      syncedIds.add(order.id);
+      menuSent = { items: ui.cart.slice(), total: subtotal + fee, pay: menuPay };
+      ui.cart = [];
+      menuSending = false;
+      refreshCartSheet();
+      // Atualiza a conta da mesa com o pedido gravado no servidor
+      fetch('/api/state').then(r => r.json()).then(d => { if (d && d.state && !d.authenticated) { state.orders = d.state.orders || state.orders; } }).catch(() => {});
+    } catch (e) {
+      menuSending = false;
+      keepCartFields(() => {});
+      const el = document.getElementById('mnErr');
+      if (el) { el.textContent = e.message; el.hidden = false; }
+    }
   }
 
   // ==========================================================================
@@ -906,15 +1038,15 @@ const ImperadorApp = (() => {
                 <input type="number" id="modalItemQty" value="1" min="1" max="30" />
               </div>
               <div class="form-group">
-                <label>Observações p/ Bar, Cozinha ou Roshzeiro</label>
-                <input type="text" id="modalItemNotes" placeholder="Ex: Bem gelado, sem cebola, mais menta..." />
+                <label>Observação (opcional)</label>
+                <input type="text" id="modalItemNotes" placeholder="Ex.: bem gelado, sem gelo" />
               </div>
             </div>
           </div>
           <div class="modal-footer">
             <button class="btn-outline" onclick="ImperadorApp.closeModal()">Cancelar</button>
             <button class="btn-gold" onclick="ImperadorApp.confirmAddToCart('${item.id}')">
-              🛒 Adicionar ao Pedido (${escapeHtml(ui.selectedTable)})
+              Adicionar ao pedido · ${formatBRL(item.price)}
             </button>
           </div>
         </div>
@@ -952,7 +1084,7 @@ const ImperadorApp = (() => {
     });
 
     closeModal();
-    showToast(`✅ <strong>${qty}x ${escapeHtml(item.name)}</strong> adicionado à ${escapeHtml(ui.selectedTable)}!`, 'emerald');
+    showToast(`<strong>${qty}× ${escapeHtml(item.name)}</strong> no seu pedido.`, 'emerald');
     renderAll();
   }
 
@@ -3243,8 +3375,39 @@ const ImperadorApp = (() => {
     showToast('👑 Configurações do Site Principal e Chave PIX salvas e aplicadas em tempo real!', 'emerald');
   }
 
+  // Cardápio sempre em dia no celular do cliente: o que a equipe ligar/desligar
+  // no painel aparece sozinho (sem perder o pedido que está sendo montado)
+  let publicSig = '';
+  async function refreshPublicMenu() {
+    if (document.hidden || !['menu', 'home', 'category', 'precos'].includes(ui.viewMode)) return;
+    if (window.ImperadorAdmin && window.ImperadorAdmin.isLoggedIn()) return;
+    try {
+      const res = await fetch('/api/state', { cache: 'no-store' });
+      const data = await res.json();
+      if (!data || data.authenticated || !data.state) return;
+      const fresh = data.state;
+      const sig = JSON.stringify([fresh.menuItems, fresh.categories, fresh.settings, fresh.music && fresh.music.enabled]);
+      if (sig === publicSig) return;
+      const first = !publicSig;
+      publicSig = sig;
+      if (first) return;
+      ['menuItems', 'categories', 'settings', 'home', 'orders', 'music'].forEach(k => { if (fresh[k] !== undefined) state[k] = fresh[k]; });
+      const ok = new Set((state.menuItems || []).filter(i => i.available !== false && !i.soldOut).map(i => i.id));
+      const removed = ui.cart.filter(c => !ok.has(c.itemId));
+      if (removed.length) {
+        ui.cart = ui.cart.filter(c => ok.has(c.itemId));
+        showToast(`${removed.map(c => escapeHtml(c.name)).join(', ')} acabou e saiu do seu pedido.`, 'danger');
+      }
+      const typing = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+      const modalOpen = document.getElementById('modalContainer')?.innerHTML;
+      if (!typing && !modalOpen) renderMainViewOnly();
+    } catch (e) { /* sem conexão: tenta de novo depois */ }
+  }
+  setInterval(refreshPublicMenu, 30000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshPublicMenu(); });
+
   // Inicialização ao carregar o DOM
-  window.addEventListener('DOMContentLoaded', loadInitialState);
+  window.addEventListener('DOMContentLoaded', () => { loadInitialState(); setTimeout(refreshPublicMenu, 4000); });
 
   return {
     // Acesso interno usado pelo módulo da Home (home.js)
@@ -3272,6 +3435,13 @@ const ImperadorApp = (() => {
     setOrderFilter,
     openProductModal,
     confirmAddToCart,
+    quickAdd,
+    openCartSheet,
+    menuCartQty,
+    menuSetPay,
+    menuFee,
+    menuDone,
+    sendMenuOrder,
     changeCartQty,
     clearCart,
     toggleServiceFee,
