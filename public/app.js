@@ -3386,7 +3386,7 @@ const ImperadorApp = (() => {
       const data = await res.json();
       if (!data || data.authenticated || !data.state) return;
       const fresh = data.state;
-      const sig = JSON.stringify([fresh.menuItems, fresh.categories, fresh.settings, fresh.music && fresh.music.enabled]);
+      const sig = JSON.stringify([fresh.menuItems, fresh.categories, fresh.settings, fresh.home, fresh.music && fresh.music.enabled]);
       if (sig === publicSig) return;
       const first = !publicSig;
       publicSig = sig;

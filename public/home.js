@@ -49,6 +49,12 @@ const ImperadorHome = (() => {
       barSubtitle: 'Por dentro do Imperador',
       showSocialFeed: true,
       showAnnouncement: true,
+      showMenu: true,
+      showDishes: true,
+      dishesAuto: true,
+      showAbout: true,
+      showGallery: true,
+      showVisit: true,
       publicSiteUrl: '',
       links: {
         instagram: (s.instagramConfig && s.instagramConfig.profileUrl) || '',
@@ -156,8 +162,13 @@ const ImperadorHome = (() => {
   function featured() {
     const st = S();
     const live = new Map((st.menuItems || []).filter(i => i.available !== false).map(i => [i.id, i]));
-    const curated = (st.home.dishes || []).filter(d => !d.menuItemId || live.has(d.menuItemId));
-    if (curated.length) return curated.map(d => Object.assign({}, d, { item: live.get(d.menuItemId) }));
+    const curated = (st.home.dishes || [])
+      .filter(d => !d.hidden && (!d.menuItemId || live.has(d.menuItemId)))
+      .map(d => {
+        const it = live.get(d.menuItemId);
+        return Object.assign({}, d, { item: it, price: it ? it.price : d.price, image: d.image || (it && it.image) || '' });
+      });
+    if (curated.length || st.home.dishesAuto === false) return curated;
     return siteCategories().map(c => itemsOf(c.id).find(i => i.image)).filter(Boolean).slice(0, 6)
       .map(i => ({ name: i.name, description: i.description, price: i.price, image: i.image, menuItemId: i.id, item: i }));
   }
@@ -184,7 +195,8 @@ const ImperadorHome = (() => {
     const wa = waLink('Olá! Gostaria de reservar uma mesa no ' + (s.brandName || 'Imperador') + '.');
     const maps = mapsLink();
     const cats = siteCategories();
-    const destaques = featured();
+    const destaques = h.showDishes === false ? [] : featured();
+    const fotos = h.showGallery === false ? [] : (h.barPhotos || []).filter(p => !p.hidden);
     const notice = plain(s.bannerAnnouncement);
     let n = 0;
     const idx = () => String(++n).padStart(2, '0');
@@ -214,7 +226,7 @@ const ImperadorHome = (() => {
 
       ${h.showAnnouncement && notice ? `<aside class="hm-notice"><span>Aviso da casa</span><p>${esc(notice)}</p></aside>` : ''}
 
-      <section class="hm-section" id="hm-cardapio">
+      ${h.showMenu === false ? '' : `<section class="hm-section" id="hm-cardapio">
         ${head(idx(), h.menuTitle, h.menuSubtitle, `<a class="hm-head-link" href="#precos">Lista de preços ${ico('arrow-right', 16)}</a>`)}
         <div class="hm-cats">
           ${cats.map(c => {
@@ -228,7 +240,7 @@ const ImperadorHome = (() => {
             </a>`;
           }).join('')}
         </div>
-      </section>
+      </section>`}
 
       ${destaques.length ? `
       <section class="hm-section" id="hm-pratos">
@@ -249,8 +261,8 @@ const ImperadorHome = (() => {
         </div>
       </section>` : ''}
 
-      <section class="hm-section hm-about" id="hm-bar">
-        <div class="hm-about-grid">
+      ${h.showAbout === false && !fotos.length ? '' : `<section class="hm-section hm-about" id="hm-bar">
+        ${h.showAbout === false ? '' : `<div class="hm-about-grid">
           <div class="hm-about-img hm-reveal">${img(h.aboutImage, h.aboutTitle)}</div>
           <div class="hm-about-text hm-reveal">
             <div class="hm-about-tag"><span class="hm-index">${idx()}</span><span class="hm-label">${esc(h.barTitle)}</span></div>
@@ -262,16 +274,16 @@ const ImperadorHome = (() => {
               <div><dt>Na mesa</dt><dd>Peça pelo QR Code ou chame o atendente pelo celular.</dd></div>
             </dl>
           </div>
-        </div>
-        ${h.barPhotos.length ? `
+        </div>`}
+        ${fotos.length ? `
         <div class="hm-gallery">
-          ${h.barPhotos.map((p, i) => `
+          ${fotos.map((p, i) => `
             <figure class="hm-gallery-item hm-reveal" onclick="ImperadorHome.openLightbox(${i})">
               ${img(p.image, p.caption)}
               ${p.caption ? `<figcaption>${esc(p.caption)}</figcaption>` : ''}
             </figure>`).join('')}
         </div>` : ''}
-      </section>
+      </section>`}
 
       ${h.showSocialFeed && posts.length ? `
       <section class="hm-section" id="hm-social">
@@ -285,7 +297,7 @@ const ImperadorHome = (() => {
         </div>
       </section>` : ''}
 
-      <section class="hm-visit" id="hm-visite">
+      ${h.showVisit === false ? '' : `<section class="hm-visit" id="hm-visite">
         <div class="hm-visit-inner hm-reveal">
           <div>
             <span class="hm-label">Visite</span>
@@ -301,7 +313,7 @@ const ImperadorHome = (() => {
             ${h.links.instagram ? `<a class="hm-btn hm-btn-line" href="${esc(h.links.instagram)}" target="_blank" rel="noopener">${ico('instagram', 18)} ${esc(s.instagram || 'Instagram')}</a>` : ''}
           </div>
         </div>
-      </section>
+      </section>`}
 
       ${renderFooter()}
       ${renderCartBar()}
@@ -330,9 +342,9 @@ const ImperadorHome = (() => {
               <a class="hm-dropdown-all" href="#precos">Todos os preços</a>
             </div>
           </div>
-          ${homeLink('hm-pratos', 'Mais pedidos')}
-          ${homeLink('hm-bar', 'O bar')}
-          ${homeLink('hm-visite', 'Visite')}
+          ${S().home.showDishes !== false && featured().length ? homeLink('hm-pratos', 'Mais pedidos') : ''}
+          ${S().home.showAbout !== false || (S().home.showGallery !== false && (S().home.barPhotos || []).some(p => !p.hidden)) ? homeLink('hm-bar', 'O bar') : ''}
+          ${S().home.showVisit !== false ? homeLink('hm-visite', 'Visite') : ''}
         </div>
         <div class="hm-nav-right">
           ${wa ? `<a class="hm-nav-text" href="${esc(wa)}" target="_blank" rel="noopener">Reservar</a>` : ''}
@@ -700,7 +712,7 @@ const ImperadorHome = (() => {
     lb.classList.add('open');
   }
   function paintLightbox() {
-    const photos = S().home.barPhotos;
+    const photos = (S().home.barPhotos || []).filter(x => !x.hidden);
     const p = photos[lbIndex];
     const lb = document.getElementById('hmLightbox');
     if (!p || !lb) return;
@@ -711,7 +723,7 @@ const ImperadorHome = (() => {
       ${photos.length > 1 ? `<button class="hm-lb-nav next" onclick="ImperadorHome.stepLightbox(1)" aria-label="Próxima">›</button>` : ''}`;
   }
   function stepLightbox(d) {
-    const n = S().home.barPhotos.length;
+    const n = (S().home.barPhotos || []).filter(x => !x.hidden).length || 1;
     lbIndex = (lbIndex + d + n) % n;
     paintLightbox();
   }
@@ -868,6 +880,27 @@ const ImperadorHome = (() => {
         <button class="btn-gold" onclick="ImperadorApp.setViewMode('home')">👁️ Ver Home</button>
       </div>
 
+      <div class="admin-panel-box hma-visible">
+        <div class="panel-box-header"><h3>O que aparece na Home</h3>
+          <button class="btn-outline" onclick="ImperadorApp.setViewMode('home')">Ver como o cliente vê</button></div>
+        <p class="hma-hint" style="margin-top:0">Ligue ou desligue cada parte da página inicial. Muda na hora para quem abrir o site.</p>
+        <div class="hma-visible-grid">
+          ${[
+            ['showAnnouncement', 'Faixa de aviso', 'Texto de promoção/aviso logo abaixo da capa'],
+            ['showMenu', 'Cardápio por categoria', 'Fotos de Combos, Doses, Cervejas…'],
+            ['showDishes', 'Os mais pedidos', 'Produtos com foto e preço (escolha abaixo quais)'],
+            ['showAbout', 'Sobre o bar', 'Foto e texto de apresentação'],
+            ['showGallery', 'Galeria de fotos', 'Fotos do ambiente (escolha abaixo quais)'],
+            ['showSocialFeed', 'Postagens do Instagram', 'Últimas postagens feitas pelo painel'],
+            ['showVisit', 'Visite / reservas', 'Endereço, horário, WhatsApp e mapa'],
+          ].map(([k, t, d]) => `<label class="hma-vis ${h[k] !== false ? 'on' : ''}">
+              <input type="checkbox" ${h[k] !== false ? 'checked' : ''} onchange="ImperadorHome.setVisible('${k}', this.checked)" />
+              <span class="hma-vis-switch"></span>
+              <span class="hma-vis-text"><strong>${t}</strong><small>${d}</small></span>
+            </label>`).join('')}
+        </div>
+      </div>
+
       <div class="admin-panel-box">
         <div class="panel-box-header"><h3>🖼️ Capa (topo da página)</h3>
           <button class="btn-outline" onclick="ImperadorHome.openShareModal('hero')">📣 Postar capa</button>
@@ -879,7 +912,6 @@ const ImperadorHome = (() => {
         </div>
         ${field('Título', 'heroTitle')}
         ${field('Subtítulo', 'heroSubtitle', { textarea: true, rows: 2 })}
-        ${toggle('showAnnouncement', 'Mostrar faixa de aviso/promoção (texto em ⚙️ Controle do Site)')}
       </div>
 
       <div class="admin-panel-box">
@@ -929,15 +961,18 @@ const ImperadorHome = (() => {
           ${field('Título da seção', 'dishesTitle')}
           ${field('Subtítulo da seção', 'dishesSubtitle')}
         </div>
+        ${featuredPicker()}
+        <h4 class="hma-subtitle">Ordem e textos dos que estão na Home</h4>
         <div class="hma-list">
           ${h.dishes.map((d, i) => `
-            <div class="hma-row">
+            <div class="hma-row ${d.hidden ? 'hma-off' : ''}">
               <div class="hma-row-thumb">${img(d.image, d.name)}</div>
               <div class="hma-row-info">
                 <strong>${esc(d.name)}</strong>
-                <span>${Number(d.price) > 0 ? brl(d.price) : 'Sem preço'}${d.menuItemId ? ' • ligado ao cardápio' : ''}</span>
+                <span>${d.hidden ? 'Escondido da Home • ' : ''}${d.menuItemId && !(state.menuItems || []).some(x => x.id === d.menuItemId && x.available !== false) ? 'Desligado no cardápio (não aparece) • ' : ''}${(() => { const it = d.menuItemId && (state.menuItems || []).find(x => x.id === d.menuItemId); const p = it ? it.price : d.price; return Number(p) > 0 ? brl(p) : 'Sem preço'; })()}${d.menuItemId ? ' • ligado ao cardápio' : ''}</span>
               </div>
               <div class="hma-row-actions">
+                <label class="hma-toggle" style="margin:0"><input type="checkbox" ${d.hidden ? '' : 'checked'} onchange="ImperadorHome.setDishVisible('${d.id}', this.checked)" /><span>Na Home</span></label>
                 <button class="hma-icon" title="Subir" onclick="ImperadorHome.move('dishes',${i},-1)" ${i === 0 ? 'disabled' : ''}>↑</button>
                 <button class="hma-icon" title="Descer" onclick="ImperadorHome.move('dishes',${i},1)" ${i === h.dishes.length - 1 ? 'disabled' : ''}>↓</button>
                 <button class="btn-outline" onclick="ImperadorHome.openDishModal('${d.id}')">✏️ Editar</button>
@@ -966,7 +1001,8 @@ const ImperadorHome = (() => {
         ${field('Título da galeria', 'barSubtitle')}
         <div class="hma-gallery">
           ${h.barPhotos.map((p, i) => `
-            <div class="hma-gallery-item">
+            <div class="hma-gallery-item ${p.hidden ? 'hma-off' : ''}">
+              <label class="hma-toggle hma-gallery-vis"><input type="checkbox" ${p.hidden ? '' : 'checked'} onchange="ImperadorHome.setPhotoVisible('${p.id}', this.checked)" /><span>${p.hidden ? 'Escondida' : 'Na Home'}</span></label>
               <div class="hma-gallery-img">${img(p.image, p.caption)}
                 <div class="hma-gallery-tools">
                   <button class="hma-icon" title="Mover para trás" onclick="ImperadorHome.move('barPhotos',${i},-1)" ${i === 0 ? 'disabled' : ''}>←</button>
@@ -990,7 +1026,6 @@ const ImperadorHome = (() => {
           ${field('Link do TikTok', 'links.tiktok', { placeholder: 'https://tiktok.com/@seubar' })}
           ${field('Link do Google Maps (opcional)', 'links.googleMaps', { placeholder: 'Se vazio, usa o endereço' })}
         </div>
-        ${toggle('showSocialFeed', 'Mostrar as últimas postagens na Home')}
         <div class="hma-info">
           <strong>Publicação automática</strong> — sem configurar nada, o botão <em>📣 Postar</em> já permite compartilhar pelo celular (Instagram, WhatsApp, Facebook), baixar a arte e copiar a legenda.
           Para publicar <strong>direto</strong> pelo painel, preencha os dados abaixo e os do Instagram em <a href="javascript:void(0)" onclick="ImperadorApp.setAdminTab('instagram')">📸 Postar no Site + Instagram</a>.
@@ -1003,6 +1038,56 @@ const ImperadorHome = (() => {
         </div>
       </div>
     `;
+  }
+
+  // Grade com os produtos do cardápio para marcar quais aparecem em "Os mais pedidos"
+  function featuredPicker() {
+    const st = S();
+    const h = st.home;
+    const shown = new Set((h.dishes || []).filter(d => !d.hidden && d.menuItemId).map(d => d.menuItemId));
+    const itens = (st.menuItems || []).filter(i => i.available !== false);
+    const autoOn = h.dishesAuto !== false;
+    return `
+      <div class="hma-feat">
+        <div class="hma-feat-head">
+          <strong>Produtos do cardápio na Home <small>${itens.filter(i => shown.has(i.id)).length} marcado(s)</small></strong>
+          <label class="hma-toggle" style="margin:0"><input type="checkbox" ${autoOn ? 'checked' : ''} onchange="ImperadorHome.setVisible('dishesAuto', this.checked)" /><span>Sem nenhum marcado, mostrar 1 de cada categoria</span></label>
+        </div>
+        ${itens.length ? `<div class="hma-feat-grid">
+          ${itens.map(i => `<label class="hma-feat-item ${shown.has(i.id) ? 'on' : ''}">
+            <input type="checkbox" ${shown.has(i.id) ? 'checked' : ''} onchange="ImperadorHome.toggleFeatured(${jsq(i.id)}, this.checked)" />
+            <span class="hma-feat-img">${img(i.image, i.name)}<i>${shown.has(i.id) ? 'Na Home' : 'Fora'}</i></span>
+            <span class="hma-feat-name">${esc(i.name)}</span>
+            <span class="hma-feat-price">${Number(i.price) > 0 ? brl(i.price) : 'Sem preço'}</span>
+          </label>`).join('')}
+        </div>` : '<p class="hma-hint">Nenhum item disponível no cardápio hoje.</p>'}
+        <small class="hma-hint">Marque os produtos que aparecem na seção “${esc(h.dishesTitle || 'Os mais pedidos')}”. Preço e foto vêm do cardápio (sempre atualizados). Só aparecem os que estão disponíveis hoje.</small>
+      </div>`;
+  }
+
+  function setVisible(key, on) {
+    S().home[key] = !!on;
+    A().saveState(true);
+  }
+
+  function toggleFeatured(menuItemId, on) {
+    const h = S().home;
+    const item = (S().menuItems || []).find(i => i.id === menuItemId);
+    if (!item) return;
+    const d = (h.dishes || []).find(x => x.menuItemId === menuItemId);
+    if (d) d.hidden = !on;
+    else if (on) h.dishes.push({ id: uid('dish'), name: item.name, description: item.description || '', price: Number(item.price) || 0, image: '', menuItemId: item.id });
+    A().saveState(true);
+  }
+
+  function setDishVisible(id, on) {
+    const d = (S().home.dishes || []).find(x => x.id === id);
+    if (d) { d.hidden = !on; A().saveState(true); }
+  }
+
+  function setPhotoVisible(id, on) {
+    const p = (S().home.barPhotos || []).find(x => x.id === id);
+    if (p) { p.hidden = !on; A().saveState(true); }
   }
 
   // ---- Ações do painel ----
@@ -1403,6 +1488,7 @@ const ImperadorHome = (() => {
     openLightbox, closeLightbox, stepLightbox,
     setField, uploadHomeImage, move, removeItem, setBarCaption, addBarPhotos, replaceBarPhoto,
     importDish, openDishModal, setDishDraftImage, uploadDishDraft, saveDish,
+    setVisible, toggleFeatured, setDishVisible, setPhotoVisible,
     openShareModal, publishSelected, shareNative, shareTo, downloadImage, copyCaption
   };
 })();
