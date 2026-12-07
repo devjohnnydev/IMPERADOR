@@ -33,20 +33,20 @@ const ImperadorHome = (() => {
     if (!state.home || typeof state.home !== 'object') state.home = {};
     const h = state.home;
     const def = {
-      heroKicker: s.brandSubtitle || 'Lounge • Gastrobar • Drinks Autorais',
-      heroTitle: s.brandName || 'IMPERADOR LOUNGE BAR',
-      heroSubtitle: 'Pratos marcantes, drinks autorais e a melhor noite da cidade. Venha viver a experiência imperial.',
+      heroKicker: 'Lounge · Drinks · Narguilé',
+      heroTitle: s.brandName || 'Imperador Lounge Bar',
+      heroSubtitle: 'Combos, doses e narguilé até tarde. Você escolhe a mesa, a gente cuida do resto.',
       heroImage: s.heroCoverUrl || DEFAULT_BAR_PHOTOS[0].image,
-      heroCtaText: 'Ver Cardápio',
-      aboutTitle: 'Um bar feito para noites inesquecíveis',
-      aboutText: 'No Imperador, cada detalhe foi pensado para você: ambiente aconchegante, música boa, equipe atenciosa e uma cozinha que capricha em cada prato. Reúna os amigos e venha brindar com a gente.',
+      heroCtaText: 'Ver cardápio',
+      aboutTitle: 'Um lounge para chegar cedo e sair tarde',
+      aboutText: 'O Imperador é lugar de sentar com os amigos, pedir um combo e deixar a noite acontecer.\nMúsica boa, narguilé bem montado e atendimento na mesa: você chama pelo celular e a gente leva.',
       aboutImage: DEFAULT_BAR_PHOTOS[2].image,
-      menuTitle: 'Escolha sua experiência',
-      menuSubtitle: 'Lanches, porções, tabacaria, drinks e muito mais — cada um com sua página',
-      dishesTitle: 'Nossos Pratos',
-      dishesSubtitle: 'Feitos na hora, com ingredientes selecionados',
-      barTitle: 'O Bar',
-      barSubtitle: 'Conheça o nosso espaço',
+      menuTitle: 'Cardápio',
+      menuSubtitle: 'Combos, doses, cervejas, narguilé e bebidas. Escolha uma categoria para ver fotos e preços.',
+      dishesTitle: 'Os mais pedidos',
+      dishesSubtitle: 'O que mais sai do balcão nas nossas noites.',
+      barTitle: 'O bar',
+      barSubtitle: 'Por dentro do Imperador',
       showSocialFeed: true,
       showAnnouncement: true,
       publicSiteUrl: '',
@@ -58,8 +58,23 @@ const ImperadorHome = (() => {
       },
       facebookConfig: { pageId: '', pageToken: '' }
     };
+    // Textos antigos (genéricos) que nunca foram editados no painel dão lugar aos novos
+    const OLD = {
+      heroKicker: ['Lounge • Gastrobar • Drinks Autorais', 'Lounge • Tabacaria • Gastrobar • Drinks Autorais'],
+      heroTitle: ['IMPERADOR LOUNGE BAR'],
+      heroSubtitle: ['Pratos marcantes, drinks autorais e a melhor noite da cidade. Venha viver a experiência imperial.'],
+      heroCtaText: ['Ver Cardápio'],
+      aboutTitle: ['Um bar feito para noites inesquecíveis'],
+      aboutText: ['No Imperador, cada detalhe foi pensado para você: ambiente aconchegante, música boa, equipe atenciosa e uma cozinha que capricha em cada prato. Reúna os amigos e venha brindar com a gente.'],
+      menuTitle: ['Escolha sua experiência'],
+      menuSubtitle: ['Lanches, porções, tabacaria, drinks e muito mais — cada um com sua página'],
+      dishesTitle: ['Nossos Pratos'],
+      dishesSubtitle: ['Feitos na hora, com ingredientes selecionados'],
+      barTitle: ['O Bar'],
+      barSubtitle: ['Conheça o nosso espaço']
+    };
     Object.keys(def).forEach(k => {
-      if (h[k] === undefined) h[k] = def[k];
+      if (h[k] === undefined || (OLD[k] && OLD[k].includes(h[k]))) h[k] = def[k];
     });
     h.links = Object.assign({}, def.links, h.links || {});
     h.facebookConfig = Object.assign({}, def.facebookConfig, h.facebookConfig || {});
@@ -102,19 +117,63 @@ const ImperadorHome = (() => {
   }
 
   function img(src, alt, extra = '') {
-    return `<img src="${esc(src || FALLBACK_IMG)}" alt="${esc(alt || '')}" loading="lazy" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'" ${extra}/>`;
+    return `<img src="${esc(src || FALLBACK_IMG)}" alt="${esc(alt || '')}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'" ${extra}/>`;
+  }
+
+  const ico = (name, size = 18) => (window.ImperadorIcons ? ImperadorIcons.svg(name, size) : '');
+  // Tira emojis de textos que vêm do banco (avisos, categorias, horário...)
+  const plain = (t) => String(t == null ? '' : t)
+    .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}]/gu, '')
+    .replace(/\s{2,}/g, ' ').trim();
+  const LOGO = '/img/logo-imperador.webp';
+  const LOGO_SM = '/img/logo-imperador-sm.webp';
+
+  function logoImg(cls, small) {
+    const name = esc(S().settings.brandName || 'Imperador Lounge Bar');
+    return small
+      ? `<img class="${cls}" src="${LOGO_SM}" alt="${name}" width="480" height="283" decoding="async" />`
+      : `<img class="${cls}" src="${LOGO}" alt="${name}" width="960" height="565" decoding="async" fetchpriority="high" />`;
+  }
+
+  function socialLinks() {
+    const l = S().home.links;
+    const s = S().settings;
+    const wa = waLink('');
+    return [
+      l.instagram && { href: l.instagram, label: 'Instagram', text: s.instagram || 'Instagram', icon: 'instagram' },
+      l.facebook && { href: l.facebook, label: 'Facebook', text: 'Facebook', icon: 'facebook' },
+      l.tiktok && { href: l.tiktok, label: 'TikTok', text: 'TikTok', icon: 'play' },
+      wa && { href: wa, label: 'WhatsApp', text: 'WhatsApp', icon: 'whatsapp' }
+    ].filter(Boolean);
   }
 
   function socialIcons() {
-    const l = S().home.links;
-    const wa = waLink('');
-    const items = [
-      l.instagram && { href: l.instagram, label: 'Instagram', icon: '📸' },
-      l.facebook && { href: l.facebook, label: 'Facebook', icon: '📘' },
-      l.tiktok && { href: l.tiktok, label: 'TikTok', icon: '🎵' },
-      wa && { href: wa, label: 'WhatsApp', icon: '💬' }
-    ].filter(Boolean);
-    return items.map(i => `<a class="hm-social" href="${esc(i.href)}" target="_blank" rel="noopener" aria-label="${i.label}" title="${i.label}">${i.icon}</a>`).join('');
+    return socialLinks().map(i => `<a class="hm-social" href="${esc(i.href)}" target="_blank" rel="noopener" aria-label="${i.label}" title="${i.label}">${ico(i.icon, 18)}</a>`).join('');
+  }
+
+  // Destaques: os escolhidos no painel (só os que estão no cardápio hoje)
+  // ou, se não houver, um item com foto de cada categoria.
+  function featured() {
+    const st = S();
+    const live = new Map((st.menuItems || []).filter(i => i.available !== false).map(i => [i.id, i]));
+    const curated = (st.home.dishes || []).filter(d => !d.menuItemId || live.has(d.menuItemId));
+    if (curated.length) return curated.map(d => Object.assign({}, d, { item: live.get(d.menuItemId) }));
+    return siteCategories().map(c => itemsOf(c.id).find(i => i.image)).filter(Boolean).slice(0, 6)
+      .map(i => ({ name: i.name, description: i.description, price: i.price, image: i.image, menuItemId: i.id, item: i }));
+  }
+
+  function head(index, title, sub, link = '') {
+    return `
+      <header class="hm-head hm-reveal">
+        <span class="hm-index">${index}</span>
+        <div class="hm-head-text"><h2>${esc(title)}</h2>${sub ? `<p>${esc(sub)}</p>` : ''}</div>
+        ${link}
+      </header>`;
+  }
+
+  function fromPrice(catId) {
+    const prices = itemsOf(catId).map(i => Number(i.price) || 0).filter(v => v > 0);
+    return prices.length ? Math.min(...prices) : 0;
   }
 
   function renderHome() {
@@ -124,8 +183,11 @@ const ImperadorHome = (() => {
     const posts = (state.socialPosts || []).slice(0, 6);
     const wa = waLink('Olá! Gostaria de reservar uma mesa no ' + (s.brandName || 'Imperador') + '.');
     const maps = mapsLink();
-
     const cats = siteCategories();
+    const destaques = featured();
+    const notice = plain(s.bannerAnnouncement);
+    let n = 0;
+    const idx = () => String(++n).padStart(2, '0');
 
     return `
     <div class="hm">
@@ -134,96 +196,74 @@ const ImperadorHome = (() => {
       <header class="hm-hero" id="hm-top">
         <div class="hm-hero-bg" style="background-image:url(${jsq(h.heroImage)})"></div>
         <div class="hm-hero-overlay"></div>
-        <div class="hm-hero-content hm-reveal">
-          ${h.heroKicker ? `<span class="hm-kicker">${esc(h.heroKicker)}</span>` : ''}
-          <h1>${esc(h.heroTitle)}</h1>
-          ${h.heroSubtitle ? `<p>${esc(h.heroSubtitle)}</p>` : ''}
+        <div class="hm-hero-content">
+          <h1 class="hm-hero-title">${logoImg('hm-hero-logo')}<span class="hm-sr">${esc(h.heroTitle)}</span></h1>
+          ${h.heroKicker ? `<p class="hm-kicker">${esc(plain(h.heroKicker))}</p>` : ''}
+          ${h.heroSubtitle ? `<p class="hm-hero-lead">${esc(h.heroSubtitle)}</p>` : ''}
           <div class="hm-hero-ctas">
-            <button class="hm-btn hm-btn-gold" onclick="ImperadorHome.scrollTo(event,'hm-cardapio')">🍽️ ${esc(h.heroCtaText || 'Ver Cardápio')}</button>
-            ${wa ? `<a class="hm-btn hm-btn-ghost" href="${esc(wa)}" target="_blank" rel="noopener">💬 Reservar mesa</a>` : ''}
-          </div>
-          <div class="hm-hero-meta">
-            <span class="hm-status ${s.isOpen ? 'open' : 'closed'}">${s.isOpen ? '● Aberto agora' : '● Fechado no momento'}</span>
-            ${s.openingHours ? `<span>🕒 ${esc(s.openingHours)}</span>` : ''}
+            <a class="hm-btn hm-btn-solid" href="#hm-cardapio" onclick="ImperadorHome.scrollTo(event,'hm-cardapio')">${esc(h.heroCtaText || 'Ver cardápio')}</a>
+            ${wa ? `<a class="hm-btn hm-btn-line" href="${esc(wa)}" target="_blank" rel="noopener">Reservar mesa</a>` : ''}
           </div>
         </div>
-        <a class="hm-scroll-hint" href="#hm-cardapio" onclick="ImperadorHome.scrollTo(event,'hm-cardapio')" aria-label="Rolar">↓</a>
+        <dl class="hm-hero-info">
+          ${s.openingHours ? `<div><dt>${s.isOpen ? 'Aberto hoje' : 'Horário'}</dt><dd>${esc(plain(s.openingHours))}</dd></div>` : ''}
+          ${s.address ? `<div><dt>Endereço</dt><dd>${maps ? `<a href="${esc(maps)}" target="_blank" rel="noopener">${esc(plain(s.address))}</a>` : esc(plain(s.address))}</dd></div>` : ''}
+          ${h.links.instagram ? `<div><dt>Instagram</dt><dd><a href="${esc(h.links.instagram)}" target="_blank" rel="noopener">${esc(s.instagram || 'Siga o bar')}</a></dd></div>` : ''}
+        </dl>
       </header>
 
-      ${h.showAnnouncement && s.bannerAnnouncement ? `
-        <div class="hm-marquee"><div class="hm-marquee-track">
-          ${Array(4).fill(`<span>${esc(s.bannerAnnouncement)}</span>`).join('')}
-        </div></div>` : ''}
+      ${h.showAnnouncement && notice ? `<aside class="hm-notice"><span>Aviso da casa</span><p>${esc(notice)}</p></aside>` : ''}
 
       <section class="hm-section" id="hm-cardapio">
-        <div class="hm-section-head hm-reveal">
-          <span class="hm-eyebrow">Cardápio</span>
-          <h2>${esc(h.menuTitle)}</h2>
-          ${h.menuSubtitle ? `<p>${esc(h.menuSubtitle)}</p>` : ''}
-        </div>
+        ${head(idx(), h.menuTitle, h.menuSubtitle, `<a class="hm-head-link" href="#precos">Lista de preços ${ico('arrow-right', 16)}</a>`)}
         <div class="hm-cats">
-          ${cats.map((c, i) => `
-            <a class="hm-cat-tile hm-reveal" style="--d:${(i % 4) * 70}ms" href="#cardapio/${esc(c.id)}">
-              ${img(categoryCover(c), c.name)}
-              <span class="hm-cat-tile-shade"></span>
-              <span class="hm-cat-tile-body">
-                <span class="hm-cat-tile-icon">${esc(c.icon || '🍽️')}</span>
-                <strong>${esc(c.name)}</strong>
-                <small>${itemsOf(c.id).length} ${itemsOf(c.id).length === 1 ? 'opção' : 'opções'}</small>
-              </span>
-              <span class="hm-cat-tile-arrow">→</span>
-            </a>`).join('')}
-        </div>
-        <div class="hm-center hm-reveal">
-          <a class="hm-btn hm-btn-outline" href="#precos">Ver todos os preços</a>
+          ${cats.map(c => {
+            const qtd = itemsOf(c.id).length;
+            const desde = fromPrice(c.id);
+            return `
+            <a class="hm-cat hm-reveal" href="#cardapio/${esc(c.id)}">
+              <span class="hm-cat-img">${img(categoryCover(c), c.name)}</span>
+              <span class="hm-cat-name">${esc(plain(c.name))}</span>
+              <span class="hm-cat-meta">${qtd} ${qtd === 1 ? 'item' : 'itens'}${desde ? ` · a partir de ${brl(desde)}` : ''}</span>
+            </a>`;
+          }).join('')}
         </div>
       </section>
 
+      ${destaques.length ? `
       <section class="hm-section" id="hm-pratos">
-        <div class="hm-section-head hm-reveal">
-          <span class="hm-eyebrow">Gastronomia</span>
-          <h2>${esc(h.dishesTitle)}</h2>
-          ${h.dishesSubtitle ? `<p>${esc(h.dishesSubtitle)}</p>` : ''}
-        </div>
-        ${h.dishes.length ? `
-        <div class="hm-dishes">
-          ${h.dishes.map((d, i) => `
-            <article class="hm-dish hm-reveal" style="--d:${(i % 3) * 80}ms">
-              <div class="hm-dish-img">${img(d.image, d.name)}</div>
-              <div class="hm-dish-body">
-                <div class="hm-dish-top">
-                  <h3>${esc(d.name)}</h3>
-                  ${Number(d.price) > 0 ? `<span class="hm-price">${brl(d.price)}</span>` : ''}
-                </div>
+        ${head(idx(), h.dishesTitle, h.dishesSubtitle)}
+        <div class="hm-menu-list">
+          ${destaques.map(d => {
+            const pode = d.item && !d.item.soldOut;
+            return `
+            <article class="hm-mi hm-reveal ${pode ? 'can' : ''}" ${pode ? `onclick="ImperadorApp.openProductModal(${jsq(d.item.id)})" onkeydown="if(event.key==='Enter')this.click()" role="button" tabindex="0"` : ''}>
+              <div class="hm-mi-img">${img(d.image, d.name)}</div>
+              <div class="hm-mi-body">
+                <div class="hm-mi-line"><h3>${esc(d.name)}</h3><span class="hm-mi-dots"></span>${Number(d.price) > 0 ? `<span class="hm-mi-price">${brl(d.price)}</span>` : ''}</div>
                 ${d.description ? `<p>${esc(d.description)}</p>` : ''}
-                ${d.menuItemId && state.menuItems.some(m => m.id === d.menuItemId) ? `
-                  <button class="hm-link-btn" onclick="ImperadorApp.openProductModal(${jsq(d.menuItemId)})">Pedir agora →</button>` : ''}
+                ${pode ? `<span class="hm-mi-add">${ico('plus', 14)} Adicionar ao pedido</span>` : ''}
               </div>
-            </article>`).join('')}
-        </div>` : `<p class="hm-empty">Em breve, fotos dos nossos pratos.</p>`}
-        <div class="hm-center hm-reveal">
-          <button class="hm-btn hm-btn-outline" onclick="ImperadorHome.scrollTo(event,'hm-cardapio')">Ver cardápio completo</button>
+            </article>`;
+          }).join('')}
         </div>
-      </section>
+      </section>` : ''}
 
       <section class="hm-section hm-about" id="hm-bar">
         <div class="hm-about-grid">
           <div class="hm-about-img hm-reveal">${img(h.aboutImage, h.aboutTitle)}</div>
           <div class="hm-about-text hm-reveal">
-            <span class="hm-eyebrow">${esc(h.barTitle)}</span>
+            <div class="hm-about-tag"><span class="hm-index">${idx()}</span><span class="hm-label">${esc(h.barTitle)}</span></div>
             <h2>${esc(h.aboutTitle)}</h2>
             ${String(h.aboutText || '').split(/\n+/).filter(Boolean).map(p => `<p>${esc(p)}</p>`).join('')}
-            <div class="hm-about-facts">
-              ${s.openingHours ? `<div><strong>Horário</strong><span>${esc(s.openingHours)}</span></div>` : ''}
-              ${s.address ? `<div><strong>Endereço</strong><span>${esc(s.address)}</span></div>` : ''}
-            </div>
+            <dl class="hm-facts">
+              ${s.openingHours ? `<div><dt>Horário</dt><dd>${esc(plain(s.openingHours))}</dd></div>` : ''}
+              ${s.address ? `<div><dt>Endereço</dt><dd>${esc(plain(s.address))}</dd></div>` : ''}
+              <div><dt>Na mesa</dt><dd>Peça pelo QR Code ou chame o atendente pelo celular.</dd></div>
+            </dl>
           </div>
         </div>
-
         ${h.barPhotos.length ? `
-        <div class="hm-section-head hm-reveal" style="margin-top:72px">
-          <h2>${esc(h.barSubtitle)}</h2>
-        </div>
         <div class="hm-gallery">
           ${h.barPhotos.map((p, i) => `
             <figure class="hm-gallery-item hm-reveal" onclick="ImperadorHome.openLightbox(${i})">
@@ -235,31 +275,30 @@ const ImperadorHome = (() => {
 
       ${h.showSocialFeed && posts.length ? `
       <section class="hm-section" id="hm-social">
-        <div class="hm-section-head hm-reveal">
-          <span class="hm-eyebrow">Redes sociais</span>
-          <h2>Novidades ${s.instagram ? esc(s.instagram) : ''}</h2>
-        </div>
+        ${head(idx(), 'No Instagram', '', h.links.instagram ? `<a class="hm-head-link" href="${esc(h.links.instagram)}" target="_blank" rel="noopener">${esc(s.instagram || 'Seguir')} ${ico('arrow-right', 16)}</a>` : '')}
         <div class="hm-feed">
           ${posts.map(p => `
             <a class="hm-feed-item hm-reveal" ${h.links.instagram ? `href="${esc(h.links.instagram)}" target="_blank" rel="noopener"` : `href="javascript:void(0)" onclick="ImperadorApp.openSocialPostModal(${jsq(p.id)})"`}>
               ${img(p.imageUrl, p.title)}
-              <span class="hm-feed-over">${esc(p.title)}</span>
+              <span class="hm-feed-over">${esc(plain(p.title))}</span>
             </a>`).join('')}
         </div>
-        ${h.links.instagram ? `<div class="hm-center hm-reveal"><a class="hm-btn hm-btn-outline" href="${esc(h.links.instagram)}" target="_blank" rel="noopener">📸 Seguir no Instagram</a></div>` : ''}
       </section>` : ''}
 
-      <section class="hm-section hm-visit" id="hm-visite">
-        <div class="hm-visit-card hm-reveal">
+      <section class="hm-visit" id="hm-visite">
+        <div class="hm-visit-inner hm-reveal">
           <div>
-            <span class="hm-eyebrow">Venha nos visitar</span>
-            <h2>Sua mesa está esperando</h2>
-            ${s.address ? `<p>📍 ${esc(s.address)}</p>` : ''}
-            ${s.openingHours ? `<p>🕒 ${esc(s.openingHours)}</p>` : ''}
+            <span class="hm-label">Visite</span>
+            <h2>Te esperamos hoje à noite.</h2>
+            <dl class="hm-facts">
+              ${s.address ? `<div><dt>Endereço</dt><dd>${esc(plain(s.address))}</dd></div>` : ''}
+              ${s.openingHours ? `<div><dt>Horário</dt><dd>${esc(plain(s.openingHours))}</dd></div>` : ''}
+            </dl>
           </div>
           <div class="hm-visit-ctas">
-            ${wa ? `<a class="hm-btn hm-btn-gold" href="${esc(wa)}" target="_blank" rel="noopener">💬 Reservar pelo WhatsApp</a>` : ''}
-            ${maps ? `<a class="hm-btn hm-btn-outline" href="${esc(maps)}" target="_blank" rel="noopener">🗺️ Como chegar</a>` : ''}
+            ${wa ? `<a class="hm-btn hm-btn-solid" href="${esc(wa)}" target="_blank" rel="noopener">${ico('whatsapp', 18)} Reservar pelo WhatsApp</a>` : ''}
+            ${maps ? `<a class="hm-btn hm-btn-line" href="${esc(maps)}" target="_blank" rel="noopener">${ico('map-pin', 18)} Como chegar</a>` : ''}
+            ${h.links.instagram ? `<a class="hm-btn hm-btn-line" href="${esc(h.links.instagram)}" target="_blank" rel="noopener">${ico('instagram', 18)} ${esc(s.instagram || 'Instagram')}</a>` : ''}
           </div>
         </div>
       </section>
@@ -275,48 +314,66 @@ const ImperadorHome = (() => {
   function renderNav(mode) {
     const s = S().settings;
     const cats = siteCategories();
+    const wa = waLink('Olá! Gostaria de reservar uma mesa no ' + (s.brandName || 'Imperador') + '.');
     const homeLink = (anchor, label) => mode === 'home'
       ? `<a href="#${anchor}" onclick="ImperadorHome.scrollTo(event,'${anchor}')">${label}</a>`
       : `<a href="#inicio" onclick="ImperadorHome.goHome(event,'${anchor}')">${label}</a>`;
     return `
       <nav class="hm-nav ${mode !== 'home' ? 'solid' : ''}" id="hmNav">
-        <a class="hm-logo" href="#inicio" onclick="ImperadorHome.goHome(event)">
-          <span class="hm-logo-crown">👑</span>
-          <span>${esc(s.brandName || 'IMPERADOR')}</span>
-        </a>
+        <a class="hm-logo" href="#inicio" onclick="ImperadorHome.goHome(event)" aria-label="${esc(s.brandName || 'Imperador')}: página inicial">${logoImg('hm-logo-img', true)}</a>
         <div class="hm-nav-links">
           ${homeLink('hm-top', 'Início')}
           <div class="hm-dropdown">
-            <button class="hm-dropdown-btn">Cardápio ▾</button>
+            <button class="hm-dropdown-btn" aria-haspopup="true">Cardápio ${ico('chevron-down', 14)}</button>
             <div class="hm-dropdown-menu">
-              ${cats.map(c => `<a href="#cardapio/${esc(c.id)}"><span>${esc(c.icon || '🍽️')}</span>${esc(c.name)}</a>`).join('')}
+              ${cats.map(c => `<a href="#cardapio/${esc(c.id)}">${esc(plain(c.name))}<small>${itemsOf(c.id).length}</small></a>`).join('')}
+              <a class="hm-dropdown-all" href="#precos">Todos os preços</a>
             </div>
           </div>
-          <a href="#precos" class="${mode === 'precos' ? 'active' : ''}">Preços</a>
-          ${homeLink('hm-pratos', 'Pratos')}
-          ${homeLink('hm-bar', 'O Bar')}
+          ${homeLink('hm-pratos', 'Mais pedidos')}
+          ${homeLink('hm-bar', 'O bar')}
           ${homeLink('hm-visite', 'Visite')}
         </div>
-        <button class="hm-btn hm-btn-gold hm-btn-sm" onclick="${mode === 'home' ? "ImperadorHome.scrollTo(event,'hm-cardapio')" : "ImperadorHome.goHome(event,'hm-cardapio')"}">Cardápio</button>
+        <div class="hm-nav-right">
+          ${wa ? `<a class="hm-nav-text" href="${esc(wa)}" target="_blank" rel="noopener">Reservar</a>` : ''}
+          <a class="hm-btn hm-btn-line hm-btn-sm ${mode === 'precos' ? 'active' : ''}" href="#precos">Cardápio</a>
+        </div>
       </nav>`;
   }
 
   function renderFooter() {
     const s = S().settings;
+    const h = S().home;
+    const maps = mapsLink();
     return `
       <footer class="hm-footer">
-        <div class="hm-footer-brand">👑 ${esc(s.brandName || '')}</div>
-        <div class="hm-footer-cats">
-          ${siteCategories().map(c => `<a href="#cardapio/${esc(c.id)}">${esc(c.icon || '')} ${esc(c.name)}</a>`).join('')}
+        <div class="hm-footer-grid">
+          <div class="hm-footer-brand">
+            ${logoImg('hm-footer-logo', true)}
+            ${h.heroKicker ? `<p>${esc(plain(h.heroKicker))}</p>` : ''}
+          </div>
+          <div class="hm-footer-col">
+            <h4>Cardápio</h4>
+            ${siteCategories().map(c => `<a href="#cardapio/${esc(c.id)}">${esc(plain(c.name))}</a>`).join('')}
+            <a href="#precos">Todos os preços</a>
+          </div>
+          <div class="hm-footer-col">
+            <h4>Visite</h4>
+            ${s.address ? `<p>${esc(plain(s.address))}</p>` : ''}
+            ${s.openingHours ? `<p>${esc(plain(s.openingHours))}</p>` : ''}
+            ${maps ? `<a href="${esc(maps)}" target="_blank" rel="noopener">Abrir no mapa</a>` : ''}
+          </div>
+          <div class="hm-footer-col">
+            <h4>Siga</h4>
+            ${socialLinks().map(l => `<a href="${esc(l.href)}" target="_blank" rel="noopener">${ico(l.icon, 16)} ${esc(l.text)}</a>`).join('')}
+          </div>
         </div>
-        <div class="hm-socials">${socialIcons()}</div>
-        <div class="hm-footer-links">
-          <a href="#precos">Cardápio com preços</a>
-          <a href="javascript:void(0)" onclick="ImperadorApp.setViewMode('admin');ImperadorApp.setAdminTab('site')">Área do administrador</a>
+        <div class="hm-footer-bottom">
+          <small>© ${new Date().getFullYear()} ${esc(s.brandName || '')}. Beba com moderação. Venda de bebidas alcoólicas proibida para menores de 18 anos.</small>
+          <a href="javascript:void(0)" onclick="ImperadorApp.setViewMode('admin');ImperadorApp.setAdminTab('site')">Área da equipe</a>
         </div>
-        <small>© ${new Date().getFullYear()} ${esc(s.brandName || '')}</small>
       </footer>
-      ${waLink('') ? `<a class="hm-wa-float" href="${esc(waLink('Olá! Vim pelo site.'))}" target="_blank" rel="noopener" aria-label="WhatsApp">💬</a>` : ''}`;
+      ${waLink('') ? `<a class="hm-wa-float" href="${esc(waLink('Olá! Vim pelo site.'))}" target="_blank" rel="noopener" aria-label="Falar no WhatsApp">${ico('whatsapp', 22)}</a>` : ''}`;
   }
 
   function renderCartBar() {
@@ -328,9 +385,9 @@ const ImperadorHome = (() => {
       <div class="hm-cartbar">
         <div class="hm-cartbar-info">
           <span class="hm-cartbar-count">${count}</span>
-          <div><small>Seu pedido • ${esc(A().getUi().selectedTable)}</small><strong>${brl(total)}</strong></div>
+          <div><small>Seu pedido · ${esc(A().getUi().selectedTable)}</small><strong>${brl(total)}</strong></div>
         </div>
-        <button class="hm-btn hm-btn-gold hm-btn-sm" onclick="ImperadorApp.openCheckoutPixModal('pix')">Ver pedido →</button>
+        <button class="hm-btn hm-btn-solid hm-btn-sm" onclick="ImperadorApp.openCheckoutPixModal('pix')">Ver pedido ${ico('arrow-right', 15)}</button>
       </div>`;
   }
 
@@ -370,30 +427,26 @@ const ImperadorHome = (() => {
       ${renderNav('category')}
 
       <header class="hm-cat-hero">
-        <div class="hm-hero-bg" style="background-image:url(${jsq(categoryCover(cat))})"></div>
+        <div class="hm-hero-bg" style="background-image:url(${jsq(cat.coverImage || S().home.heroImage)})"></div>
         <div class="hm-hero-overlay"></div>
         <div class="hm-cat-hero-content">
-          <div class="hm-crumbs"><a href="#inicio" onclick="ImperadorHome.goHome(event)">Início</a> / <a href="#inicio" onclick="ImperadorHome.goHome(event,'hm-cardapio')">Cardápio</a> / <span>${esc(cat.name)}</span></div>
-          <div class="hm-cat-hero-icon">${esc(cat.icon || '🍽️')}</div>
-          <h1>${esc(cat.name)}</h1>
+          <div class="hm-crumbs"><a href="#inicio" onclick="ImperadorHome.goHome(event)">Início</a><span>/</span><a href="#inicio" onclick="ImperadorHome.goHome(event,'hm-cardapio')">Cardápio</a><span>/</span><em>${esc(plain(cat.name))}</em></div>
+          <h1>${esc(plain(cat.name))}</h1>
           ${cat.description ? `<p>${esc(cat.description)}</p>` : ''}
-          <span class="hm-chip">${items.length} ${items.length === 1 ? 'opção' : 'opções'}</span>
         </div>
       </header>
 
       <div class="hm-cat-tabs" id="hmCatTabs">
         ${cats.map(c => `
-          <a class="hm-cat-tab ${c.id === cat.id ? 'active' : ''}" href="#cardapio/${esc(c.id)}">
-            <span>${esc(c.icon || '🍽️')}</span>${esc(c.name)}
-          </a>`).join('')}
+          <a class="hm-cat-tab ${c.id === cat.id ? 'active' : ''}" href="#cardapio/${esc(c.id)}">${esc(plain(c.name))}</a>`).join('')}
       </div>
 
       <section class="hm-section hm-cat-section">
         <div class="hm-cat-toolbar">
-          <div class="hm-search">
-            <span>🔎</span>
-            <input type="search" placeholder="Buscar em ${esc(cat.name)}..." oninput="ImperadorHome.filterItems(this.value)" />
-          </div>
+          <span class="hm-cat-count">${items.length} ${items.length === 1 ? 'item' : 'itens'}</span>
+          <label class="hm-search">${ico('search', 16)}
+            <input type="search" placeholder="Buscar em ${esc(plain(cat.name))}" oninput="ImperadorHome.filterItems(this.value)" />
+          </label>
         </div>
         <div class="hm-items" id="hmItems">
           ${items.map((it, i) => {
@@ -408,15 +461,12 @@ const ImperadorHome = (() => {
                 ${out ? `<span class="hm-item-out">Esgotado</span>` : ''}
               </div>
               <div class="hm-item-body">
-                <h3>${esc(it.name)}</h3>
-                ${it.description ? `<p>${esc(it.description)}</p>` : ''}
-                <div class="hm-item-foot">
-                  <div class="hm-item-prices">
-                    ${it.oldPrice && Number(it.oldPrice) > Number(it.price) ? `<s>${brl(it.oldPrice)}</s>` : ''}
-                    <strong>${brl(it.price)}</strong>
-                  </div>
-                  ${out ? '' : `<button class="hm-add" aria-label="Adicionar ${esc(it.name)}">＋</button>`}
+                <div class="hm-item-line">
+                  <h3>${esc(it.name)}</h3>
+                  <span class="hm-item-price">${it.oldPrice && Number(it.oldPrice) > Number(it.price) ? `<s>${brl(it.oldPrice)}</s>` : ''}${brl(it.price)}</span>
                 </div>
+                ${it.description ? `<p>${esc(it.description)}</p>` : ''}
+                ${out ? '' : `<button class="hm-item-add" aria-label="Adicionar ${esc(it.name)} ao pedido">${ico('plus', 15)} Adicionar</button>`}
               </div>
             </article>`;
           }).join('') || '<p class="hm-empty">Nenhum item nesta categoria ainda.</p>'}
@@ -426,10 +476,10 @@ const ImperadorHome = (() => {
         ${cats.length > 1 ? `
         <div class="hm-cat-pager">
           <a class="hm-pager-card" href="#cardapio/${esc(prev.id)}">
-            <small>← Anterior</small><strong>${esc(prev.icon || '')} ${esc(prev.name)}</strong>
+            <small>Anterior</small><strong>${esc(plain(prev.name))}</strong>
           </a>
           <a class="hm-pager-card next" href="#cardapio/${esc(next.id)}">
-            <small>Próxima →</small><strong>${esc(next.icon || '')} ${esc(next.name)}</strong>
+            <small>Próxima</small><strong>${esc(plain(next.name))}</strong>
           </a>
         </div>` : ''}
       </section>
@@ -448,26 +498,26 @@ const ImperadorHome = (() => {
       ${renderNav('precos')}
       <header class="hm-price-hero">
         <div class="hm-price-hero-inner">
-          <div class="hm-crumbs"><a href="#inicio" onclick="ImperadorHome.goHome(event)">Início</a> / <span>Cardápio com preços</span></div>
+          <div class="hm-crumbs"><a href="#inicio" onclick="ImperadorHome.goHome(event)">Início</a><span>/</span><em>Cardápio com preços</em></div>
           <h1>Cardápio</h1>
           <p>Todos os produtos e preços, organizados por categoria.${Number(s.serviceFeePercent) ? ` Taxa de serviço opcional de ${esc(s.serviceFeePercent)}%.` : ''}</p>
           <div class="hm-price-tools">
-            <div class="hm-search">${'🔎'}<input type="search" placeholder="Buscar produto ou preço..." oninput="ImperadorHome.filterPrices(this.value)" /></div>
-            <button class="hm-btn hm-btn-outline hm-btn-sm" onclick="window.print()">🖨️ Imprimir</button>
+            <label class="hm-search">${ico('search', 16)}<input type="search" placeholder="Buscar no cardápio" oninput="ImperadorHome.filterPrices(this.value)" /></label>
+            <button class="hm-btn hm-btn-line hm-btn-sm" onclick="window.print()">${ico('printer', 16)} Imprimir</button>
           </div>
         </div>
       </header>
-      <nav class="hm-price-cats">${cats.map(c => `<a href="javascript:void(0)" onclick="ImperadorHome.scrollTo(event,'pc-${esc(c.id)}')">${esc(c.icon || '')} ${esc(c.name)}</a>`).join('')}</nav>
+      <nav class="hm-price-cats">${cats.map(c => `<a href="javascript:void(0)" onclick="ImperadorHome.scrollTo(event,'pc-${esc(c.id)}')">${esc(plain(c.name))}</a>`).join('')}</nav>
       <div class="hm-price-body">
-        ${cats.map(c => {
+        ${cats.map((c, ci) => {
           const items = itemsOf(c.id);
           if (!items.length) return '';
           return `
           <section class="hm-price-sec" id="pc-${esc(c.id)}">
             <div class="hm-price-sec-head">
-              <span class="hm-price-sec-icon">${esc(c.icon || '🍽️')}</span>
-              <div><h2>${esc(c.name)}</h2>${c.description ? `<p>${esc(c.description)}</p>` : ''}</div>
-              <a href="#cardapio/${esc(c.id)}" class="hm-price-sec-link">Ver fotos →</a>
+              <span class="hm-index">${String(ci + 1).padStart(2, '0')}</span>
+              <div><h2>${esc(plain(c.name))}</h2>${c.description ? `<p>${esc(c.description)}</p>` : ''}</div>
+              <a href="#cardapio/${esc(c.id)}" class="hm-price-sec-link">Ver com fotos ${ico('arrow-right', 15)}</a>
             </div>
             <div class="hm-price-list">
               ${items.map(it => {

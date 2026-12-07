@@ -67,9 +67,6 @@ def fundo():
     glow = glow.filter(ImageFilter.GaussianBlur(110))
     ouro = Image.new("RGB", (W, H), (120, 84, 20))
     bg = Image.composite(ouro, bg, glow.point(lambda v: int(v * 0.55)))
-    # moldura dourada fina
-    d = ImageDraw.Draw(bg)
-    d.rounded_rectangle((10, 10, W - 11, H - 11), radius=18, outline=(201, 160, 60), width=2)
     return bg
 
 

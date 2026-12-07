@@ -163,7 +163,7 @@ def garantir_erp(estado: Dict) -> bool:
     return alterou
 
 
-FOTOS_CARDAPIO_VERSAO = 2
+FOTOS_CARDAPIO_VERSAO = 3
 
 
 def _migrar_fotos_cardapio(estado: Dict) -> bool:

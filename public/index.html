@@ -3,11 +3,21 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Imperador Lounge Bar</title>
-  <meta name="description" content="Imperador Lounge Bar — lanches, porções, tabacaria, drinks autorais e a melhor noite da cidade." />
+  <title>Imperador Lounge Bar · Lounge, drinks e narguilé</title>
+  <meta name="description" content="Imperador Lounge Bar: combos, doses, cervejas e narguilé. Veja o cardápio com preços, reserve sua mesa e peça direto da mesa pelo celular." />
+  <meta name="theme-color" content="#0f0e0c" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/img/icon-32.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/img/icon-192.png" />
+  <link rel="apple-touch-icon" href="/img/icon-180.png" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Imperador Lounge Bar" />
+  <meta property="og:description" content="Combos, doses, cervejas e narguilé. Cardápio com preços e reserva de mesa." />
+  <meta property="og:image" content="/img/og-imperador.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Playfair+Display:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="preload" as="image" href="/img/logo-imperador.webp" type="image/webp">
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Jost:wght@300;400;500&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="home.css" />
   <link rel="stylesheet" href="admin.css" />
@@ -17,35 +27,24 @@
 
   <!-- BARRA SUPERIOR DE NAVEGAÇÃO ENTRE OS 3 AMBIENTES DO SISTEMA -->
   <header class="system-switcher-bar">
-    <div class="switcher-brand">
-      <div class="crown-badge">👑</div>
-      <div class="switcher-brand-text">
-        <h1 id="topBrandTitle">IMPERADOR LOUNGE BAR</h1>
-        <span>Sistema Unificado: Cardápio Digital • Tablet PIX • ERP Admin</span>
-      </div>
-    </div>
+    <a class="switcher-brand" href="#inicio" onclick="event.preventDefault(); ImperadorApp.setViewMode('home')" aria-label="Imperador Lounge Bar: página inicial">
+      <img class="switcher-logo" src="/img/logo-imperador-sm.webp" alt="Imperador Lounge Bar" width="480" height="283" />
+      <span class="hm-sr" id="topBrandTitle">Imperador Lounge Bar</span>
+    </a>
 
-    <nav class="mode-pills" aria-label="Alternar modo do sistema">
-      <button class="mode-pill" id="btnModeHome" onclick="ImperadorApp.setViewMode('home')">
-        🏠 Site / Home
-      </button>
-      <button class="mode-pill" id="btnModeMenu" onclick="ImperadorApp.setViewMode('menu')">
-        📱 Cardápio Digital (QR)
-      </button>
-      <button class="mode-pill" id="btnModeTablet" onclick="ImperadorApp.setViewMode('tablet')">
-        🖥️ Tablet Moderno (Mesa + PIX)
-      </button>
-      <button class="mode-pill" id="btnModeAdmin" onclick="ImperadorApp.setViewMode('admin')">
-        🔐 Painel administrativo
-      </button>
+    <nav class="mode-pills staff-only" aria-label="Telas do sistema (equipe)">
+      <button class="mode-pill" id="btnModeHome" onclick="ImperadorApp.setViewMode('home')">Site</button>
+      <button class="mode-pill" id="btnModeMenu" onclick="ImperadorApp.setViewMode('menu')">Cardápio QR</button>
+      <button class="mode-pill" id="btnModeTablet" onclick="ImperadorApp.setViewMode('tablet')">Tablet</button>
+      <button class="mode-pill" id="btnModeAdmin" onclick="ImperadorApp.setViewMode('admin')">Painel</button>
     </nav>
 
     <div class="switcher-status">
-      <div class="table-selector-pill" title="Mesa ativa para pedidos no Cardápio ou Tablet">
-        <span>📍 Mesa:</span>
+      <label class="table-selector-pill" title="Mesa onde o pedido será entregue">
+        <span>Mesa</span>
         <select id="globalTableSelect" onchange="ImperadorApp.setSelectedTable(this.value)"></select>
-      </div>
-      <div class="live-sync-dot" id="syncStatusIndicator">Online • Sincronizado</div>
+      </label>
+      <div class="live-sync-dot staff-only" id="syncStatusIndicator">Online</div>
     </div>
   </header>
 

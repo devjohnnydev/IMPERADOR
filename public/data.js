@@ -158,7 +158,7 @@ window.INITIAL_IMPERADOR_STATE = {
   "menuItems": [
     {
       "id": "imp-combo-beefeater",
-      "image": "/cardapio/imp-combo-beefeater.jpg?v=2",
+      "image": "/cardapio/imp-combo-beefeater.jpg?v=3",
       "targetMarkup": 100,
       "categoryId": "combos",
       "name": "Combo Beefeater Gin",
@@ -169,7 +169,7 @@ window.INITIAL_IMPERADOR_STATE = {
     },
     {
       "id": "imp-combo-jack",
-      "image": "/cardapio/imp-combo-jack.jpg?v=2",
+      "image": "/cardapio/imp-combo-jack.jpg?v=3",
       "targetMarkup": 100,
       "categoryId": "combos",
       "name": "Combo Jack Daniel's Tradicional",
@@ -180,7 +180,7 @@ window.INITIAL_IMPERADOR_STATE = {
     },
     {
       "id": "imp-combo-absolut",
-      "image": "/cardapio/imp-combo-absolut.jpg?v=2",
+      "image": "/cardapio/imp-combo-absolut.jpg?v=3",
       "targetMarkup": 100,
       "categoryId": "combos",
       "name": "Combo Absolut Vodka",
@@ -191,7 +191,7 @@ window.INITIAL_IMPERADOR_STATE = {
     },
     {
       "id": "imp-combo-tanqueray",
-      "image": "/cardapio/imp-combo-tanqueray.jpg?v=2",
+      "image": "/cardapio/imp-combo-tanqueray.jpg?v=3",
       "targetMarkup": 100,
       "categoryId": "combos",
       "name": "Combo Tanqueray Gin",
@@ -202,7 +202,7 @@ window.INITIAL_IMPERADOR_STATE = {
     },
     {
       "id": "imp-dose-beefeater",
-      "image": "/cardapio/imp-dose-beefeater.jpg?v=2",
+      "image": "/cardapio/imp-dose-beefeater.jpg?v=3",
       "targetMarkup": 100,
       "categoryId": "doses",
       "name": "Dose Beefeater Gin",
@@ -213,7 +213,7 @@ window.INITIAL_IMPERADOR_STATE = {
     },
     {
       "id": "imp-dose-jack",
-      "image": "/cardapio/imp-dose-jack.jpg?v=2",
+      "image": "/cardapio/imp-dose-jack.jpg?v=3",
       "targetMarkup": 100,
       "categoryId": "doses",
       "name": "Dose Jack Daniel's Tradicional",
@@ -224,7 +224,7 @@ window.INITIAL_IMPERADOR_STATE = {
     },
     {
       "id": "imp-dose-absolut",
-      "image": "/cardapio/imp-dose-absolut.jpg?v=2",
+      "image": "/cardapio/imp-dose-absolut.jpg?v=3",
       "targetMarkup": 100,
       "categoryId": "doses",
       "name": "Dose Absolut Vodka",
@@ -235,7 +235,7 @@ window.INITIAL_IMPERADOR_STATE = {
     },
     {
       "id": "imp-dose-tanqueray",
-      "image": "/cardapio/imp-dose-tanqueray.jpg?v=2",
+      "image": "/cardapio/imp-dose-tanqueray.jpg?v=3",
       "targetMarkup": 100,
       "categoryId": "doses",
       "name": "Dose Tanqueray Gin",
@@ -246,7 +246,7 @@ window.INITIAL_IMPERADOR_STATE = {
     },
     {
       "id": "imp-cerveja-lata",
-      "image": "/cardapio/imp-cerveja-lata.jpg?v=2",
+      "image": "/cardapio/imp-cerveja-lata.jpg?v=3",
       "targetMarkup": 100,
       "categoryId": "cervejas",
       "name": "Cerveja Lata 269ml",
@@ -257,7 +257,7 @@ window.INITIAL_IMPERADOR_STATE = {
     },
     {
       "id": "imp-corona",
-      "image": "/cardapio/imp-corona.jpg?v=2",
+      "image": "/cardapio/imp-corona.jpg?v=3",
       "targetMarkup": 100,
       "categoryId": "cervejas",
       "name": "Cerveja Corona Long Neck",
@@ -268,7 +268,7 @@ window.INITIAL_IMPERADOR_STATE = {
     },
     {
       "id": "imp-heineken",
-      "image": "/cardapio/imp-heineken.jpg?v=2",
+      "image": "/cardapio/imp-heineken.jpg?v=3",
       "targetMarkup": 100,
       "categoryId": "cervejas",
       "name": "Cerveja Heineken Long Neck",
@@ -279,7 +279,7 @@ window.INITIAL_IMPERADOR_STATE = {
     },
     {
       "id": "imp-balde-cerveja",
-      "image": "/cardapio/imp-balde-cerveja.jpg?v=2",
+      "image": "/cardapio/imp-balde-cerveja.jpg?v=3",
       "targetMarkup": 100,
       "categoryId": "cervejas",
       "name": "Balde de Cerveja (10 latas 269ml)",
@@ -290,7 +290,7 @@ window.INITIAL_IMPERADOR_STATE = {
     },
     {
       "id": "imp-rosh",
-      "image": "/cardapio/imp-rosh.jpg?v=2",
+      "image": "/cardapio/imp-rosh.jpg?v=3",
       "targetMarkup": 100,
       "categoryId": "tabacaria",
       "name": "Rosh Narguilé",
@@ -301,7 +301,7 @@ window.INITIAL_IMPERADOR_STATE = {
     },
     {
       "id": "imp-agua",
-      "image": "/cardapio/imp-agua.jpg?v=2",
+      "image": "/cardapio/imp-agua.jpg?v=3",
       "targetMarkup": 100,
       "categoryId": "bebidas",
       "name": "Água Mineral",
@@ -312,7 +312,7 @@ window.INITIAL_IMPERADOR_STATE = {
     },
     {
       "id": "imp-redbull",
-      "image": "/cardapio/imp-redbull.jpg?v=2",
+      "image": "/cardapio/imp-redbull.jpg?v=3",
       "targetMarkup": 100,
       "categoryId": "bebidas",
       "name": "Red Bull (Tradicional / Sabores)",
@@ -323,7 +323,7 @@ window.INITIAL_IMPERADOR_STATE = {
     },
     {
       "id": "imp-monster",
-      "image": "/cardapio/imp-monster.jpg?v=2",
+      "image": "/cardapio/imp-monster.jpg?v=3",
       "targetMarkup": 100,
       "categoryId": "bebidas",
       "name": "Monster (Tradicional / Sabores)",

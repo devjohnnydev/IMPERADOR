@@ -127,53 +127,7 @@ body.device-locked .mode-pills, body.device-locked .table-selector-pill { displa
 /* ---------- PÁGINA DE PREÇOS ---------- */
 .hm-nav-links a.active { color: #fff; }
 .hm-nav-links a.active::after { width: 100%; }
-.hm-price-hero {
-  padding: 120px clamp(16px, 4vw, 48px) 36px;
-  background: radial-gradient(900px 400px at 80% 0%, rgba(229,184,66,.14), transparent 65%), linear-gradient(180deg, #11131c, var(--bg-primary));
-  border-bottom: 1px solid var(--border-subtle);
-}
-.hm-price-hero-inner { max-width: 1000px; margin: 0 auto; }
-.hm-price-hero h1 { font-family: 'Playfair Display', Georgia, serif; font-size: clamp(2.4rem, 6vw, 4rem); line-height: 1.05; }
-.hm-price-hero p { color: var(--text-muted); margin-top: 10px; }
-.hm-price-tools { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 22px; }
-.hm-price-tools .hm-search { flex: 1; min-width: 240px; width: auto; }
-.hm-price-cats {
-  position: sticky; top: 60px; z-index: 30; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none;
-  padding: 12px clamp(16px, 4vw, 48px); background: rgba(9,10,15,.92); backdrop-filter: blur(12px); border-bottom: 1px solid var(--border-subtle);
-}
-.hm-price-cats::-webkit-scrollbar { display: none; }
-.hm-price-cats a { flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 99px; border: 1px solid var(--border-subtle); background: var(--bg-card); color: var(--text-muted); text-decoration: none; font-size: .84rem; font-weight: 600; }
-.hm-price-cats a:hover { color: #fff; border-color: var(--border-gold); }
-.hm-price-cats .ico { color: var(--gold-primary); }
-.hm-price-body { max-width: 1000px; margin: 0 auto; padding: 36px clamp(16px, 4vw, 48px) 80px; display: flex; flex-direction: column; gap: 46px; }
-.hm-price-sec { scroll-margin-top: 130px; }
-.hm-price-sec-head { display: flex; align-items: center; gap: 14px; padding-bottom: 14px; margin-bottom: 8px; border-bottom: 1px solid var(--border-gold); }
-.hm-price-sec-icon { width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center; flex-shrink: 0; color: var(--gold-primary); background: rgba(229,184,66,.1); border: 1px solid var(--border-gold); }
-.hm-price-sec-icon .ico-wrap { margin: 0; }
-.hm-price-sec-icon .ico { width: 22px; height: 22px; }
-.hm-price-sec-head > div { flex: 1; min-width: 0; }
-.hm-price-sec-head h2 { font-family: 'Playfair Display', Georgia, serif; font-size: 1.6rem; }
-.hm-price-sec-head p { color: var(--text-muted); font-size: .86rem; }
-.hm-price-sec-link { color: var(--gold-light); font-size: .84rem; text-decoration: none; white-space: nowrap; }
-.hm-price-list { display: flex; flex-direction: column; }
-.hm-pi { padding: 14px 10px; border-radius: 12px; cursor: pointer; transition: background .2s; border-bottom: 1px dashed rgba(255,255,255,.06); }
-.hm-pi:hover { background: rgba(255,255,255,.03); }
-.hm-pi.out { opacity: .5; cursor: default; }
-.hm-pi-main { display: flex; align-items: baseline; gap: 10px; }
-.hm-pi-name { font-weight: 600; font-size: 1rem; }
-.hm-pi-name em { font-style: normal; margin-left: 8px; padding: 2px 8px; border-radius: 99px; font-size: .68rem; font-weight: 700; color: var(--gold-light); border: 1px solid var(--border-gold); vertical-align: 2px; }
-.hm-pi-dots { flex: 1; min-width: 24px; border-bottom: 1px dotted rgba(255,255,255,.18); transform: translateY(-4px); }
-.hm-pi-price { white-space: nowrap; font-weight: 800; color: var(--gold-light); font-size: 1.02rem; }
-.hm-pi-price s { color: var(--text-dim); font-weight: 500; font-size: .8rem; margin-right: 8px; }
-.hm-pi-price small { color: #f87171; font-weight: 700; }
-.hm-pi-desc { color: var(--text-muted); font-size: .84rem; margin-top: 4px; max-width: 760px; }
-@media (max-width: 860px) { .hm-price-cats { top: 56px; } }
-@media (max-width: 520px) {
-  .hm-pi-main { flex-wrap: wrap; }
-  .hm-pi-dots { display: none; }
-  .hm-pi-price { margin-left: auto; }
-  .hm-price-sec-link { display: none; }
-}
+/* Lista de preços: estilos em home.css */
 @media print {
   body.home-mode .hm-nav, body.home-mode .hm-footer, body.home-mode .hm-wa-float, body.home-mode .hm-cartbar,
   body.home-mode .hm-price-cats, body.home-mode .hm-price-tools, .ch-widget, .dev-gear, #toastContainer { display: none !important; }

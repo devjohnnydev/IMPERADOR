@@ -455,6 +455,7 @@ const ImperadorApp = (() => {
     const isSitePage = ['home', 'category', 'precos'].includes(ui.viewMode) && !!window.ImperadorHome;
     document.body.classList.toggle('home-mode', isSitePage);
     document.body.classList.toggle('tablet-mode', ui.viewMode === 'tablet');
+    document.body.classList.toggle('menu-mode', ui.viewMode === 'menu');
 
     if (isSitePage) {
       root.innerHTML = ui.viewMode === 'category'
@@ -472,6 +473,7 @@ const ImperadorApp = (() => {
       if (window.ImperadorAdmin) window.ImperadorAdmin.afterRender();
     }
     document.body.classList.toggle('admin-mode', ui.viewMode === 'admin');
+    document.body.classList.toggle('is-staff', !!(window.ImperadorAdmin && window.ImperadorAdmin.isLoggedIn()));
   }
 
   // ==========================================================================
@@ -528,46 +530,30 @@ const ImperadorApp = (() => {
         <section class="imp-profile-card">
           <div class="imp-profile-top">
             <div class="imp-avatar-wrap">
-              <div class="imp-avatar">
-                <span class="crown-icon">👑</span>
-                <span class="avatar-sub">IMPERADOR</span>
-              </div>
+              <img class="imp-logo" src="/img/logo-imperador-sm.webp" alt="${escapeHtml(s.brandName)}" width="480" height="283" />
               <div class="imp-title-block">
-                <h2>${escapeHtml(s.brandName)}</h2>
-                <div class="subtitle">${escapeHtml(s.brandSubtitle)}</div>
+                <h2>Cardápio da mesa</h2>
+                <div class="subtitle">Peça por aqui. O atendente leva até você.</div>
                 <div class="imp-badges-row">
-                  <span class="status-badge ${s.isOpen ? 'open' : 'closed'}">
-                    ● ${s.isOpen ? 'Aberto Agora' : 'Fechado'}
-                  </span>
-                  <span class="status-badge info-chip">📍 ${escapeHtml(ui.selectedTable)}</span>
-                  <span class="status-badge info-chip" onclick="ImperadorApp.copyWifi()" style="cursor:pointer" title="Clique para copiar a senha do Wi-Fi">
-                    📶 Wi-Fi: ${escapeHtml(s.wifiSsid)} (Copiar Senha)
-                  </span>
-                  <span class="status-badge info-chip">📸 ${escapeHtml(s.instagram)}</span>
+                  <span class="status-badge ${s.isOpen ? 'open' : 'closed'}">${s.isOpen ? 'Aberto agora' : 'Fechado'}</span>
+                  <span class="status-badge info-chip">${escapeHtml(ui.selectedTable)}</span>
+                  ${s.wifiSsid ? `<span class="status-badge info-chip" onclick="ImperadorApp.copyWifi()" style="cursor:pointer" title="Toque para copiar a senha do Wi-Fi">Wi-Fi ${escapeHtml(s.wifiSsid)} · copiar senha</span>` : ''}
+                  ${s.instagram ? `<span class="status-badge info-chip">${escapeHtml(s.instagram)}</span>` : ''}
                 </div>
               </div>
             </div>
 
             <!-- BOTÕES DE ATENDIMENTO RÁPIDO NA MESA (GARÇOM / CARVÃO / COMANDA) -->
             <div class="imp-quick-actions">
-              <button class="quick-action-btn rosh-btn" onclick="ImperadorApp.triggerWaiterCall('carvao')">
-                🔥 Trocar Carvão / Rosh
-              </button>
-              <button class="quick-action-btn" onclick="ImperadorApp.triggerWaiterCall('garcom')">
-                🔔 Chamar Garçom
-              </button>
-              <button class="quick-action-btn" onclick="ImperadorApp.openTableBillModal()">
-                🧾 Conta da ${escapeHtml(ui.selectedTable)}
-              </button>
+              <button class="quick-action-btn" onclick="ImperadorApp.triggerWaiterCall('garcom')">Chamar atendente</button>
+              <button class="quick-action-btn" onclick="ImperadorApp.triggerWaiterCall('carvao')">Trocar carvão</button>
+              <button class="quick-action-btn" onclick="ImperadorApp.openTableBillModal()">Ver conta da mesa</button>
             </div>
           </div>
 
           ${s.bannerAnnouncement ? `
             <div class="imp-announcement">
-              <span>${escapeHtml(s.bannerAnnouncement)}</span>
-              <button class="btn-gold" style="padding:5px 11px;font-size:0.74rem;flex-shrink:0" onclick="ImperadorApp.setViewMode('tablet')">
-                Abrir Modo Tablet PIX →
-              </button>
+              <span>${escapeHtml(String(s.bannerAnnouncement).replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, '').trim())}</span>
             </div>
           ` : ''}
         </section>
@@ -605,7 +591,7 @@ const ImperadorApp = (() => {
               <span class="search-icon">🔍</span>
               <input
                 type="text"
-                placeholder="Buscar no cardápio: Rosh, Love 66, Tanqueray, Heineken, Picanha, Batata..."
+                placeholder="Buscar no cardápio"
                 value="${escapeHtml(ui.searchQuery)}"
                 oninput="ImperadorApp.setSearchQuery(this.value)"
               />

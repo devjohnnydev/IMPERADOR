@@ -58,7 +58,7 @@ ITENS = [
     ("imp-monster", "bebidas", "Monster (Tradicional / Sabores)", "Energético Monster, tradicional ou sabores.", 10.00, "", "item-redbull-lata"),
 ]
 IDS_NOVOS = {i[0] for i in ITENS}
-VERSAO_FOTOS = 2  # aumente ao gerar fotos novas (evita o navegador mostrar a foto antiga)
+VERSAO_FOTOS = 3  # aumente ao gerar fotos novas (evita o navegador mostrar a foto antiga)
 
 
 INSTAGRAM = "@imperador_loungebar__"
