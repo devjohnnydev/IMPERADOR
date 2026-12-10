@@ -883,10 +883,11 @@ const ImperadorAdmin = (() => {
       <tbody>${draft.items.map((it, i) => {
         const isNew = !it.productId;
         const p = prods.find(x => x.id === it.productId);
-        return `<tr class="${Number(it.noteQty) !== Number(it.receivedQty) ? 'row-warn' : ''}" id="rcRow${i}">
+        const pendente = it.manual && !it.productId && !String(it.name || '').trim();
+        return `<tr class="${pendente ? 'row-manual' : Number(it.noteQty) !== Number(it.receivedQty) ? 'row-warn' : ''}" id="rcRow${i}">
           <td>
             <select onchange="ImperadorAdmin.rowProduct(${i}, this.value)">
-              <option value="">— Produto novo —</option>
+              <option value="">${it.manual ? '— Escolha o produto ou digite o nome —' : '— Produto novo —'}</option>
               ${prods.map(x => `<option value="${esc(x.id)}" ${x.id === it.productId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}
             </select>
             ${isNew ? `<div class="adm-newprod">
@@ -927,6 +928,7 @@ const ImperadorAdmin = (() => {
   }
   function rowSet(i, k, v, numeric) {
     draft.items[i][k] = numeric ? Number(v) : v;
+    if (k === 'name') document.getElementById('rcRow' + i)?.classList.toggle('row-manual', !!draft.items[i].manual && !String(v).trim() && !draft.items[i].productId);
     if (numeric) {
       const it = draft.items[i];
       const t = document.getElementById('rcTot' + i);
@@ -946,23 +948,52 @@ const ImperadorAdmin = (() => {
   }
   function rowAdd() { draft.items.push(blankRow()); document.getElementById('rcRows').innerHTML = receiptRows(); }
   function rowDel(i) { draft.items.splice(i, 1); document.getElementById('rcRows').innerHTML = receiptRows(); document.getElementById('rcSummary').innerHTML = receiptSummary(); }
-  function saveReceipt() { act('nota_salvar', draft); }
+  async function saveReceipt() {
+    const vazias = draft.items.filter(it => !it.productId && !String(it.name || '').trim());
+    if (vazias.some(it => it.manual)) {
+      const n = vazias.filter(it => it.manual).length;
+      if (!await ImperadorUI.ask(`${n} linha(s) da nota ainda estão para preencher à mão. Elas não serão salvas se ficarem em branco. Salvar assim mesmo?`, { ok: 'Salvar sem elas', cancel: 'Voltar e preencher', danger: false })) {
+        const i = draft.items.findIndex(it => it.manual && !it.productId && !String(it.name || '').trim());
+        const row = document.getElementById('rcRow' + i);
+        if (row) row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+      }
+    }
+    const envio = Object.assign({}, draft);
+    delete envio.readWarnings; delete envio.pastedText;
+    act('nota_salvar', envio);
+  }
 
   // ---- Leitura automática da nota: foto/PDF (leitor local no servidor) ou XML da NF-e
   let noteReading = false;
+  let noteTextOpen = false;
   function noteReaderBox() {
     const a = draft.attachment;
+    const avisos = draft.readWarnings || [];
+    const manuais = (draft.items || []).filter(it => it.manual && !it.productId && !String(it.name || '').trim()).length;
     return `<div class="adm-nf-reader ${noteReading ? 'busy' : ''}" id="nfReader">
       <div class="adm-nf-reader-txt">${I(noteReading ? 'refresh' : 'camera', 22)}<div>
         <strong>${noteReading ? 'Lendo a nota…' : a ? 'Nota anexada' : 'Preencher com a nota fiscal'}</strong>
         <small>${noteReading ? 'Isso leva alguns segundos. Não feche esta janela.'
-          : a ? `Itens, quantidades, valores e data preenchidos${draft.readBy === 'xml' ? ' pelo XML' : ' pela leitura da foto'}. <b>Confira antes de enviar.</b>`
+          : draft.readBy ? `Itens, quantidades, valores e data preenchidos ${draft.readBy === 'xml' ? 'pelo XML' : draft.readBy === 'texto' ? 'pelo texto' : 'pela leitura da foto'}. <b>Confira antes de enviar.</b>`
           : 'Tire uma foto da nota (ou do cupom), envie o PDF ou o XML da NF-e. Produtos, quantidades, litros/garrafas, valor unitário e data entram sozinhos.'}</small></div></div>
       ${noteReading ? '' : `<div class="adm-nf-reader-btns">
         <label class="adm-btn adm-btn-primary">${I('camera', 16)} Foto ou PDF<input type="file" accept="image/*,application/pdf" capture="environment" hidden onchange="ImperadorAdmin.readNote(this.files[0]); this.value=''" /></label>
         <label class="adm-btn adm-btn-ghost">${I('upload', 16)} XML da NF-e<input type="file" accept=".xml,text/xml,application/xml" hidden onchange="ImperadorAdmin.readNote(this.files[0]); this.value=''" /></label>
+        <button class="adm-btn adm-btn-ghost ${noteTextOpen ? 'active' : ''}" onclick="ImperadorAdmin.noteTextToggle()">${I('note', 16)} Colar texto</button>
+        <button class="adm-btn adm-btn-ghost" onclick="ImperadorAdmin.noteManual()">${I('edit', 16)} Digitar à mão</button>
         ${a ? `<button class="adm-btn adm-btn-ghost" onclick="ImperadorAdmin.openNoteFile(${jsq(a)})">${I('eye', 16)} Ver nota</button>` : ''}
       </div>`}
+      ${noteTextOpen && !noteReading ? `<div class="adm-nf-text">
+        <textarea id="nfText" rows="7" placeholder="Cole aqui o texto da nota (do e-mail, WhatsApp, site da SEFAZ) ou digite um item por linha. Exemplos:
+Fornecedor: Distribuidora Boa Vista
+3 cx Heineken 24x330ml 143,76
+Corona 24x600ml 3 un x 235,00 = 705,00
+2 fardos coca cola 200ml fd12 22,68 cada">${esc(draft.pastedText || '')}</textarea>
+        <div class="adm-nf-text-foot"><small>Um item por linha: quantidade, produto e preço, em qualquer ordem. O que não der para entender vira linha para preencher à mão.</small>
+          <button class="adm-btn adm-btn-primary" onclick="ImperadorAdmin.readNoteText()">${I('sparkles', 16)} Organizar itens</button></div>
+      </div>` : ''}
+      ${!noteReading && (avisos.length || manuais) ? `<ul class="adm-nf-warn">${manuais ? `<li><b>${manuais} linha(s) para preencher à mão</b> (marcadas em amarelo abaixo): escolha o produto ou digite o nome, a quantidade e o custo.</li>` : ''}${avisos.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
     </div>`;
   }
   function fileToDataUrl(file) {
@@ -990,6 +1021,10 @@ const ImperadorAdmin = (() => {
       else if (isPdf) body = { kind: 'file', dataUrl: (await fileToDataUrl(file)).replace(/^data:[^;]*;/, 'data:application/pdf;') };
       else body = { kind: 'file', dataUrl: await shrinkImage(file) };
     } catch (e) { A().showToast('Não consegui abrir esse arquivo.', 'danger'); return; }
+    await readNotePayload(body);
+  }
+  async function readNotePayload(body) {
+    if (noteReading) return;
     noteReading = true; refreshReader();
     try {
       const ctl = new AbortController();
@@ -1008,15 +1043,34 @@ const ImperadorAdmin = (() => {
       if (nf.items && nf.items.length) draft.items = nf.items.map(it => Object.assign(blankRow(), it));
       draft.attachment = d.attachment || draft.attachment || '';
       draft.readBy = nf.source;
+      draft.readWarnings = (nf.warnings || []).filter(w => !/ficaram para preencher|sem descri/.test(w));
       noteReading = false;
+      if (nf.source === 'texto') noteTextOpen = false;
       openReceipt(draft.id || null, true);
-      const novos = draft.items.filter(it => !it.productId).length;
-      A().showToast(`${I('check', 15)} ${draft.items.length} item(ns) lidos da nota${novos ? ` · ${novos} produto(s) novo(s) para cadastrar` : ''}. Confira e envie.`, 'emerald');
-      (nf.warnings || []).forEach(w => A().showToast('Atenção: ' + esc(w), 'danger'));
+      const manuais = draft.items.filter(it => it.manual).length;
+      const lidos = draft.items.length - manuais;
+      const novos = draft.items.filter(it => !it.productId && !it.manual).length;
+      A().showToast(`${I('check', 15)} ${lidos} item(ns) lidos${novos ? ` · ${novos} produto(s) novo(s)` : ''}${manuais ? ` · ${manuais} para preencher à mão` : ''}. Confira e envie.`, manuais ? 'gold' : 'emerald');
     } catch (e) {
       noteReading = false; refreshReader();
       A().showToast(esc(e.message), 'danger');
     }
+  }
+  async function readNoteText() {
+    const el = document.getElementById('nfText');
+    const text = el ? el.value : '';
+    if (!text.trim()) { A().showToast('Cole ou digite o texto da nota.', 'danger'); return; }
+    draft.pastedText = text;
+    await readNotePayload({ kind: 'text', text });
+  }
+  function noteTextToggle() { noteTextOpen = !noteTextOpen; refreshReader(); if (noteTextOpen) setTimeout(() => { const t = document.getElementById('nfText'); if (t) t.focus(); }, 30); }
+  function noteManual() {
+    const vazio = draft.items.length === 1 && !draft.items[0].productId && !String(draft.items[0].name || '').trim();
+    if (!vazio) draft.items.push(blankRow());
+    document.getElementById('rcRows').innerHTML = receiptRows();
+    const i = draft.items.length - 1;
+    const row = document.getElementById('rcRow' + i);
+    if (row) { row.scrollIntoView({ behavior: 'smooth', block: 'center' }); const inp = row.querySelector('select'); if (inp) inp.focus(); }
   }
   function refreshReader() { const el = document.getElementById('nfReader'); if (el) el.outerHTML = noteReaderBox(); }
   async function openNoteFile(url) {
@@ -3176,7 +3230,7 @@ const ImperadorAdmin = (() => {
     openUser, userRole, userPerm, saveUser, deleteUser,
     tvPromoAdd, tvPromoToggle, tvPromoDel, tvSaveConfig, tvCall, openSellItem, siPreview,
     invSet, invSave, invFinish, invCsv, invPrint, reportCsv,
-    chatOpen, chatSend, chatClose, readNote, openNoteFile, safetyApplyAll, musAdmSearch, musAdmAdd,
+    chatOpen, chatSend, chatClose, readNote, readNoteText, noteTextToggle, noteManual, openNoteFile, safetyApplyAll, musAdmSearch, musAdmAdd,
     folhaPagar, folhaEstornar, folhaVale, folhaValeExcluir, despesaPagar, despesaEstornar, caixaSangria, caixaFechar, caixaFecharOk, caixaDetalhe, reopenPay, radioVal, themeToggle,
     restockToggle, openPO, poSet, poFillContact, poRow, poRowAdd, poRowDel, savePO, poFromSupplier, poFromSelection, sendPO, poMark, printPO, receiptFromPO, openRole, rolePerm, saveRole, deleteRole, openDevice, endSessions
   };

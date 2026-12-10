@@ -174,29 +174,64 @@ def ler_xml(texto: str, produtos: List[Dict]) -> Dict:
 # ---------------------------------------------------------------------------
 # Foto / PDF: leitura local (OCR no próprio servidor + interpretador da nota)
 # ---------------------------------------------------------------------------
-def ler_imagem(dados: bytes, media_type: str, produtos: List[Dict]) -> Dict:
-    import nota_ocr
-    try:
-        linhas = nota_ocr.linhas_do_pdf(dados) if media_type == "application/pdf" else nota_ocr.linhas_da_foto(dados)
-        d = nota_ocr.interpretar(linhas)
-    except nota_ocr.ErroOCR as exc:
-        raise ErroLeitura(str(exc))
-    if not d["items"]:
-        raise ErroLeitura("Não reconheci os itens dessa nota. Tire a foto de frente, com boa luz, a nota esticada e inteira no quadro.")
-    itens = [_item(x["desc"], x["qty"], x["unit"], x["unitPrice"], x["total"], x["pack"], produtos)
-             for x in d["items"] if x["qty"] > 0]
+def _linha_manual(texto: str, qtd: float = 0.0, custo: float = 0.0) -> Dict:
+    """Linha que a leitura não conseguiu montar: vai para a tela marcada para preencher à mão."""
     return {
-        "source": "foto" if media_type != "application/pdf" else "pdf",
+        "productId": "", "name": "", "manual": True,
+        "noteText": _txt(f"Preencher à mão. Lido na nota: {texto}", 200),
+        "noteQty": qtd, "receivedQty": qtd, "unitCost": custo, "lot": "", "expiry": "",
+        "newProduct": {"category": "Outros", "unit": "unidade", "content": 1.0, "contentUnit": "un"},
+    }
+
+
+def _montar(d: Dict, produtos: List[Dict], fonte: str) -> Dict:
+    itens = []
+    for x in d["items"]:
+        if x["qty"] <= 0:
+            continue
+        if x.get("manual"):
+            pacote = max(1.0, _num(x.get("pack"), 1))
+            itens.append(_linha_manual(" ".join(x.get("raw") or []), round(x["qty"] * pacote, 4),
+                                       round(x["unitPrice"] / pacote, 4)))
+        else:
+            itens.append(_item(x["desc"], x["qty"], x["unit"], x["unitPrice"], x["total"], x["pack"], produtos))
+    itens += [_linha_manual(t) for t in d.get("pending") or []]
+    if not itens:
+        raise ErroLeitura("Não reconheci os itens dessa nota. Tente outra foto, cole o texto ou preencha à mão.")
+    return {
+        "source": fonte,
         "supplier": _txt(d["supplier"], 120), "supplierDoc": d["supplierDoc"][:14],
         "number": _txt(d["number"], 40), "series": _txt(d["series"], 10), "issueDate": d["issueDate"],
         "noteValue": round(_num(d["noteValue"]), 2), "items": itens, "warnings": d["warnings"][:8],
     }
 
 
+def ler_imagem(dados: bytes, media_type: str, produtos: List[Dict]) -> Dict:
+    import nota_ocr
+    try:
+        d = nota_ocr.interpretar(nota_ocr.linhas_do_pdf(dados)) if media_type == "application/pdf" else nota_ocr.ler_foto(dados)
+    except nota_ocr.ErroOCR as exc:
+        raise ErroLeitura(str(exc))
+    return _montar(d, produtos, "pdf" if media_type == "application/pdf" else "foto")
+
+
+def ler_texto(texto: str, produtos: List[Dict]) -> Dict:
+    import nota_ocr
+    if len(str(texto or "")) > 60000:
+        raise ErroLeitura("Texto grande demais.")
+    try:
+        d = nota_ocr.ler_texto(texto)
+    except nota_ocr.ErroOCR as exc:
+        raise ErroLeitura(str(exc))
+    return _montar(d, produtos, "texto")
+
+
 def ler(payload: Dict, produtos: List[Dict]) -> Dict:
     tipo = str(payload.get("kind") or "")
     if tipo == "xml":
         return ler_xml(payload.get("text") or "", produtos)
+    if tipo == "text":
+        return ler_texto(payload.get("text") or "", produtos)
     m = re.match(r"^data:(image/(?:jpeg|png|webp|gif)|application/pdf);base64,(.+)$", str(payload.get("dataUrl") or ""), re.S)
     if not m:
         raise ErroLeitura("Envie uma foto (JPG/PNG), um PDF ou o XML da nota.")

@@ -141,20 +141,132 @@ def aquecer() -> None:
         print(f"[nota] leitor local indisponível: {exc}", flush=True)
 
 
-def linhas_da_foto(dados: bytes) -> List[str]:
-    img = _preparar(dados)
+# ---------------------------------------------------------------------------
+# OpenCV: acha a nota na foto, endireita e realça a impressão
+# ---------------------------------------------------------------------------
+def _ordenar_cantos(pts):
+    import numpy as np
+    pts = pts.reshape(4, 2).astype("float32")
+    soma, dif = pts.sum(axis=1), np.diff(pts, axis=1).ravel()
+    return np.array([pts[soma.argmin()], pts[dif.argmin()], pts[soma.argmax()], pts[dif.argmax()]], dtype="float32")
+
+
+def localizar_nota(img):
+    """Recorta o papel da nota (a área clara maior da foto) e corrige a perspectiva.
+    Devolve None quando não acha um contorno confiável (aí a foto inteira é usada)."""
+    import cv2
+    import numpy as np
+    h, w = img.shape[:2]
+    escala = 900 / max(h, w)
+    peq = cv2.resize(img, (int(w * escala), int(h * escala)), interpolation=cv2.INTER_AREA)
+    cinza = cv2.GaussianBlur(cv2.cvtColor(peq, cv2.COLOR_RGB2GRAY), (7, 7), 0)
+    _, mask = cv2.threshold(cinza, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (25, 25)))
+    contornos, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    if not contornos:
+        return None
+    c = max(contornos, key=cv2.contourArea)
+    area = cv2.contourArea(c) / float(peq.shape[0] * peq.shape[1])
+    if area < 0.12 or area > 0.97:  # nada destacado ou a nota já ocupa a foto toda
+        return None
+    aprox = cv2.approxPolyDP(c, 0.02 * cv2.arcLength(c, True), True)
+    cantos = aprox if len(aprox) == 4 else cv2.boxPoints(cv2.minAreaRect(c)).reshape(4, 1, 2)
+    src = _ordenar_cantos(np.array(cantos, dtype="float32") / escala)
+    larg = int(max(np.linalg.norm(src[0] - src[1]), np.linalg.norm(src[3] - src[2])))
+    alt = int(max(np.linalg.norm(src[0] - src[3]), np.linalg.norm(src[1] - src[2])))
+    if larg < 200 or alt < 200:
+        return None
+    dst = np.array([[0, 0], [larg - 1, 0], [larg - 1, alt - 1], [0, alt - 1]], dtype="float32")
+    return cv2.warpPerspective(img, cv2.getPerspectiveTransform(src, dst), (larg, alt), flags=cv2.INTER_CUBIC,
+                               borderMode=cv2.BORDER_REPLICATE)
+
+
+def realcar(img):
+    """Impressão térmica apagada: equaliza o contraste por região (CLAHE) e reforça o traço."""
+    import cv2
+    cinza = cv2.cvtColor(img, cv2.COLOR_RGB2GRAY)
+    fundo = cv2.medianBlur(cinza, 31)  # sombra/luz desigual da foto
+    plano = cv2.divide(cinza, fundo, scale=235)
+    clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8)).apply(plano)
+    nitida = cv2.addWeighted(clahe, 1.5, cv2.GaussianBlur(clahe, (0, 0), 1.2), -0.5, 0)
+    return cv2.cvtColor(nitida, cv2.COLOR_GRAY2RGB)
+
+
+def _no_tamanho(img):
+    import cv2
+    h, w = img.shape[:2]
+    lado = max(h, w)
+    alvo = 1800 if lado > 1800 else 1400 if lado < 1400 else lado
+    if alvo == lado:
+        return img
+    f = alvo / lado
+    return cv2.resize(img, (int(w * f), int(h * f)), interpolation=cv2.INTER_AREA if f < 1 else cv2.INTER_CUBIC)
+
+
+def _ocr(img) -> List[str]:
     motor = _engine()
     if not _uma_leitura.acquire(timeout=60):
         raise ErroOCR("Outra nota está sendo lida agora. Tente de novo em alguns segundos.")
     try:
         t = time.time()
         resultado, _ = motor(img)
-        print(f"[nota] foto lida em {time.time() - t:.1f}s ({img.shape[1]}x{img.shape[0]})", flush=True)
+        print(f"[nota] passada de OCR em {time.time() - t:.1f}s ({img.shape[1]}x{img.shape[0]})", flush=True)
     finally:
         _uma_leitura.release()
-    if not resultado:
+    return _juntar_linhas(resultado or [])
+
+
+def nota_da_leitura(r: Dict) -> float:
+    """Quanto a leitura é confiável: itens com conta fechada e soma igual ao total da nota."""
+    itens = r.get("items") or []
+    if not itens:
+        return 0.0
+    soma = sum(i["total"] for i in itens)
+    pontos = len(itens) * 2 - len(r.get("pending") or []) * 2 - sum(1 for i in itens if i.get("manual"))
+    if r.get("totalFound") and abs(soma - r["noteValue"]) <= 0.05 and not r.get("pending"):
+        pontos += 100
+    return pontos
+
+
+def ler_foto(dados: bytes) -> Dict:
+    """Passadas: nota recortada pelo OpenCV, foto original e, se quase nada foi lido, a versão realçada.
+    Para na primeira em que a soma dos itens fecha com o total; senão fica com a melhor."""
+    base = _preparar(dados)
+    try:
+        recorte = localizar_nota(base)
+    except Exception:
+        recorte = None
+    tentativas = []
+    if recorte is not None:
+        tentativas.append(("recortada", lambda: _no_tamanho(recorte)))
+    tentativas.append(("original", lambda: base))
+    # realce de contraste só como último recurso (impressão muito apagada): nas fotos boas ele piora a leitura
+    tentativas.append(("realçada", lambda: realcar(_no_tamanho(recorte) if recorte is not None else base)))
+    melhor, nota_melhor = None, -1e9
+    for nome, preparo in tentativas:
+        try:
+            linhas = _ocr(preparo())
+        except ErroOCR:
+            raise
+        except Exception as exc:
+            print(f"[nota] passada '{nome}' falhou: {exc}", flush=True)
+            continue
+        r = interpretar(linhas)
+        n = nota_da_leitura(r)
+        print(f"[nota] passada '{nome}': {len(r['items'])} itens, pontuação {n}", flush=True)
+        if n > nota_melhor:
+            melhor, nota_melhor = r, n
+        if n >= 100:
+            break
+        if nome != "realçada" and len(tentativas) > 2 and tentativas[-2][0] == nome and melhor and len(melhor["items"]) >= 3:
+            break  # já tem uma leitura aproveitável; o realce fica só para foto que quase não leu
+    if melhor is None or not melhor["lines"]:
         raise ErroOCR("Não encontrei texto na foto. Tire a foto de frente, com boa luz e a nota inteira.")
-    return _juntar_linhas(resultado)
+    return melhor
+
+
+def linhas_da_foto(dados: bytes) -> List[str]:
+    return _ocr(_preparar(dados))
 
 
 def linhas_do_pdf(dados: bytes) -> List[str]:
@@ -324,6 +436,7 @@ def interpretar(linhas: List[str]) -> Dict:
 
     # --- itens
     itens: List[Dict] = []
+    pendentes: List[str] = []  # trechos da nota que não deu para entender: viram linhas para preencher à mão
     atual: Optional[Dict] = None
     iniciou = False
 
@@ -331,6 +444,8 @@ def interpretar(linhas: List[str]) -> Dict:
         nonlocal atual
         if atual and atual.get("qty"):
             itens.append(atual)
+        elif atual:
+            pendentes.append(" ".join(atual.get("raw") or [atual["desc"]]))
         atual = None
 
     for ln in ls:
@@ -356,7 +471,7 @@ def interpretar(linhas: List[str]) -> Dict:
                 mq = cand
             fechar()
             iniciou = True
-            atual = {"desc": desc, "qty": 0.0, "unit": "un", "unitPrice": 0.0, "total": 0.0}
+            atual = {"desc": desc, "qty": 0.0, "unit": "un", "unitPrice": 0.0, "total": 0.0, "raw": [ln]}
             if mq and mq.start() > 3 and (mq.group("u") or "").lower() in UNIDADES:
                 atual["desc"] = desc[:mq.start()].strip()
                 _aplicar_qtd(atual, mq)
@@ -364,34 +479,39 @@ def interpretar(linhas: List[str]) -> Dict:
         if atual is None and iniciou:
             mq = RX_QTD.match(ln)
             if mq and _qtd(mq.group("q")) > 0 and re.findall(MONEY, mq.group("resto") or ""):
-                atual = {"desc": "ITEM SEM DESCRICAO (confira na nota)", "qty": 0.0, "unit": "un", "unitPrice": 0.0, "total": 0.0}
+                atual = {"desc": "", "qty": 0.0, "unit": "un", "unitPrice": 0.0, "total": 0.0, "raw": [ln], "manual": True}
                 _aplicar_qtd(atual, mq)
-                avisos.append("Um item da nota ficou sem descrição na leitura. Confira e escolha o produto.")
                 continue
         if atual is None and not iniciou and re.match(r"^\d{1,3}\s*(?:un|cx|fd|pc|kg)\b", ln, re.I) and RX_QTD.match(ln):
             mq = RX_QTD.match(ln)
             iniciou = True
-            atual = {"desc": "ITEM SEM DESCRICAO (confira na nota)", "qty": 0.0, "unit": "un", "unitPrice": 0.0, "total": 0.0}
+            atual = {"desc": "", "qty": 0.0, "unit": "un", "unitPrice": 0.0, "total": 0.0, "raw": [ln], "manual": True}
             _aplicar_qtd(atual, mq)
-            avisos.append("Um item da nota ficou sem descrição na leitura. Confira e escolha o produto.")
             continue
         if atual is not None and not atual.get("qty"):
             mq = RX_QTD.search(ln)
             if mq and _qtd(mq.group("q")) > 0:
                 _aplicar_qtd(atual, mq)
+                atual["raw"].append(ln)
                 continue
             if not re.search(r"\d", ln) and len(ln) > 2 and len(atual["desc"]) < 40:
                 atual["desc"] += " " + ln  # descrição quebrada em duas linhas
+                atual["raw"].append(ln)
                 continue
         elif atual is not None and atual.get("qty") and not mc:
-            # linha seguinte pode trazer o total que faltou
+            # linha seguinte pode trazer o total que faltou (ou o total depois do desconto)
             v = re.findall(MONEY, ln)
-            if v and not atual.get("total") and len(ln) < 16:
-                atual["total"] = _num(v[-1])
+            if v and len(ln) < 16:
+                if not atual.get("total"):
+                    atual["total"] = _num(v[-1])
+                continue
+        if iniciou and len(re.findall(r"[A-Za-z]", ln)) >= 3 and re.search(r"\d", ln):
+            pendentes.append(ln)  # linha da área de itens que não entendi
     fechar()
 
     saida = []
     for it in itens:
+        it.setdefault("raw", [it["desc"]])
         it["desc"] = re.sub(r"(\s+" + MONEY + r")+\s*$", "", it["desc"])  # valor escrito à mão no fim
         it["desc"] = _arrumar_desc(it["desc"])
         it["desc"] = re.sub(r"\s{2,}", " ", re.sub(r"[^\w\s/.,%+-]", " ", it["desc"])).strip(" .-")
@@ -402,16 +522,36 @@ def interpretar(linhas: List[str]) -> Dict:
             it["unitPrice"] = round(liquido / it["qty"], 4)
             it["total"] = round(liquido, 2)
         it["pack"] = _pacote(it["desc"], it["unit"])
+        # valor impossível para compra de bar (leitura errada): não arrisca, deixa para preencher à mão
+        absurdo = it["unitPrice"] > 20000 or it["total"] > 200000 or it["qty"] > 5000
+        nao_fecha = it["unitPrice"] > 0 and abs(it["qty"] * it["unitPrice"] - it["total"]) > max(0.05, it["total"] * 0.02)
+        if absurdo or nao_fecha:
+            pendentes.append(" ".join(it["raw"]))
+            continue
+        if not it["desc"]:
+            it["manual"] = True
         saida.append(it)
 
+    vistos, pend = set(), []
+    for t in pendentes:
+        t = re.sub(r"\s+", " ", t).strip()[:160]
+        if t and t not in vistos:
+            vistos.add(t)
+            pend.append(t)
+    pendentes = pend[:30]
+    if pendentes:
+        avisos.append(f"{len(pendentes)} linha(s) da nota não foram entendidas e ficaram para preencher à mão.")
+    if any(i.get("manual") for i in saida):
+        avisos.append("Item sem descrição na leitura: escolha o produto na linha marcada.")
     soma = round(sum(i["total"] for i in saida), 2)
     if total_nota and saida and abs(soma - total_nota) > 0.05:
         avisos.append(f"A soma dos itens lidos ({_brl(soma)}) é diferente do total da nota ({_brl(total_nota)}). "
                       "Confira se faltou algum item ou se algum valor foi lido errado.")
-    if not saida:
+    if not saida and not pendentes:
         avisos.append("Não reconheci os itens da nota. Confira a foto ou preencha à mão.")
     return {"supplier": fornecedor[:120], "supplierDoc": cnpj, "number": numero, "series": serie, "issueDate": data,
-            "noteValue": total_nota or soma, "items": saida, "warnings": avisos, "lines": ls}
+            "noteValue": total_nota or soma, "totalFound": bool(total_nota), "items": saida, "pending": pendentes,
+            "warnings": avisos, "lines": ls}
 
 
 def _aplicar_qtd(it: Dict, mq) -> None:
@@ -421,3 +561,95 @@ def _aplicar_qtd(it: Dict, mq) -> None:
     it["unitPrice"] = _num(mq.group("p"))
     resto = re.findall(MONEY, mq.group("resto") or "")
     it["total"] = _num(resto[-1]) if resto else 0.0
+
+
+# ---------------------------------------------------------------------------
+# Texto colado / digitado: aceita o formato da nota e também linhas livres
+#   "3 cx Heineken 24x330ml 143,76"     "Corona 24x600ml - 3 un x 235,00 = 705,00"
+#   "Gin Tanqueray 750ml 3 un 99,99"     "2 fardos coca 200ml fd12 R$ 22,68 cada"
+# ---------------------------------------------------------------------------
+RX_EMBALAGEM = re.compile(r"\b\d{1,3}\s*x\s*\d+(?:[.,]\d+)?\s*(?:ml|l|lt|g|kg)\b|\b\d+(?:[.,]\d+)?\s*(?:ml|l|lt|litros?|g|kg)\b|\b(?:cx|fd|pct)\s*\d{1,3}\b", re.I)
+RX_PRECO_LIVRE = re.compile(r"(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*,\d{2}|\d+[.,]\d{2}(?!\d)|(?<=R\$)\s*\d+)")
+UNID_LIVRE = {"un": "un", "und": "un", "unid": "un", "unidade": "un", "unidades": "un", "cx": "cx", "caixa": "cx", "caixas": "cx",
+              "fd": "fd", "fardo": "fd", "fardos": "fd", "pct": "pct", "pacote": "pct", "pacotes": "pct", "kg": "kg",
+              "garrafa": "un", "garrafas": "un", "lata": "un", "latas": "un", "dz": "dz", "duzia": "dz",
+              "saco": "un", "sacos": "un", "pc": "un", "pecas": "un", "peca": "un"}
+
+
+def _linha_livre(ln: str) -> Optional[Dict]:
+    bruto = ln
+    ln = _sem_acento(ln).strip(" -•*\t")
+    if len(re.findall(r"[A-Za-z]", ln)) < 3:
+        return None
+    if re.match(r"^(fornecedor|cnpj|cpf|data|emiss|nota|nf|numero|serie|total|subtotal|desconto|valor total|pagamento)\b", ln, re.I):
+        return None
+    mascara = RX_EMBALAGEM.sub(lambda m: "§" * len(m.group(0)), ln)  # 24x330ml não é quantidade nem preço
+    precos = [(m.start(), _num(m.group(1))) for m in RX_PRECO_LIVRE.finditer(mascara)]
+    if not precos:
+        return None
+    qtd, unid = 1.0, "un"
+    m = (re.match(r"^\s*(\d+(?:[.,]\d+)?)\s*(?:x\s+)?([A-Za-z]+)?\b", mascara)
+         or re.search(r"\b(?:qtd|quant|quantidade)\.?\s*:?\s*(\d+(?:[.,]\d+)?)\s*([A-Za-z]+)?", mascara, re.I)
+         or re.search(r"(?:^|\s)(\d+(?:[.,]\d+)?)\s*(un|und|unid|unidades?|cx|caixas?|fd|fardos?|pct|pacotes?|garrafas?|latas?|sacos?|pc|pecas?|kg|dz)\b", mascara, re.I)
+         or re.search(r"(?:^|\s)(\d{1,4})\s*x\s*(?=R?\$?\s*\d)", mascara, re.I))
+    if m and m.start(1) < precos[0][0]:
+        qtd = _qtd(m.group(1))
+        u = (m.group(2) or "").lower() if m.lastindex and m.lastindex >= 2 else ""
+        unid = UNID_LIVRE.get(u, "un")
+    cada = re.search(r"\b(cada|unit|unitario|/un|p/un|un\.)\b", ln, re.I)
+    if len(precos) >= 2:
+        preco, total = precos[0][1], precos[-1][1]
+    elif re.search(r"\b(total|=)\s*(?:R\$)?\s*[\d]", ln, re.I) and not cada:
+        total = precos[0][1]
+        preco = round(total / qtd, 4) if qtd else total
+    else:
+        preco = precos[0][1]
+        total = round(preco * qtd, 2)
+    desc = mascara
+    desc = RX_PRECO_LIVRE.sub(" ", desc)
+    if m and m.start(1) < precos[0][0]:
+        desc = desc[:m.start(1)] + " " * (m.end() - m.start(1)) + desc[m.end():]
+    # devolve as embalagens mascaradas ao texto
+    desc = "".join(o if c == "§" else c for c, o in zip(desc, _sem_acento(bruto).strip(" -•*\t")))
+    desc = re.sub(r"\b(R\$|cada|unit(?:ario)?|total|qtd|quant(?:idade)?|x|=|por)\b", " ", desc, flags=re.I)
+    desc = re.sub(r"[=:;|]", " ", desc)
+    desc = re.sub(r"\s{2,}", " ", desc).strip(" -.,x")
+    if not desc or qtd <= 0:
+        return None
+    return {"desc": desc.upper(), "qty": qtd, "unit": unid, "unitPrice": preco, "total": total, "raw": [bruto.strip()]}
+
+
+def ler_texto(texto: str) -> Dict:
+    linhas = [ln for ln in str(texto or "").splitlines() if ln.strip()][:400]
+    if not linhas:
+        raise ErroOCR("Cole ou digite o texto da nota.")
+    r1 = interpretar(linhas)  # mesmo formato da nota impressa
+    # formato livre, linha a linha
+    livres, pend, avisos = [], [], []
+    for ln in linhas:
+        it = _linha_livre(ln)
+        if it:
+            _corrigir_conta(it, avisos)
+            it["pack"] = _pacote(it["desc"], it["unit"])
+            livres.append(it)
+        elif len(re.findall(r"[A-Za-z]", ln)) >= 3 and re.search(r"\d", ln) and not re.match(
+                r"^\s*(fornecedor|cnpj|cpf|data|emiss|nota|nf\b|numero|serie|total|subtotal|desconto|valor|pagamento|chave)", _sem_acento(ln), re.I):
+            pend.append(ln.strip()[:160])
+    r2 = dict(r1, items=livres, pending=pend[:30], warnings=avisos)
+    m = re.search(r"^\s*fornecedor\s*:?\s*(.+)$", texto, re.I | re.M)
+    for r in (r1, r2):
+        if m:
+            r["supplier"] = m.group(1).strip()[:120]
+        m2 = re.search(r"^\s*(?:nota|nf|n[uú]mero)\D{0,12}(\d{1,9})", texto, re.I | re.M)
+        if m2 and not r.get("number"):
+            r["number"] = m2.group(1)
+    melhor = r1 if nota_da_leitura(r1) >= nota_da_leitura(r2) else r2
+    soma = round(sum(i["total"] for i in melhor["items"]), 2)
+    if melhor is r2:
+        if melhor["pending"]:
+            melhor["warnings"].append(f"{len(melhor['pending'])} linha(s) não foram entendidas e ficaram para preencher à mão.")
+        if r1.get("totalFound") and abs(soma - r1["noteValue"]) > 0.05:
+            melhor["warnings"].append(f"A soma dos itens ({_brl(soma)}) é diferente do total informado ({_brl(r1['noteValue'])}).")
+        if not r1.get("totalFound"):
+            melhor["noteValue"] = soma
+    return melhor

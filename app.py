@@ -480,6 +480,8 @@ class ImperadorPythonHandler(BaseHTTPRequestHandler):
             # Guarda a foto/PDF/XML como anexo da nota
             anexo = ""
             try:
+                if payload.get("kind") == "text":
+                    raise ValueError("texto colado não vira anexo")
                 if payload.get("kind") == "xml":
                     conteudo, mime, ext = str(payload.get("text") or "").encode("utf-8"), "application/xml", "xml"
                 else:

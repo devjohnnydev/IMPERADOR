@@ -785,3 +785,16 @@ td.adm-nowrap .adm-icon-btn { display: inline-grid; vertical-align: middle; marg
 .adm-note.warn { border-color: rgba(251, 191, 36, .3); background: rgba(251, 191, 36, .07); }
 .adm-theme-btn svg { transition: transform .3s; }
 .adm-theme-btn:hover svg { transform: rotate(25deg); }
+
+/* Leitura da nota: texto colado, avisos e linhas para preencher à mão */
+.adm-nf-text { flex-basis: 100%; display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.adm-nf-text textarea { width: 100%; min-height: 150px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--adm-border-2); background: var(--adm-input); color: var(--adm-text); font: .9rem/1.5 ui-monospace, 'Cascadia Mono', Consolas, monospace; resize: vertical; }
+.adm-nf-text textarea:focus { outline: none; border-color: var(--adm-accent); }
+.adm-nf-text-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.adm-nf-text-foot small { color: var(--adm-muted); flex: 1; min-width: 220px; }
+.adm-nf-warn { flex-basis: 100%; margin: 4px 0 0; padding: 10px 14px 10px 30px; border-radius: 12px; background: rgba(251, 191, 36, .08); border: 1px solid rgba(251, 191, 36, .28); font-size: .85rem; line-height: 1.5; }
+.adm-nf-warn li + li { margin-top: 4px; }
+.adm-table-edit tr.row-manual td { background: rgba(251, 191, 36, .09); }
+.adm-table-edit tr.row-manual td:first-child { box-shadow: inset 3px 0 0 var(--adm-warn); }
+.adm-table-edit tr.row-manual .adm-notetext { color: var(--adm-warn); font-weight: 600; }
+.adm-nf-reader-btns .adm-btn.active { border-color: var(--adm-accent); color: var(--adm-accent); }
