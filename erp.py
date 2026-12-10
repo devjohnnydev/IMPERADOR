@@ -662,6 +662,8 @@ def acao_venda_criar(estado: Dict, p: Dict, user: Dict) -> str:
         "serviceFee": taxa, "total": round(base["subtotal"] + taxa, 2),
         "sellerId": user["id"], "sellerName": user["name"], **base,
     }
+    if pago:
+        pedido.update({"paidAt": agora, "paidBy": user["name"], "paidById": user["id"]})
     mesa = next((t for t in estado.get("tables", []) if t.get("id") == pedido["tableId"]), None)
     if mesa:
         mesa["status"] = "ocupada"
@@ -690,10 +692,23 @@ def acao_pedido_atualizar(estado: Dict, p: Dict, user: Dict) -> str:
         return "Pedido cancelado e estoque estornado."
     if p.get("orderStatus") in ("recebido", "preparando", "pronto", "entregue"):
         pedido["orderStatus"] = p["orderStatus"]
-    if p.get("paymentStatus") in ("pago", "pendente"):
-        pedido["paymentStatus"] = p["paymentStatus"]
+    novo_pg = p.get("paymentStatus")
+    if novo_pg == "pago" and pedido.get("paymentStatus") != "pago":
         if p.get("paymentMethod"):
             pedido["paymentMethod"] = _txt(p.get("paymentMethod"), 30)
+        pedido.update({"paymentStatus": "pago", "paidAt": _agora(), "paidBy": user["name"], "paidById": user["id"]})
+    elif novo_pg == "pendente" and pedido.get("paymentStatus") == "pago":
+        if not pode_editar:
+            raise ErroNegocio("Pedido já recebido. Só o gerente pode reabrir o pagamento.")
+        motivo = _txt(p.get("reason"), 200)
+        if not motivo:
+            raise ErroNegocio("Informe o motivo para reabrir o pagamento.")
+        pedido.setdefault("paymentHistory", []).append({
+            "at": _agora(), "by": user["name"], "reason": motivo, "method": pedido.get("paymentMethod"),
+            "paidAt": pedido.get("paidAt"), "paidBy": pedido.get("paidBy")})
+        pedido.update({"paymentStatus": "pendente", "paidAt": None, "paidBy": None, "paidById": None})
+    elif p.get("paymentMethod") and pedido.get("paymentStatus") != "pago":
+        pedido["paymentMethod"] = _txt(p.get("paymentMethod"), 30)
     if p.get("assignToMe") and not pedido.get("sellerId"):
         pedido["sellerId"], pedido["sellerName"] = user["id"], user["name"]
     return "Pedido atualizado."
@@ -1537,13 +1552,20 @@ ACOES: Dict[str, Tuple[str, str, Callable]] = {
 
 
 def executar(estado: Dict, nome: str, payload: Dict, user: Dict) -> str:
-    if nome not in ACOES:
+    import gestao
+    acoes = {**ACOES, **gestao.ACOES}
+    if nome not in acoes:
         raise ErroNegocio("Ação desconhecida.")
-    modulo, minimo, funcao = ACOES[nome]
+    modulo, minimo, funcao = acoes[nome]
     if not auth.pode(user, modulo, minimo):
         raise PermissionError("Seu perfil não tem permissão para esta ação.")
     garantir_erp(estado)
-    return funcao(estado, payload or {}, user)
+    msg = funcao(estado, payload or {}, user)
+    try:
+        gestao.registrar(estado, user, nome, msg, payload or {})
+    except Exception:  # o registro nunca impede a operação
+        pass
+    return msg
 
 
 # ---------------------------------------------------------------------------
@@ -1593,7 +1615,7 @@ def estado_para_usuario(estado: Dict, user: Dict) -> Dict:
         erp["purchaseOrders"] = []
         erp["suppliers"] = {}
 
-    if pode("vendas", "edit") or pode("comissoes") or pode("financeiro") or pode("tv") or pode("vendas", "view") and not pode("vendas", "use"):
+    if pode("vendas", "edit") or pode("comissoes") or pode("financeiro") or pode("tv") or pode("caixa", "use") or pode("vendas", "view") and not pode("vendas", "use"):
         pass  # vê todos os pedidos
     elif pode("vendas", "use"):
         e["orders"] = [o for o in e.get("orders", [])
@@ -1605,6 +1627,17 @@ def estado_para_usuario(estado: Dict, user: Dict) -> Dict:
         e["chats"] = []
     if not pode("usuarios"):
         e["iam"] = {"devices": []}
+    if not pode("financeiro"):
+        for k in ("payroll", "advances", "expensePayments"):
+            erp[k] = []
+    if not pode("usuarios"):
+        erp["audit"] = []
+    if not (pode("caixa") or pode("financeiro")):
+        erp["cashSessions"] = []
+    elif not (pode("caixa", "edit") or pode("financeiro")):
+        # o operador de caixa vê o caixa aberto e os que ele mesmo fechou
+        erp["cashSessions"] = [c for c in erp.get("cashSessions", [])
+                               if c.get("status") == "aberto" or c.get("openedById") == user["id"]][:30]
     if not ve_custos:
         for o in e.get("orders", []):
             o.pop("costTotal", None)

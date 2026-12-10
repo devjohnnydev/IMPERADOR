@@ -1,2 +1,4 @@
 psycopg2-binary==2.9.10
-anthropic>=2.19,<3
+rapidocr_onnxruntime>=1.2,<2
+pypdf>=4,<7
+Pillow>=10

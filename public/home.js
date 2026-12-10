@@ -349,6 +349,7 @@ const ImperadorHome = (() => {
         <div class="hm-nav-right">
           ${wa ? `<a class="hm-nav-text" href="${esc(wa)}" target="_blank" rel="noopener">Reservar</a>` : ''}
           <a class="hm-btn hm-btn-line hm-btn-sm ${mode === 'precos' ? 'active' : ''}" href="#precos">Cardápio</a>
+          <button class="hm-theme-btn" title="Modo claro / escuro" aria-label="Alternar modo claro e escuro" onclick="ImperadorTheme.toggle();this.innerHTML=ImperadorIcons.svg(ImperadorTheme.get()==='light'?'moon':'sun',16)">${ImperadorIcons.svg(window.ImperadorTheme && ImperadorTheme.get() === 'light' ? 'moon' : 'sun', 16)}</button>
         </div>
       </nav>`;
   }

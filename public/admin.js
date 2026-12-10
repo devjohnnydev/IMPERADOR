@@ -11,11 +11,13 @@ const ImperadorAdmin = (() => {
 
   const MODULES = [
     { id: 'dashboard', label: 'Painel', icon: 'chart', group: 'Visão geral', desc: 'Resumo do dia, alertas e chamados das mesas' },
+    { id: 'estrategia', label: 'Estratégia', icon: 'trophy', group: 'Visão geral', perm: 'financeiro', desc: 'Lucro, margens, ponto de equilíbrio, curva ABC e projeção do mês' },
     { id: 'tv', label: 'TV do salão', icon: 'monitor', group: 'Visão geral', desc: 'Músicas dos clientes, promoções, faixa de preços e chamada de atendentes' },
     { id: 'recebimento', label: 'Recebimento', icon: 'truck', group: 'Mercadorias', desc: 'Entrada de notas e conferência das mercadorias' },
     { id: 'aprovacoes', label: 'Aprovações', icon: 'clipboard-check', group: 'Mercadorias', desc: 'Liberação das notas conferidas para o estoque' },
     { id: 'estoque', label: 'Estoque', icon: 'box', group: 'Mercadorias', desc: 'Depósito, bar (venda) e bar (uso/produção)' },
     { id: 'vendas', label: 'Vendas', icon: 'cart', group: 'Vendas', desc: 'PDV, pedidos das mesas e chamados' },
+    { id: 'caixa', label: 'Caixa', icon: 'money', group: 'Vendas', desc: 'Abertura, sangria e fechamento do caixa com conferência' },
     { id: 'cardapio', label: 'Cardápio do dia', icon: 'image', group: 'Vendas', perm: 'produtos', desc: 'Ligue o que tem hoje, desligue o que acabou e troque as fotos' },
     { id: 'produtos', label: 'Produtos & preços', icon: 'tag', group: 'Vendas', desc: 'Ficha técnica, custo e margem por produto' },
     { id: 'comissoes', label: 'Vendedores', icon: 'percent', group: 'Vendas', desc: 'Vendas por vendedor, por dia e por mês, e comissões' },
@@ -55,7 +57,7 @@ const ImperadorAdmin = (() => {
     vendas: 'abertos', vendasPeriodo: 'hoje', vendasVendedor: '', comissoesMes: thisMonth(),
     financeiro: 'resumo', financeiroMes: thisMonth(), site: 'home', produtosQ: '', produtosCat: '',
     iam: 'usuarios', chatSel: '', reposicaoTodos: false, produtosDisp: 'todos', invQ: '', invMes: thisMonth(),
-    cardapioFiltro: 'todos', cardapioQ: ''
+    cardapioFiltro: 'todos', cardapioQ: '', estrategiaMes: thisMonth(), auditQ: '', auditUser: ''
   };
 
   function loadSession() {
@@ -425,6 +427,7 @@ const ImperadorAdmin = (() => {
             </div>
             <div class="adm-top-actions">
               ${level(mod.id) < 3 ? `<span class="adm-chip">${I(level(mod.id) === 1 ? 'eye' : 'check', 14)} ${LEVEL_LABEL[Object.keys(LEVEL)[level(mod.id)]]}</span>` : ''}
+              <button class="adm-icon-btn adm-theme-btn" title="Modo claro / escuro" onclick="ImperadorAdmin.themeToggle()">${I(document.documentElement.getAttribute('data-theme') === 'light' ? 'moon' : 'sun', 18)}</button>
               <button class="adm-icon-btn" title="Atualizar dados" onclick="ImperadorAdmin.refresh()">${I('refresh', 18)}</button>
             </div>
           </header>
@@ -437,6 +440,8 @@ const ImperadorAdmin = (() => {
     switch (mod.id) {
       case 'dashboard': return mDashboard();
       case 'tv': return mTv();
+      case 'estrategia': return mEstrategia();
+      case 'caixa': return mCaixa();
       case 'recebimento': return mRecebimento();
       case 'aprovacoes': return mAprovacoes();
       case 'estoque': return mEstoque();
@@ -943,7 +948,7 @@ const ImperadorAdmin = (() => {
   function rowDel(i) { draft.items.splice(i, 1); document.getElementById('rcRows').innerHTML = receiptRows(); document.getElementById('rcSummary').innerHTML = receiptSummary(); }
   function saveReceipt() { act('nota_salvar', draft); }
 
-  // ---- Leitura automática da nota: foto/PDF (IA) ou XML da NF-e
+  // ---- Leitura automática da nota: foto/PDF (leitor local no servidor) ou XML da NF-e
   let noteReading = false;
   function noteReaderBox() {
     const a = draft.attachment;
@@ -2255,8 +2260,10 @@ const ImperadorAdmin = (() => {
           <div><small>Total</small><strong>${brl(o.total)}</strong></div>
           ${showCost ? `<div class="ok"><small>Lucro bruto</small><strong>${brl((Number(o.subtotal) || 0) - (Number(o.costTotal) || 0))}</strong></div>` : ''}
         </div>
+        ${o.paymentStatus === 'pago' && o.paidBy ? `<div class="adm-note">${I('check-circle', 16)} <span>Recebido por <strong>${esc(o.paidBy)}</strong> em ${fmtDate(String(o.paidAt).slice(0, 16))} · ${esc(o.paymentMethod || '')}</span></div>` : ''}
+        ${(o.paymentHistory || []).map(h => `<div class="adm-note warn">${I('refresh', 16)} <span>Pagamento reaberto por ${esc(h.by)} em ${fmtDate(String(h.at).slice(0, 16))}: ${esc(h.reason)}</span></div>`).join('')}
         ${o.cancelReason ? `<div class="adm-note bad">${I('x-circle', 16)} Cancelado por ${esc(o.cancelledBy)}: ${esc(o.cancelReason)}</div>` : ''}`,
-      footer: `${can('vendas', 'edit') && o.orderStatus !== 'cancelado' ? `<button class="adm-btn adm-btn-danger-ghost" onclick="ImperadorAdmin.cancelOrder(${jsq(o.id)})">${I('x-circle', 16)} Cancelar pedido</button><span class="gm-foot-space"></span>` : ''}
+      footer: `${can('vendas', 'edit') && o.orderStatus !== 'cancelado' ? `<button class="adm-btn adm-btn-danger-ghost" onclick="ImperadorAdmin.cancelOrder(${jsq(o.id)})">${I('x-circle', 16)} Cancelar pedido</button>${o.paymentStatus === 'pago' ? `<button class="adm-btn adm-btn-ghost" onclick="ImperadorAdmin.reopenPay(${jsq(o.id)})">${I('refresh', 16)} Reabrir pagamento</button>` : ''}<span class="gm-foot-space"></span>` : ''}
         <button class="adm-btn adm-btn-ghost" onclick="ImperadorAdmin.closeModal()">Fechar</button>`
     });
   }
@@ -2448,8 +2455,8 @@ const ImperadorAdmin = (() => {
     const revenue = orders.reduce((s, o) => s + (Number(o.subtotal) || 0), 0);
     const fees = orders.reduce((s, o) => s + (Number(o.serviceFee) || 0), 0);
     const cmv = orders.reduce((s, o) => s + (Number(o.costTotal) || 0), 0);
-    const fixed = (st.fixedExpenses || []).reduce((s, e) => s + (Number(e.amount) || 0), 0);
-    const payroll = (st.employees || []).filter(e => e.status !== 'inativo').reduce((s, e) => s + (Number(e.baseSalary) || 0) + (Number(e.bonuses) || 0), 0);
+    const fixed = despesasMes(month).reduce((s, r) => s + r.amount, 0);
+    const payroll = folhaMes(month).reduce((s, r) => s + (Number(r.base) || 0) + (Number(r.bonus) || 0), 0);
     const commissions = orders.reduce((s, o) => s + (o.sellerId ? (Number(o.subtotal) || 0) * sellerPct(o.sellerId) / 100 : 0), 0);
     const purchases = ((st.erp || {}).receipts || []).filter(n => n.status === 'aprovada' && String(n.reviewedAt || '').slice(0, 7) === month).reduce((s, n) => s + (Number(n.noteValue) || 0), 0);
     const gross = revenue - cmv;
@@ -2461,24 +2468,8 @@ const ImperadorAdmin = (() => {
     const st = S();
     const edit = can('financeiro', 'edit');
     const t = tabs('financeiro', [['resumo', 'Resultado do mês'], ['despesas', 'Despesas fixas'], ['folha', 'Folha de pagamento'], ['compras', 'Compras aprovadas']]);
-    if (view.financeiro === 'despesas') {
-      const list = st.fixedExpenses || [];
-      return `<div class="adm-toolbar">${t}${edit ? `<button class="adm-btn adm-btn-primary" onclick="ImperadorAdmin.openExpense()">${I('plus', 16)} Nova despesa</button>` : ''}</div>
-        <div class="adm-card adm-card-flush">${list.length ? `<div class="adm-table-wrap"><table class="adm-table"><thead><tr><th>Despesa</th><th>Categoria</th><th>Vencimento</th><th class="r">Valor</th><th>Status</th><th></th></tr></thead>
-        <tbody>${list.map(e => `<tr><td><strong>${esc(e.name)}</strong>${e.notes ? `<small>${esc(e.notes)}</small>` : ''}</td><td>${esc(e.category)}</td><td>${esc(e.dueDate)}</td><td class="r">${brl(e.amount)}</td><td>${statusPill(e.status)}</td>
-          <td class="r">${edit ? `<button class="adm-icon-btn" onclick="ImperadorAdmin.openExpense(${jsq(e.id)})">${I('edit', 16)}</button>` : ''}</td></tr>`).join('')}</tbody>
-        <tfoot><tr><td colspan="3">Total mensal</td><td class="r"><strong>${brl(list.reduce((s, e) => s + (Number(e.amount) || 0), 0))}</strong></td><td colspan="2"></td></tr></tfoot></table></div>` : empty('wallet', 'Nenhuma despesa cadastrada')}</div>`;
-    }
-    if (view.financeiro === 'folha') {
-      const list = st.employees || [];
-      return `<div class="adm-toolbar">${t}${edit ? `<button class="adm-btn adm-btn-primary" onclick="ImperadorAdmin.openEmployee()">${I('plus', 16)} Novo funcionário</button>` : ''}</div>
-        <div class="adm-card adm-card-flush">${list.length ? `<div class="adm-table-wrap"><table class="adm-table"><thead><tr><th>Funcionário</th><th>Função</th><th class="r">Salário</th><th class="r">Bônus</th><th class="r">Vales</th><th class="r">A pagar</th><th>Mês</th><th></th></tr></thead>
-        <tbody>${list.map(e => `<tr class="${e.status === 'inativo' ? 'row-off' : ''}"><td><strong>${esc(e.name)}</strong><small>${esc(e.shift || '')}</small></td><td>${esc(e.role)}</td>
-          <td class="r">${brl(e.baseSalary)}</td><td class="r">${brl(e.bonuses)}</td><td class="r">${brl(e.advances)}</td>
-          <td class="r"><strong>${brl((Number(e.baseSalary) || 0) + (Number(e.bonuses) || 0) - (Number(e.advances) || 0))}</strong></td>
-          <td>${e.paidThisMonth ? statusPill('pago') : statusPill('pendente')}</td>
-          <td class="r">${edit ? `<button class="adm-icon-btn" onclick="ImperadorAdmin.openEmployee(${jsq(e.id)})">${I('edit', 16)}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : empty('users', 'Nenhum funcionário cadastrado')}</div>`;
-    }
+    if (view.financeiro === 'despesas') return finDespesas(t, edit);
+    if (view.financeiro === 'folha') return finFolha(t, edit);
     if (view.financeiro === 'compras') {
       const list = ((st.erp || {}).receipts || []).filter(n => n.status === 'aprovada' && String(n.reviewedAt || '').slice(0, 7) === view.financeiroMes);
       return `<div class="adm-toolbar">${t}<div class="adm-toolbar-right">${monthOptions('financeiroMes')}</div></div>
@@ -2522,11 +2513,10 @@ const ImperadorAdmin = (() => {
         <label class="adm-field"><span>Categoria</span><input id="exCat" value="${esc(e ? e.category : '')}" placeholder="Infraestrutura" /></label>
         <label class="adm-field"><span>Vencimento</span><input id="exDue" value="${esc(e ? e.dueDate : '')}" placeholder="Dia 10" /></label>
         <label class="adm-field"><span>Valor mensal (R$)</span><input id="exAmt" type="number" min="0" step="0.01" value="${esc(e ? e.amount : '')}" /></label>
-        <label class="adm-field"><span>Status deste mês</span><select id="exSt"><option value="pendente">Pendente</option><option value="pago" ${e && e.status === 'pago' ? 'selected' : ''}>Pago</option></select></label>
         <label class="adm-field span2"><span>Observação</span><input id="exNotes" value="${esc(e ? e.notes || '' : '')}" /></label></div>`,
       footer: `${e ? `<button class="adm-btn adm-btn-danger-ghost" onclick="ImperadorUI.ask('Excluir despesa?').then(function(ok){if(ok){ImperadorAdmin.act('despesa_excluir',{id:${jsq(e.id)}})}})">${I('trash', 16)} Excluir</button><span class="gm-foot-space"></span>` : ''}
         <button class="adm-btn adm-btn-ghost" onclick="ImperadorAdmin.closeModal()">Cancelar</button>
-        <button class="adm-btn adm-btn-primary" onclick="ImperadorAdmin.act('despesa_salvar',{id:'${e ? esc(e.id) : ''}',name:document.getElementById('exName').value,category:document.getElementById('exCat').value,dueDate:document.getElementById('exDue').value,amount:document.getElementById('exAmt').value,status:document.getElementById('exSt').value,notes:document.getElementById('exNotes').value})">${I('save', 16)} Salvar</button>`
+        <button class="adm-btn adm-btn-primary" onclick="ImperadorAdmin.act('despesa_salvar',{id:'${e ? esc(e.id) : ''}',name:document.getElementById('exName').value,category:document.getElementById('exCat').value,dueDate:document.getElementById('exDue').value,amount:document.getElementById('exAmt').value,notes:document.getElementById('exNotes').value})">${I('save', 16)} Salvar</button>`
     });
   }
 
@@ -2542,8 +2532,8 @@ const ImperadorAdmin = (() => {
         <label class="adm-field"><span>Tipo</span><select id="emType">${['Mensalista', 'Diarista', 'Freelancer'].map(t => `<option ${e && e.paymentType === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
         <label class="adm-field"><span>Salário base (R$)</span><input id="emSal" type="number" min="0" step="0.01" value="${esc(e ? e.baseSalary : '')}" /></label>
         <label class="adm-field"><span>Bônus (R$)</span><input id="emBon" type="number" min="0" step="0.01" value="${esc(e ? e.bonuses : 0)}" /></label>
-        <label class="adm-field"><span>Vales / adiantamentos (R$)</span><input id="emAdv" type="number" min="0" step="0.01" value="${esc(e ? e.advances : 0)}" /></label>
-        <label class="adm-check"><input type="checkbox" id="emPaid" ${e && e.paidThisMonth ? 'checked' : ''} /> Pago neste mês</label>
+        <label class="adm-field"><span>Desconto fixo mensal (R$)</span><input id="emAdv" type="number" min="0" step="0.01" value="${esc(e ? e.advances : 0)}" /></label>
+        <label class="adm-field span2"><span>Usuário do sistema (para somar comissão)</span><select id="emUser"><option value="">Não vinculado</option>${(meta.users || []).map(u => `<option value="${esc(u.id)}" ${e && e.userId === u.id ? 'selected' : ''}>${esc(u.name)} (@${esc(u.username)})</option>`).join('')}</select></label>
         <label class="adm-check"><input type="checkbox" id="emActive" ${!e || e.status !== 'inativo' ? 'checked' : ''} /> Ativo</label></div>`,
       footer: `${e ? `<button class="adm-btn adm-btn-danger-ghost" onclick="ImperadorUI.ask('Excluir funcionário?').then(function(ok){if(ok){ImperadorAdmin.act('funcionario_excluir',{id:${jsq(e.id)}})}})">${I('trash', 16)} Excluir</button><span class="gm-foot-space"></span>` : ''}
         <button class="adm-btn adm-btn-ghost" onclick="ImperadorAdmin.closeModal()">Cancelar</button>
@@ -2552,7 +2542,7 @@ const ImperadorAdmin = (() => {
   }
   function saveEmployee(id) {
     act('funcionario_salvar', { id, name: val('emName'), role: val('emRole'), shift: val('emShift'), phone: val('emPhone'), paymentType: val('emType'),
-      baseSalary: val('emSal'), bonuses: val('emBon'), advances: val('emAdv'), paidThisMonth: checked('emPaid'), status: checked('emActive') ? 'ativo' : 'inativo' });
+      baseSalary: val('emSal'), bonuses: val('emBon'), advances: val('emAdv'), userId: val('emUser'), status: checked('emActive') ? 'ativo' : 'inativo' });
   }
 
   // --------------------------------------------------------------------------
@@ -2573,7 +2563,8 @@ const ImperadorAdmin = (() => {
     const users = meta.users || [];
     const devices = ((S().iam || {}).devices || []);
     const online = devices.filter(d => { const p = (meta.devicesOnline || {})[d.id]; return p && Date.now() - p.lastSeen < 90000; }).length;
-    const t = tabs('iam', [['usuarios', 'Usuários', 0], ['perfis', 'Perfis'], ['tablets', `Tablets${devices.length ? ` (${online}/${devices.length} online)` : ''}`, devices.filter(d => d.status === 'pendente').length], ['sessoes', 'Sessões ativas']]);
+    const t = tabs('iam', [['usuarios', 'Usuários', 0], ['perfis', 'Perfis'], ['tablets', `Tablets${devices.length ? ` (${online}/${devices.length} online)` : ''}`, devices.filter(d => d.status === 'pendente').length], ['sessoes', 'Sessões ativas'], ['atividades', 'Registro de atividades']]);
+    if (view.iam === 'atividades') return t + iamAuditoria();
     if (view.iam === 'perfis') return t + iamPerfis();
     if (view.iam === 'tablets') return t + iamTablets();
     if (view.iam === 'sessoes') return t + iamSessoes();
@@ -2751,7 +2742,7 @@ const ImperadorAdmin = (() => {
   function permMatrixFor(draft, setter, admin) {
     return `<div class="adm-perm-table ${admin ? 'adm-readonly' : ''}">
       <div class="adm-perm-head"><span>Módulo</span>${Object.keys(LEVEL).map(l => `<span>${LEVEL_LABEL[l]}</span>`).join('')}</div>
-      ${MODULES.map(m => `<div class="adm-perm-row">
+      ${MODULES.filter(m => !m.perm).map(m => `<div class="adm-perm-row">
         <span class="adm-perm-mod">${I(m.icon, 16)} <span><strong>${esc(m.label)}</strong><small>${esc(m.desc)}</small></span></span>
         ${Object.keys(LEVEL).map(l => `<label class="adm-radio"><input type="radio" name="${setter}_${m.id}" value="${l}" ${(admin ? 'edit' : (draft.permissions[m.id] || 'none')) === l ? 'checked' : ''} onchange="ImperadorAdmin.${setter}('${m.id}','${l}')" /><span></span></label>`).join('')}
       </div>`).join('')}
@@ -2799,6 +2790,374 @@ const ImperadorAdmin = (() => {
     if (box) box.scrollTop = box.scrollHeight;
   }
 
+
+  // --------------------------------------------------------------------------
+  // GESTÃO: folha e despesas por mês, caixa, estratégia e registro de atividades
+  // --------------------------------------------------------------------------
+  const erpL = (k) => (((S().erp || {})[k]) || []);
+  const PAY_FORMS = [['dinheiro', 'Dinheiro', 'money'], ['pix', 'PIX', 'pix'], ['debito', 'Cartão de débito', 'card'], ['credito', 'Cartão de crédito', 'card'], ['outros', 'Outros', 'wallet']];
+  function payForm(m) {
+    const s = String(m || '').toLowerCase().normalize('NFD').replace(/[^a-z]/g, '');
+    if (s.includes('pix')) return 'pix';
+    if (s.includes('dinheiro') || s.includes('especie')) return 'dinheiro';
+    if (s.includes('debito')) return 'debito';
+    if (s.includes('credito') || s.includes('cartao')) return 'credito';
+    return 'outros';
+  }
+  const methodRadios = (name, value = 'PIX') => `<div class="adm-paygrid">${['PIX', 'Dinheiro', 'Transferência', 'Cartão de débito'].map(m => `
+    <label class="adm-route"><input type="radio" name="${name}" value="${m}" ${m === value ? 'checked' : ''} /><div><strong>${I(m === 'PIX' ? 'pix' : m === 'Dinheiro' ? 'money' : m === 'Transferência' ? 'transfer' : 'card', 18)} ${m}</strong></div></label>`).join('')}</div>`;
+  const radioVal = (name) => { const r = document.querySelector(`input[name=${name}]:checked`); return r ? r.value : ''; };
+  const whoWhen = (by, at) => `${esc(by || '—')} · ${fmtDate(String(at || '').slice(0, 16))}`;
+
+  function commissionOf(userId, month) {
+    if (!userId) return 0;
+    const sold = validOrders().filter(o => o.sellerId === userId && orderDay(o).slice(0, 7) === month).reduce((s, o) => s + (Number(o.subtotal) || 0), 0);
+    return Math.round(sold * sellerPct(userId)) / 100;
+  }
+  // Espelho do cálculo do servidor (gestao.folha_do_mes)
+  function folhaMes(month) {
+    const paid = {};
+    erpL('payroll').filter(p => p.month === month && p.status !== 'estornado').forEach(p => { paid[p.employeeId] = p; });
+    const vales = erpL('advances').filter(v => v.month === month);
+    return (S().employees || []).filter(f => f.status !== 'inativo' || paid[f.id]).map(f => {
+      const p = paid[f.id];
+      if (p) return { emp: f, base: p.base, bonus: p.bonus, commission: p.commission, advances: p.advances, net: p.net, paid: p, vales: vales.filter(v => v.employeeId === f.id) };
+      const base = Number(f.baseSalary) || 0, bonus = Number(f.bonuses) || 0;
+      const commission = commissionOf(f.userId, month);
+      const adv = vales.filter(v => v.employeeId === f.id).reduce((s, v) => s + (Number(v.amount) || 0), 0) + (Number(f.advances) || 0);
+      return { emp: f, base, bonus, commission, advances: adv, net: base + bonus + commission - adv, paid: null, vales: vales.filter(v => v.employeeId === f.id) };
+    });
+  }
+  function despesasMes(month) {
+    const pays = erpL('expensePayments').filter(p => p.month === month && p.status !== 'estornado');
+    return (S().fixedExpenses || []).map(e => {
+      const p = pays.find(x => x.expenseId === e.id) || null;
+      return { exp: e, amount: p ? Number(p.amount) || 0 : Number(e.amount) || 0, paid: p };
+    });
+  }
+
+  // ---------------------------------------------------------------- Folha
+  function finFolha(t, edit) {
+    const m = view.financeiroMes;
+    const rows = folhaMes(m);
+    const total = rows.reduce((s, r) => s + r.net, 0);
+    const pago = rows.filter(r => r.paid).reduce((s, r) => s + r.net, 0);
+    const reversed = erpL('payroll').filter(p => p.month === m && p.status === 'estornado');
+    return `<div class="adm-toolbar">${t}<div class="adm-toolbar-right">${monthOptions('financeiroMes')}${edit ? `<button class="adm-btn adm-btn-primary" onclick="ImperadorAdmin.openEmployee()">${I('plus', 16)} Novo funcionário</button>` : ''}</div></div>
+      <div class="adm-kpis">
+        ${kpi('Folha do mês', brl(total), `${rows.length} funcionário(s)`, 'users')}
+        ${kpi('Já pago', brl(pago), `${rows.filter(r => r.paid).length} pagamento(s)`, 'check-circle', 'tone-ok')}
+        ${kpi('Falta pagar', brl(total - pago), `${rows.filter(r => !r.paid).length} pendente(s)`, 'clock', total - pago > 0.009 ? 'tone-warn' : '')}
+      </div>
+      <div class="adm-card adm-card-flush">${rows.length ? `<div class="adm-table-wrap"><table class="adm-table"><thead><tr><th>Funcionário</th><th class="r">Salário</th><th class="r">Bônus</th><th class="r">Comissão</th><th class="r">Vales/descontos</th><th class="r">Líquido</th><th>${esc(monthLabel(m))}</th><th></th></tr></thead>
+      <tbody>${rows.map(r => `<tr class="${r.emp.status === 'inativo' ? 'row-off' : ''}"><td><strong>${esc(r.emp.name)}</strong><small>${esc(r.emp.role || '')}${r.emp.userId ? ' · vendedor vinculado' : ''}</small></td>
+        <td class="r">${brl(r.base)}</td><td class="r">${brl(r.bonus)}</td><td class="r">${r.commission ? brl(r.commission) : '—'}</td>
+        <td class="r">${r.advances ? `<span class="bad">−${brl(r.advances)}</span>` : '—'}${r.vales.length ? `<small>${r.vales.length} vale(s)</small>` : ''}</td>
+        <td class="r"><strong>${brl(r.net)}</strong></td>
+        <td>${r.paid ? `${statusPill('pago')}<small>${whoWhen(r.paid.paidBy, r.paid.paidAt)} · ${esc(r.paid.method)}</small>` : statusPill('pendente')}</td>
+        <td class="r adm-nowrap">${edit ? (r.paid
+          ? `<button class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ImperadorAdmin.folhaEstornar(${jsq(r.paid.id)})">${I('refresh', 14)} Estornar</button>`
+          : `<button class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ImperadorAdmin.folhaVale(${jsq(r.emp.id)})">${I('minus', 14)} Vale</button>
+             <button class="adm-btn adm-btn-ok adm-btn-sm" onclick="ImperadorAdmin.folhaPagar(${jsq(r.emp.id)})">${I('money', 14)} Pagar</button>`)
+          + `<button class="adm-icon-btn" title="Editar cadastro" onclick="ImperadorAdmin.openEmployee(${jsq(r.emp.id)})">${I('edit', 16)}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : empty('users', 'Nenhum funcionário cadastrado')}</div>
+      ${rows.some(r => r.vales.length) ? `<div class="adm-card"><div class="adm-card-head"><h3>${I('minus', 18)} Vales lançados em ${esc(monthLabel(m))}</h3></div>
+        <ul class="adm-list">${rows.flatMap(r => r.vales.map(v => `<li><span><strong>${esc(r.emp.name)}</strong> · ${brl(v.amount)}${v.note ? ` · ${esc(v.note)}` : ''}</span>
+          <small>${whoWhen(v.by, v.at)} ${edit && !r.paid ? `<button class="adm-icon-btn" title="Excluir vale" onclick="ImperadorAdmin.folhaValeExcluir(${jsq(v.id)})">${I('trash', 15)}</button>` : ''}</small></li>`)).join('')}</ul></div>` : ''}
+      ${reversed.length ? `<div class="adm-note">${I('info', 16)} <span>Estornos neste mês: ${reversed.map(p => `${esc(p.name)} (${brl(p.net)}) por ${esc(p.reversedBy)} — ${esc(p.reverseReason || '')}`).join('; ')}</span></div>` : ''}
+      <div class="adm-note">${I('info', 16)} <span>Comissão entra automaticamente quando o funcionário está vinculado a um usuário vendedor. Depois de pago, o valor fica congelado e só muda com estorno (fica registrado quem estornou e por quê).</span></div>`;
+  }
+  function folhaPagar(empId) {
+    const r = folhaMes(view.financeiroMes).find(x => x.emp.id === empId);
+    if (!r) return;
+    const line = (l, v, cls = '') => `<div class="adm-dre-line ${cls}"><span>${l}</span><strong>${v}</strong></div>`;
+    openModal({
+      title: `Pagar ${esc(r.emp.name)}`, subtitle: monthLabel(view.financeiroMes), icon: 'money', size: 'md',
+      body: `${line('Salário base', brl(r.base))}${line('(+) Bônus', brl(r.bonus))}${line('(+) Comissão do mês', brl(r.commission))}${line('(−) Vales e descontos', brl(-r.advances), 'neg')}${line('= Líquido a pagar', brl(r.net), 'total ok')}
+        <div class="adm-section-title"><h4>Forma de pagamento</h4></div>${methodRadios('fpM')}
+        <label class="adm-field"><span>Observação (opcional)</span><input id="fpNote" maxlength="160" placeholder="Ex.: comprovante 1234" /></label>`,
+      footer: `<button class="adm-btn adm-btn-ghost" onclick="ImperadorAdmin.closeModal()">Cancelar</button>
+        <button class="adm-btn adm-btn-ok" onclick="ImperadorAdmin.act('folha_pagar',{employeeId:${jsq(empId)},month:${jsq(view.financeiroMes)},method:ImperadorAdmin.radioVal('fpM'),note:document.getElementById('fpNote').value})">${I('check', 16)} Confirmar pagamento</button>`
+    });
+  }
+  async function folhaEstornar(id) {
+    const reason = await ImperadorUI.input('Motivo do estorno do salário:');
+    if (reason) act('folha_estornar', { id, reason }, { close: false });
+  }
+  function folhaVale(empId) {
+    const f = (S().employees || []).find(x => x.id === empId);
+    openModal({
+      title: `Vale para ${esc(f ? f.name : '')}`, subtitle: `Desconta no salário de ${monthLabel(view.financeiroMes)}`, icon: 'minus', size: 'sm',
+      body: `<div class="adm-form"><label class="adm-field"><span>Valor (R$)</span><input id="vlAmt" type="number" min="0" step="0.01" /></label>
+        <label class="adm-field"><span>Observação</span><input id="vlNote" maxlength="120" placeholder="Ex.: adiantamento dia 15" /></label></div>`,
+      footer: `<button class="adm-btn adm-btn-ghost" onclick="ImperadorAdmin.closeModal()">Cancelar</button>
+        <button class="adm-btn adm-btn-primary" onclick="ImperadorAdmin.act('folha_vale',{employeeId:${jsq(empId)},month:${jsq(view.financeiroMes)},amount:document.getElementById('vlAmt').value,note:document.getElementById('vlNote').value})">${I('save', 16)} Lançar vale</button>`
+    });
+  }
+  async function folhaValeExcluir(id) {
+    if (await ImperadorUI.ask('Excluir este vale?')) act('folha_vale_excluir', { id }, { close: false });
+  }
+
+  // ---------------------------------------------------------------- Despesas
+  function finDespesas(t, edit) {
+    const m = view.financeiroMes;
+    const rows = despesasMes(m);
+    const total = rows.reduce((s, r) => s + r.amount, 0);
+    const pago = rows.filter(r => r.paid).reduce((s, r) => s + r.amount, 0);
+    return `<div class="adm-toolbar">${t}<div class="adm-toolbar-right">${monthOptions('financeiroMes')}${edit ? `<button class="adm-btn adm-btn-primary" onclick="ImperadorAdmin.openExpense()">${I('plus', 16)} Nova despesa</button>` : ''}</div></div>
+      <div class="adm-kpis">
+        ${kpi('Despesas do mês', brl(total), `${rows.length} conta(s)`, 'wallet')}
+        ${kpi('Pagas', brl(pago), `${rows.filter(r => r.paid).length} conta(s)`, 'check-circle', 'tone-ok')}
+        ${kpi('A pagar', brl(total - pago), `${rows.filter(r => !r.paid).length} conta(s)`, 'clock', total - pago > 0.009 ? 'tone-warn' : '')}
+      </div>
+      <div class="adm-card adm-card-flush">${rows.length ? `<div class="adm-table-wrap"><table class="adm-table"><thead><tr><th>Despesa</th><th>Categoria</th><th>Vencimento</th><th class="r">Valor</th><th>${esc(monthLabel(m))}</th><th></th></tr></thead>
+      <tbody>${rows.map(r => `<tr><td><strong>${esc(r.exp.name)}</strong>${r.exp.notes ? `<small>${esc(r.exp.notes)}</small>` : ''}</td><td>${esc(r.exp.category)}</td><td>${esc(r.exp.dueDate)}</td><td class="r">${brl(r.amount)}</td>
+        <td>${r.paid ? `${statusPill('pago')}<small>${whoWhen(r.paid.paidBy, r.paid.paidAt)} · ${esc(r.paid.method)}</small>` : statusPill('pendente')}</td>
+        <td class="r adm-nowrap">${edit ? (r.paid
+          ? `<button class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ImperadorAdmin.despesaEstornar(${jsq(r.paid.id)})">${I('refresh', 14)} Estornar</button>`
+          : `<button class="adm-btn adm-btn-ok adm-btn-sm" onclick="ImperadorAdmin.despesaPagar(${jsq(r.exp.id)})">${I('money', 14)} Pagar</button>`)
+          + `<button class="adm-icon-btn" onclick="ImperadorAdmin.openExpense(${jsq(r.exp.id)})">${I('edit', 16)}</button>` : ''}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><td colspan="3">Total do mês</td><td class="r"><strong>${brl(total)}</strong></td><td colspan="2"></td></tr></tfoot></table></div>` : empty('wallet', 'Nenhuma despesa cadastrada')}</div>
+      <div class="adm-note">${I('info', 16)} <span>Cada mês tem o seu pagamento: pagar a luz de ${esc(monthLabel(m))} não marca os outros meses como pagos.</span></div>`;
+  }
+  function despesaPagar(expId) {
+    const e = (S().fixedExpenses || []).find(x => x.id === expId);
+    if (!e) return;
+    openModal({
+      title: `Pagar ${esc(e.name)}`, subtitle: monthLabel(view.financeiroMes), icon: 'money', size: 'md',
+      body: `<label class="adm-field"><span>Valor pago (R$)</span><input id="dpAmt" type="number" min="0" step="0.01" value="${esc(e.amount)}" /></label>
+        <div class="adm-section-title"><h4>Forma de pagamento</h4></div>${methodRadios('dpM')}`,
+      footer: `<button class="adm-btn adm-btn-ghost" onclick="ImperadorAdmin.closeModal()">Cancelar</button>
+        <button class="adm-btn adm-btn-ok" onclick="ImperadorAdmin.act('despesa_pagar',{expenseId:${jsq(expId)},month:${jsq(view.financeiroMes)},amount:document.getElementById('dpAmt').value,method:ImperadorAdmin.radioVal('dpM')})">${I('check', 16)} Confirmar pagamento</button>`
+    });
+  }
+  async function despesaEstornar(id) {
+    if (await ImperadorUI.ask('Estornar este pagamento? A conta volta a ficar pendente no mês.')) act('despesa_estornar', { id }, { close: false });
+  }
+
+  // ---------------------------------------------------------------- Caixa
+  function cashSummary(cx, until) {
+    const from = String(cx.openedAt || '').slice(0, 19);
+    const to = String(until || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString()).slice(0, 19);
+    const sys = Object.fromEntries(PAY_FORMS.map(([k]) => [k, 0]));
+    let count = 0;
+    validOrders().filter(o => o.paymentStatus === 'pago').forEach(o => {
+      const at = String(o.paidAt || o.ts || '').slice(0, 19);
+      if (at >= from && at <= to) { sys[payForm(o.paymentMethod)] += Number(o.total) || 0; count++; }
+    });
+    const wd = (cx.withdrawals || []).reduce((s, w) => s + (Number(w.amount) || 0), 0);
+    const exp = Object.assign({}, sys, { dinheiro: (Number(cx.openingFloat) || 0) + sys.dinheiro - wd });
+    return { sys, exp, wd, count, sales: Object.values(sys).reduce((a, b) => a + b, 0) };
+  }
+  function mCaixa() {
+    const sessions = erpL('cashSessions');
+    const open = sessions.find(c => c.status === 'aberto');
+    const use = can('caixa', 'use');
+    const manager = can('caixa', 'edit') || can('financeiro');
+    const closed = sessions.filter(c => c.status === 'fechado').slice(0, 30);
+    let head = '';
+    if (!open) {
+      head = `<div class="adm-card adm-cash-open"><div class="adm-card-head"><h3>${I('lock', 18)} Caixa fechado</h3></div>
+        ${use ? `<p class="adm-muted-p">Conte o dinheiro da gaveta (fundo de troco) e abra o caixa para começar a receber.</p>
+        <div class="adm-inline-add"><div class="adm-input-unit"><span>R$</span><input id="cxFloat" type="number" min="0" step="0.01" placeholder="Fundo de troco" /></div>
+          <button class="adm-btn adm-btn-primary" onclick="ImperadorAdmin.act('caixa_abrir',{openingFloat:document.getElementById('cxFloat').value},{close:false})">${I('check', 16)} Abrir caixa</button></div>` : '<p class="adm-muted-p">Nenhum caixa aberto no momento.</p>'}</div>`;
+    } else {
+      const r = cashSummary(open);
+      head = `<div class="adm-card adm-cash-live"><div class="adm-card-head"><h3>${I('money', 18)} Caixa aberto</h3><span class="adm-pill ok">desde ${fmtDate(String(open.openedAt).slice(0, 16))}</span></div>
+        <p class="adm-muted-p">Aberto por <strong>${esc(open.openedBy)}</strong> com fundo de troco de <strong>${brl(open.openingFloat)}</strong>.</p>
+        ${manager ? `<div class="adm-kpis">${PAY_FORMS.filter(([k]) => k !== 'outros' || r.sys.outros).map(([k, l, ic]) => kpi(l, brl(r.sys[k]), k === 'dinheiro' ? `Na gaveta: ${brl(r.exp.dinheiro)}` : '', ic)).join('')}
+          ${kpi('Total recebido', brl(r.sales), `${r.count} pagamento(s)`, 'chart', 'tone-gold')}</div>` : `<div class="adm-note">${I('eye-off', 16)} <span>Fechamento às cegas: conte o que tem em cada forma de pagamento sem ver o valor do sistema. A conferência aparece depois de fechar.</span></div>`}
+        ${(open.withdrawals || []).length ? `<div class="adm-section-title"><h4>Sangrias</h4></div><ul class="adm-list">${open.withdrawals.map(w => `<li><span>${brl(w.amount)} · ${esc(w.reason)}</span><small>${whoWhen(w.by, w.at)}</small></li>`).join('')}</ul>` : ''}
+        ${use ? `<div class="adm-cash-actions">
+          <button class="adm-btn adm-btn-ghost" onclick="ImperadorAdmin.caixaSangria()">${I('download', 16)} Sangria</button>
+          <button class="adm-btn adm-btn-primary" onclick="ImperadorAdmin.caixaFechar()">${I('lock', 16)} Fechar caixa</button></div>` : ''}
+      </div>`;
+    }
+    const hist = closed.length ? `<div class="adm-card adm-card-flush"><div class="adm-card-head pad"><h3>${I('clock', 18)} Fechamentos</h3></div><div class="adm-table-wrap"><table class="adm-table">
+      <thead><tr><th>Período</th><th>Abriu / fechou</th><th class="r">Recebido</th><th class="r">Sangrias</th><th class="r">Diferença</th><th></th></tr></thead>
+      <tbody>${closed.map(c => `<tr><td>${fmtDate(String(c.openedAt).slice(0, 16))}<small>até ${fmtDate(String(c.closedAt).slice(0, 16))}</small></td><td>${esc(c.openedBy)}<small>${esc(c.closedBy)}</small></td>
+        <td class="r">${brl(c.sales)}</td><td class="r">${brl(c.withdrawalsTotal)}</td>
+        <td class="r ${Math.abs(c.totalDiff) < 0.01 ? 'ok' : 'bad'}"><strong>${Math.abs(c.totalDiff) < 0.01 ? 'Sem diferença' : (c.totalDiff > 0 ? 'Sobra ' : 'Falta ') + brl(Math.abs(c.totalDiff))}</strong>${c.note ? `<small>${esc(c.note)}</small>` : ''}</td>
+        <td class="r"><button class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ImperadorAdmin.caixaDetalhe(${jsq(c.id)})">${I('eye', 15)} Ver</button></td></tr>`).join('')}</tbody></table></div></div>` : '';
+    return head + hist;
+  }
+  function caixaSangria() {
+    openModal({
+      title: 'Sangria do caixa', subtitle: 'Retirada de dinheiro da gaveta', icon: 'download', size: 'sm',
+      body: `<div class="adm-form"><label class="adm-field"><span>Valor (R$)</span><input id="sgAmt" type="number" min="0" step="0.01" /></label>
+        <label class="adm-field"><span>Motivo *</span><input id="sgWhy" maxlength="120" placeholder="Ex.: depósito no banco, pagamento de gelo" /></label></div>`,
+      footer: `<button class="adm-btn adm-btn-ghost" onclick="ImperadorAdmin.closeModal()">Cancelar</button>
+        <button class="adm-btn adm-btn-primary" onclick="ImperadorAdmin.act('caixa_sangria',{amount:document.getElementById('sgAmt').value,reason:document.getElementById('sgWhy').value})">${I('save', 16)} Registrar</button>`
+    });
+  }
+  function caixaFechar() {
+    openModal({
+      title: 'Fechar caixa', subtitle: 'Informe o que foi contado em cada forma de pagamento', icon: 'lock', size: 'md',
+      body: `<div class="adm-form-grid g2">${PAY_FORMS.map(([k, l]) => `<label class="adm-field"><span>${l}${k === 'dinheiro' ? ' (gaveta, com o troco)' : ''}</span><input id="cf_${k}" type="number" min="0" step="0.01" value="0" /></label>`).join('')}
+        <label class="adm-field span2"><span>Observação (obrigatória se houver diferença)</span><input id="cfNote" maxlength="300" /></label></div>`,
+      footer: `<button class="adm-btn adm-btn-ghost" onclick="ImperadorAdmin.closeModal()">Cancelar</button>
+        <button class="adm-btn adm-btn-primary" onclick="ImperadorAdmin.caixaFecharOk()">${I('lock', 16)} Fechar caixa</button>`
+    });
+  }
+  async function caixaFecharOk() {
+    const counted = Object.fromEntries(PAY_FORMS.map(([k]) => [k, document.getElementById('cf_' + k).value]));
+    const note = document.getElementById('cfNote').value;
+    if (!await ImperadorUI.ask('Confirmar o fechamento do caixa? Depois de fechado não é possível alterar.')) return;
+    const before = new Set(erpL('cashSessions').filter(c => c.status === 'fechado').map(c => c.id));
+    await act('caixa_fechar', { counted, note });
+    const novo = erpL('cashSessions').find(c => c.status === 'fechado' && !before.has(c.id));
+    if (novo) caixaDetalhe(novo.id);
+  }
+  function caixaDetalhe(id) {
+    const c = erpL('cashSessions').find(x => x.id === id);
+    if (!c) return;
+    openModal({
+      title: 'Conferência do caixa', subtitle: `${fmtDate(String(c.openedAt).slice(0, 16))} até ${fmtDate(String(c.closedAt).slice(0, 16))}`, icon: 'receipt', size: 'lg',
+      body: `<div class="adm-detail-grid"><div><small>Abriu</small><strong>${esc(c.openedBy)}</strong></div><div><small>Fechou</small><strong>${esc(c.closedBy)}</strong></div>
+        <div><small>Fundo de troco</small><strong>${brl(c.openingFloat)}</strong></div><div><small>Sangrias</small><strong>${brl(c.withdrawalsTotal)}</strong></div></div>
+        <div class="adm-table-wrap"><table class="adm-table"><thead><tr><th>Forma</th><th class="r">Sistema</th><th class="r">Esperado</th><th class="r">Contado</th><th class="r">Diferença</th></tr></thead>
+        <tbody>${PAY_FORMS.map(([k, l]) => { const d = Number((c.diff || {})[k]) || 0; return `<tr><td>${l}</td><td class="r">${brl((c.system || {})[k])}</td><td class="r">${brl((c.expected || {})[k])}</td><td class="r">${brl((c.counted || {})[k])}</td><td class="r ${Math.abs(d) < 0.01 ? '' : 'bad'}"><strong>${Math.abs(d) < 0.01 ? '—' : (d > 0 ? '+' : '') + brl(d)}</strong></td></tr>`; }).join('')}</tbody>
+        <tfoot><tr><td colspan="4">Diferença total</td><td class="r ${Math.abs(c.totalDiff) < 0.01 ? 'ok' : 'bad'}"><strong>${brl(c.totalDiff)}</strong></td></tr></tfoot></table></div>
+        ${c.note ? `<div class="adm-note">${I('note', 16)} <span>${esc(c.note)}</span></div>` : ''}`,
+      footer: `<button class="adm-btn adm-btn-ghost" onclick="window.print()">${I('printer', 16)} Imprimir</button><button class="adm-btn adm-btn-primary" onclick="ImperadorAdmin.closeModal()">Fechar</button>`
+    });
+  }
+
+  // ---------------------------------------------------------------- Pagamento de pedido
+  async function reopenPay(id) {
+    const reason = await ImperadorUI.input('Motivo para reabrir o pagamento (fica registrado):');
+    if (reason) act('pedido_atualizar', { id, paymentStatus: 'pendente', reason });
+  }
+
+  // ---------------------------------------------------------------- Estratégia
+  function monthShift(ym, n) { const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; }
+  function trend(cur, prev) {
+    if (!prev) return cur ? 'sem base no mês anterior' : '';
+    const v = (cur - prev) / Math.abs(prev) * 100;
+    return `<span class="${v >= 0 ? 'ok' : 'bad'}">${v >= 0 ? '▲' : '▼'} ${pct(Math.abs(v))}</span> vs mês anterior`;
+  }
+  function hbars(rows, fmt = brl) {
+    const max = Math.max(1, ...rows.map(r => r.value));
+    return `<div class="adm-hbars">${rows.map(r => `<div class="adm-hbar"><span>${esc(r.label)}</span><div><i style="width:${Math.max(2, r.value / max * 100)}%"></i></div><strong>${fmt(r.value)}</strong></div>`).join('')}</div>`;
+  }
+  function mEstrategia() {
+    const m = view.estrategiaMes || thisMonth();
+    const d = dre(m), p = dre(monthShift(m, -1));
+    const orders = validOrders().filter(o => orderDay(o).slice(0, 7) === m);
+    const fixedCosts = d.fixed + d.payroll;
+    const marginRate = d.revenue ? (d.gross - d.commissions) / d.revenue : 0;
+    const breakEven = marginRate > 0 ? fixedCosts / marginRate : 0;
+    const isCurrent = m === thisMonth();
+    const [y, mo] = m.split('-').map(Number);
+    const daysInMonth = new Date(y, mo, 0).getDate();
+    const daysGone = isCurrent ? new Date().getDate() : daysInMonth;
+    const projection = daysGone ? d.revenue / daysGone * daysInMonth : 0;
+    const projNet = projection * marginRate - fixedCosts;
+    const reached = breakEven ? Math.min(100, d.revenue / breakEven * 100) : 0;
+
+    // Curva ABC e margem por item
+    const items = {};
+    orders.forEach(o => (o.items || []).forEach(l => {
+      const k = l.itemId || l.name;
+      const it = items[k] = items[k] || { name: l.name, qty: 0, revenue: 0, cost: 0 };
+      it.qty += Number(l.qty) || 0; it.revenue += (Number(l.price) || 0) * (Number(l.qty) || 0); it.cost += (Number(l.costPrice) || 0) * (Number(l.qty) || 0);
+    }));
+    const list = Object.values(items).sort((a, b) => b.revenue - a.revenue);
+    const totalRev = list.reduce((s, x) => s + x.revenue, 0) || 1;
+    let acc = 0;
+    list.forEach(x => { acc += x.revenue; x.share = x.revenue / totalRev * 100; x.cls = acc / totalRev <= 0.8 ? 'A' : acc / totalRev <= 0.95 ? 'B' : 'C'; x.margin = x.revenue ? (x.revenue - x.cost) / x.revenue * 100 : 0; });
+    const lowMargin = list.filter(x => x.revenue > 0 && x.cost > 0 && x.margin < 50).sort((a, b) => a.margin - b.margin).slice(0, 6);
+
+    // Dia da semana e horário
+    const wd = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map(l => ({ label: l, value: 0 }));
+    const hours = {};
+    orders.forEach(o => {
+      const day = orderDay(o);
+      if (day) wd[new Date(day + 'T12:00:00').getDay()].value += Number(o.subtotal) || 0;
+      const h = String(o.ts || '').slice(11, 13) || String(o.createdAt || '').slice(11, 13);
+      if (h) hours[h] = (hours[h] || 0) + (Number(o.subtotal) || 0);
+    });
+    const hourRows = Object.keys(hours).sort().map(h => ({ label: `${h}h`, value: hours[h] }));
+    const sellers = sellerStats(m).filter(s => s.subtotal > 0).slice(0, 6);
+
+    // Estoque parado: produtos com saldo e sem saída nos últimos 30 dias
+    const lim = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+    const moved = new Set(erpL('movements').filter(x => String(x.at || x.ts || '').slice(0, 10) >= lim && /venda|saida|baixa|consumo/i.test(String(x.type || x.kind || ''))).map(x => x.productId));
+    const stale = products().filter(pr => pr.active !== false && totalUnits(pr) > 0 && !moved.has(pr.id))
+      .map(pr => ({ name: pr.name, value: totalUnits(pr) * (Number(pr.avgCost) || 0) })).filter(x => x.value > 0).sort((a, b) => b.value - a.value).slice(0, 6);
+
+    const months = [];
+    for (let i = 5; i >= 0; i--) { const k = monthShift(m, -i); const x = dre(k); months.push({ key: k, label: monthLabel(k).replace(/ de \d{4}$/, '').slice(0, 3), total: x.revenue, net: x.net }); }
+    const tips = [];
+    if (d.revenue && d.cmv / d.revenue > 0.4) tips.push(`O CMV está em ${pct(d.cmv / d.revenue * 100)} do faturamento. Para bar, o ideal fica entre 25% e 35%: revise preços ou fichas técnicas dos itens de margem baixa.`);
+    if (d.revenue && d.payroll / d.revenue > 0.3) tips.push(`A folha consome ${pct(d.payroll / d.revenue * 100)} do faturamento. Acima de 30% aperta o resultado.`);
+    if (breakEven && isCurrent && projection < breakEven) tips.push(`No ritmo atual o mês fecha em ${brl(projection)}, abaixo do ponto de equilíbrio (${brl(breakEven)}). Faltam ${brl(Math.max(0, breakEven - d.revenue))} em vendas.`);
+    if (lowMargin.length) tips.push(`${lowMargin.length} item(ns) vendem com margem abaixo de 50%. Veja a lista abaixo.`);
+    if (stale.length) tips.push(`Há ${brl(stale.reduce((s, x) => s + x.value, 0))} parados em estoque sem saída há 30 dias. Faça promoção ou pare de comprar.`);
+    const pendFix = despesasMes(m).filter(r => !r.paid).length, pendFolha = folhaMes(m).filter(r => !r.paid).length;
+    if (pendFix || pendFolha) tips.push(`Pendências do mês: ${pendFix} despesa(s) e ${pendFolha} salário(s) ainda não pagos.`);
+
+    return `
+      <div class="adm-toolbar"><div class="adm-toolbar-left">${I('calendar', 18)} ${monthOptions('estrategiaMes')}</div></div>
+      <div class="adm-kpis">
+        ${kpi('Faturamento', brl(d.revenue), trend(d.revenue, p.revenue), 'cart')}
+        ${kpi('Lucro bruto', brl(d.gross), `Margem ${pct(d.revenue ? d.gross / d.revenue * 100 : 0)}`, 'chart')}
+        ${kpi('Lucro líquido', brl(d.net), trend(d.net, p.net), 'wallet', d.net >= 0 ? 'tone-ok' : 'tone-bad')}
+        ${kpi('Ticket médio', brl(d.orders ? d.revenue / d.orders : 0), `${d.orders} pedidos`, 'receipt')}
+      </div>
+      <div class="adm-grid-2">
+        <div class="adm-card"><div class="adm-card-head"><h3>${I('bolt', 18)} Ponto de equilíbrio</h3></div>
+          <div class="adm-meter"><div class="adm-meter-bar"><i style="width:${reached}%" class="${reached >= 100 ? 'ok' : ''}"></i></div>
+            <div class="adm-meter-legend"><span>${brl(d.revenue)} vendidos</span><span>meta ${brl(breakEven)}</span></div></div>
+          <div class="adm-dre-line"><span>Custos fixos do mês<small>despesas + folha</small></span><strong>${brl(fixedCosts)}</strong></div>
+          <div class="adm-dre-line"><span>Margem de contribuição<small>após CMV e comissões</small></span><strong>${pct(marginRate * 100)}</strong></div>
+          ${isCurrent ? `<div class="adm-dre-line sub"><span>Projeção do mês<small>ritmo de ${daysGone} dia(s)</small></span><strong>${brl(projection)}</strong></div>
+          <div class="adm-dre-line total ${projNet >= 0 ? 'ok' : 'bad'}"><span>Resultado projetado</span><strong>${brl(projNet)}</strong></div>` : ''}
+        </div>
+        <div class="adm-card"><div class="adm-card-head"><h3>${I('chart', 18)} Indicadores</h3></div>
+          <div class="adm-dre-line"><span>CMV<small>custo das mercadorias / faturamento</small></span><strong class="${d.revenue && d.cmv / d.revenue > 0.4 ? 'bad' : ''}">${pct(d.revenue ? d.cmv / d.revenue * 100 : 0)}</strong></div>
+          <div class="adm-dre-line"><span>Folha<small>salários e bônus / faturamento</small></span><strong>${pct(d.revenue ? d.payroll / d.revenue * 100 : 0)}</strong></div>
+          <div class="adm-dre-line"><span>Despesas fixas<small>/ faturamento</small></span><strong>${pct(d.revenue ? d.fixed / d.revenue * 100 : 0)}</strong></div>
+          <div class="adm-dre-line"><span>Comissões<small>/ faturamento</small></span><strong>${pct(d.revenue ? d.commissions / d.revenue * 100 : 0)}</strong></div>
+          <div class="adm-dre-line"><span>Compras × CMV<small>comprado no mês ÷ consumido</small></span><strong>${d.cmv ? pct(d.purchases / d.cmv * 100) : '—'}</strong></div>
+        </div>
+      </div>
+      ${tips.length ? `<div class="adm-card adm-insights"><div class="adm-card-head"><h3>${I('sparkles', 18)} O que olhar agora</h3></div><ul>${tips.map(t => `<li>${t}</li>`).join('')}</ul></div>` : ''}
+      <div class="adm-grid-2">
+        <div class="adm-card"><div class="adm-card-head"><h3>Faturamento dos últimos 6 meses</h3></div>${barChart(months)}</div>
+        <div class="adm-card"><div class="adm-card-head"><h3>Vendas por dia da semana</h3></div>${hbars(wd)}</div>
+      </div>
+      <div class="adm-grid-2">
+        <div class="adm-card"><div class="adm-card-head"><h3>Horários de pico</h3></div>${hourRows.length ? hbars(hourRows) : empty('clock', 'Sem vendas no mês')}</div>
+        <div class="adm-card"><div class="adm-card-head"><h3>${I('trophy', 18)} Vendedores</h3></div>${sellers.length ? hbars(sellers.map(s => ({ label: s.name, value: s.subtotal }))) : empty('users', 'Sem vendas no mês')}</div>
+      </div>
+      <div class="adm-card adm-card-flush"><div class="adm-card-head pad"><h3>Curva ABC dos itens</h3><span class="muted">A = 80% do faturamento</span></div>${list.length ? `<div class="adm-table-wrap"><table class="adm-table">
+        <thead><tr><th>Classe</th><th>Item</th><th class="r">Qtd.</th><th class="r">Faturamento</th><th class="r">% do total</th><th class="r">Lucro bruto</th><th class="r">Margem</th></tr></thead>
+        <tbody>${list.slice(0, 25).map(x => `<tr><td><span class="adm-abc abc-${x.cls}">${x.cls}</span></td><td>${esc(x.name)}</td><td class="r">${qtyFmt(x.qty)}</td><td class="r">${brl(x.revenue)}</td><td class="r">${pct(x.share)}</td><td class="r">${brl(x.revenue - x.cost)}</td><td class="r ${x.cost && x.margin < 50 ? 'bad' : 'ok'}">${x.cost ? pct(x.margin) : '—'}</td></tr>`).join('')}</tbody></table></div>` : empty('tag', 'Sem vendas no mês')}</div>
+      ${stale.length ? `<div class="adm-card"><div class="adm-card-head"><h3>${I('box', 18)} Dinheiro parado no estoque (sem saída há 30 dias)</h3></div>${hbars(stale)}</div>` : ''}`;
+  }
+
+  // ---------------------------------------------------------------- Registro de atividades
+  function iamAuditoria() {
+    const q = (view.auditQ || '').toLowerCase();
+    const who = view.auditUser || '';
+    const all = erpL('audit');
+    const users = [...new Set(all.map(a => a.user).filter(Boolean))].sort();
+    const list = all.filter(a => (!who || a.user === who) && (!q || `${a.label} ${a.detail} ${a.ref}`.toLowerCase().includes(q))).slice(0, 300);
+    return `<div class="adm-toolbar"><div class="adm-toolbar-left">
+        <div class="adm-search">${I('search', 16)}<input placeholder="Buscar ação, pedido, produto…" value="${esc(view.auditQ || '')}" onchange="ImperadorAdmin.setView('auditQ', this.value)" /></div>
+        <select class="adm-select" onchange="ImperadorAdmin.setView('auditUser', this.value)"><option value="">Todos os usuários</option>${users.map(u => `<option ${u === who ? 'selected' : ''}>${esc(u)}</option>`).join('')}</select></div>
+        <span class="muted">${all.length} registro(s) guardados</span></div>
+      <div class="adm-card adm-card-flush">${list.length ? `<div class="adm-table-wrap"><table class="adm-table"><thead><tr><th>Quando</th><th>Quem</th><th>O que fez</th><th>Detalhe</th></tr></thead>
+        <tbody>${list.map(a => `<tr><td class="adm-nowrap">${fmtDate(String(a.at).slice(0, 16))}</td><td><strong>${esc(a.user || '—')}</strong></td><td>${esc(a.label)}</td><td><small>${esc(a.detail || '')}${a.ref ? ` · ${esc(a.ref)}` : ''}</small></td></tr>`).join('')}</tbody></table></div>` : empty('clock', 'Nenhuma atividade encontrada')}</div>`;
+  }
+
+  // ---------------------------------------------------------------- Tema claro / escuro
+  function themeToggle() {
+    const cur = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+    if (window.ImperadorTheme) window.ImperadorTheme.set(cur);
+    rerender();
+  }
+
   return {
     trocarFoto, salvarPreco, editarItem, salvarItem, novoItemNaSecao, excluirItem, editarSecao, salvarSecao, excluirSecao, render, afterRender, isLoggedIn, me, can, level, applyServer, refresh, sessionInvalid: expire, setView, act, closeModal, openModal,
     doLogin, logout, togglePass, openPasswordModal, savePassword,
@@ -2811,6 +3170,7 @@ const ImperadorAdmin = (() => {
     tvPromoAdd, tvPromoToggle, tvPromoDel, tvSaveConfig, tvCall, openSellItem, siPreview,
     invSet, invSave, invFinish, invCsv, invPrint, reportCsv,
     chatOpen, chatSend, chatClose, readNote, openNoteFile, safetyApplyAll, musAdmSearch, musAdmAdd,
+    folhaPagar, folhaEstornar, folhaVale, folhaValeExcluir, despesaPagar, despesaEstornar, caixaSangria, caixaFechar, caixaFecharOk, caixaDetalhe, reopenPay, radioVal, themeToggle,
     restockToggle, openPO, poSet, poFillContact, poRow, poRowAdd, poRowDel, savePO, poFromSupplier, poFromSelection, sendPO, poMark, printPO, receiptFromPO, openRole, rolePerm, saveRole, deleteRole, openDevice, endSessions
   };
 })();

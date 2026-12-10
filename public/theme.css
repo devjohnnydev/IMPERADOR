@@ -1,0 +1,106 @@
+/* ==========================================================================
+   MODO CLARO — sobrepõe as variáveis de cor de cada parte do sistema.
+   A TV do salão e as fotos de capa continuam escuras.
+   ========================================================================== */
+html[data-theme="light"] { color-scheme: light; }
+
+/* Painel de gestão */
+html[data-theme="light"] {
+  --adm-fg-rgb: 28, 26, 22;
+  --adm-bg: #f4f1ea;
+  --adm-surface: #ffffff;
+  --adm-surface-2: #f6f3ec;
+  --adm-border: rgba(28, 26, 22, 0.1);
+  --adm-border-2: rgba(28, 26, 22, 0.18);
+  --adm-text: #1d1b17;
+  --adm-muted: #5d584e;
+  --adm-dim: #8a8477;
+  --adm-accent: #b98a2a;
+  --adm-accent-2: #8f6914;
+  --adm-ok: #0e9467;
+  --adm-bad: #d23f3f;
+  --adm-warn: #b7791f;
+  --adm-info: #3559c7;
+  --adm-glass: rgba(255, 255, 255, 0.82);
+  --adm-elev: #ffffff;
+  --adm-input: #ffffff;
+  /* telas antigas (styles.css) */
+  --fg-rgb: 28, 26, 22;
+  --bg-rgb: 244, 241, 234;
+  --bg-primary: #f4f1ea;
+  --bg-secondary: #ece8df;
+  --bg-card: #ffffff;
+  --bg-card-hover: #f7f4ee;
+  --bg-glass: rgba(255, 255, 255, 0.9);
+  --border-subtle: rgba(28, 26, 22, 0.1);
+  --text-main: #1d1b17;
+  --text-muted: #5d584e;
+  --text-dim: #8a8477;
+}
+html[data-theme="light"] .adm-shell .adm-card,
+html[data-theme="light"] .adm-shell .adm-kpi { box-shadow: 0 1px 2px rgba(28, 26, 22, .05), 0 8px 24px rgba(28, 26, 22, .05); }
+html[data-theme="light"] .adm-side { background: #fbf9f4; }
+
+/* Site, cardápio QR e tablet */
+html[data-theme="light"] .hm,
+html[data-theme="light"] .hm-theme,
+html[data-theme="light"] body.home-mode,
+html[data-theme="light"] body.menu-mode,
+html[data-theme="light"] body.tablet-mode {
+  --hm-fg-rgb: 31, 27, 21;
+  --hm-bg-rgb: 246, 241, 231;
+  --hm-bg: #f6f1e7;
+  --hm-bg-1: #f1eadc;
+  --hm-bg-2: #ece3d2;
+  --hm-bg-3: #e4d9c4;
+  --hm-line: rgba(31, 27, 21, 0.12);
+  --hm-line-2: rgba(31, 27, 21, 0.24);
+  --hm-text: #1f1b15;
+  --hm-muted: #5e564a;
+  --hm-dim: #857b6c;
+  --hm-gold: #a8811f;
+  --hm-gold-2: #8c6a17;
+}
+html[data-theme="light"] body.menu-mode,
+html[data-theme="light"] body.tablet-mode {
+  --bg-glass: rgba(246, 241, 231, .94);
+  --bg-rgb: 246, 241, 231;
+  --fg-rgb: 31, 27, 21;
+  --border-subtle: rgba(31, 27, 21, .12);
+  --border-gold: rgba(168, 129, 31, .4);
+  --gold-primary: #a8811f;
+  --gold-light: #8c6a17;
+}
+
+/* Sempre escuros: TV do salão e capas com foto */
+html[data-theme="light"] .tvs,
+html[data-theme="light"] .hm-hero,
+html[data-theme="light"] .hm-nav:not(.scrolled):not(.solid) {
+  --hm-fg-rgb: 236, 228, 214;
+  --hm-bg-rgb: 15, 14, 12;
+  --hm-bg: #0f0e0c;
+  --hm-bg-1: #12110f;
+  --hm-bg-2: #161411;
+  --hm-bg-3: #1d1a16;
+  --hm-line: rgba(236, 228, 214, 0.11);
+  --hm-line-2: rgba(236, 228, 214, 0.24);
+  --hm-text: #ece4d6;
+  --hm-muted: #a39a8b;
+  --hm-dim: #776f63;
+  --hm-gold: #c9a24e;
+  --hm-gold-2: #e2c47e;
+  color-scheme: dark;
+}
+
+/* Botão de tema no site */
+.hm-theme-btn { display: inline-grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--hm-line-2); border-radius: 2px; background: transparent; color: var(--hm-text); cursor: pointer; }
+.hm-theme-btn:hover { border-color: var(--hm-gold); color: var(--hm-gold); }
+
+/* Peças do painel com fundo escuro fixo */
+html[data-theme="light"] .adm-top { background: rgba(251, 249, 244, .82); }
+html[data-theme="light"] .gm-window,
+html[data-theme="light"] .modal-window { background: linear-gradient(160deg, rgba(255, 255, 255, .92), rgba(247, 244, 238, .94)) !important; box-shadow: 0 40px 100px rgba(28, 26, 22, .22) !important; }
+html[data-theme="light"] .gm-foot { background: rgba(28, 26, 22, .03); }
+html[data-theme="light"] .gm-backdrop, html[data-theme="light"] .modal-backdrop { background: rgba(60, 54, 44, .32); }
+html[data-theme="light"] .lg-screen::after { background: radial-gradient(ellipse at top, rgba(226,182,90,.18), transparent 60%), linear-gradient(180deg, rgba(244,241,234,.3), rgba(244,241,234,.92)); }
+@media (max-width: 900px) { html[data-theme="light"] .adm-side { background: rgba(251, 249, 244, .98); } }

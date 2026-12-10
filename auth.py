@@ -38,7 +38,7 @@ NIVEIS = {"none": 0, "view": 1, "use": 2, "edit": 3}
 
 # Módulos do sistema (a mesma lista existe no admin.js)
 MODULOS = [
-    "dashboard", "recebimento", "aprovacoes", "estoque", "produtos", "vendas",
+    "dashboard", "recebimento", "aprovacoes", "estoque", "produtos", "vendas", "caixa",
     "comissoes", "financeiro", "site", "redes", "mesas", "config", "usuarios", "tv",
 ]
 
@@ -51,17 +51,19 @@ PERFIS = {
     "admin": {"label": "Administrador", "permissions": {m: "edit" for m in MODULOS}},
     "gerente": {"label": "Gerente", "permissions": _perm(
         dashboard="view", recebimento="edit", aprovacoes="use", estoque="edit", produtos="edit",
-        vendas="edit", comissoes="view", financeiro="edit", site="edit", redes="edit", mesas="edit",
-        config="view", usuarios="view", tv="edit")},
+        vendas="edit", caixa="edit", comissoes="view", financeiro="edit", site="edit", redes="edit",
+        mesas="edit", config="view", usuarios="view", tv="edit")},
     "conferente": {"label": "Conferente (recebimento)", "permissions": _perm(
         dashboard="view", recebimento="use", estoque="view")},
     "estoquista": {"label": "Estoquista / Bar", "permissions": _perm(
         dashboard="view", recebimento="view", estoque="use", produtos="view", vendas="use")},
     "vendedor": {"label": "Vendedor / Garçom", "permissions": _perm(
         dashboard="view", vendas="use", mesas="view")},
+    "caixa": {"label": "Operador de caixa", "permissions": _perm(
+        dashboard="view", vendas="use", caixa="use", mesas="view")},
     "financeiro": {"label": "Financeiro", "permissions": _perm(
         dashboard="view", recebimento="view", aprovacoes="use", estoque="view", produtos="view",
-        vendas="view", comissoes="view", financeiro="edit")},
+        vendas="view", caixa="view", comissoes="view", financeiro="edit")},
     "tv": {"label": "TV do salão", "permissions": _perm(tv="view")},
 }
 
@@ -125,7 +127,10 @@ def _carregar() -> Dict:
             u["permissions"] = dict(_perfis(dados).get(u["role"], PERFIS["vendedor"])["permissions"])
             alterou = True
         for m in MODULOS:
-            u["permissions"].setdefault(m, "edit" if u["role"] == "admin" else "none")
+            if m not in u["permissions"]:
+                base = PERFIS.get(u["role"], {}).get("permissions", {})
+                u["permissions"][m] = "edit" if u["role"] == "admin" else base.get(m, "none")
+                alterou = True
     if alterou:
         _salvar(dados)
     return dados

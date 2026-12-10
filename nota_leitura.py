@@ -3,21 +3,18 @@
 Leitura automática de notas fiscais de compra.
 
 - XML da NF-e (arquivo que o fornecedor manda por e-mail): leitura direta, exata e sem custo.
-- Foto ou PDF da nota (DANFE, cupom NFC-e, nota de atacado): lida pela IA do Claude (visão).
-  Precisa da variável ANTHROPIC_API_KEY no servidor (Railway > Variables).
+- Foto ou PDF da nota (DANFE, cupom NFC-e, cupom de mercado/atacado): lida no próprio servidor,
+  sem serviço externo, pelo OCR local + interpretador do nota_ocr.py.
 
 As duas formas devolvem o mesmo formato, que preenche a tela "Nova entrada" do Recebimento.
 Nada entra no estoque sozinho: a nota continua indo para conferência e aprovação.
 """
 import base64
-import json
-import os
 import re
 import unicodedata
 import xml.etree.ElementTree as ET
 from typing import Dict, List, Optional
 
-MODELO = "claude-opus-5-5"
 
 
 class ErroLeitura(Exception):
@@ -68,7 +65,9 @@ def casar_produto(descricao: str, produtos: List[Dict]) -> str:
         tp = _tokens(p.get("name"))
         if not tp:
             continue
-        comum = len(alvo & tp)
+        # palavras coladas pela leitura da foto ("WHISKYJACKDANIELS"): procura cada palavra dentro do texto corrido
+        corrido = _norm(descricao).replace(" ", "")
+        comum = len({t for t in tp if t in alvo or (len(t) >= 3 and t in corrido)})
         score = comum / len(tp)  # quanto do nome do produto aparece na descrição da nota
         if comum >= 2 and score >= 0.5:
             score += 0.1  # duas palavras em comum (marca + tamanho) já é forte
@@ -173,130 +172,24 @@ def ler_xml(texto: str, produtos: List[Dict]) -> Dict:
 
 
 # ---------------------------------------------------------------------------
-# Foto / PDF: Claude lê a nota
+# Foto / PDF: leitura local (OCR no próprio servidor + interpretador da nota)
 # ---------------------------------------------------------------------------
-ESQUEMA = {
-    "type": "object",
-    "properties": {
-        "readable": {"type": "boolean"},
-        "problem": {"type": "string"},
-        "supplier": {"type": "string"},
-        "supplierDoc": {"type": "string"},
-        "number": {"type": "string"},
-        "series": {"type": "string"},
-        "issueDate": {"type": "string"},
-        "noteValue": {"type": "number"},
-        "items": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "description": {"type": "string"},
-                    "productId": {"type": "string"},
-                    "cleanName": {"type": "string"},
-                    "qty": {"type": "number"},
-                    "unit": {"type": "string"},
-                    "unitPrice": {"type": "number"},
-                    "total": {"type": "number"},
-                    "packSize": {"type": "number"},
-                    "stockUnit": {"type": "string"},
-                    "content": {"type": "number"},
-                    "contentUnit": {"type": "string", "enum": ["ml", "g", "un"]},
-                    "category": {"type": "string"},
-                },
-                "required": ["description", "productId", "cleanName", "qty", "unit", "unitPrice", "total",
-                             "packSize", "stockUnit", "content", "contentUnit", "category"],
-                "additionalProperties": False,
-            },
-        },
-    },
-    "required": ["readable", "problem", "supplier", "supplierDoc", "number", "series", "issueDate", "noteValue", "items"],
-    "additionalProperties": False,
-}
-
-INSTRUCOES = """Você lê notas fiscais de compra de um bar no Brasil (DANFE de NF-e, cupom NFC-e de atacado, nota manuscrita).
-Transcreva os dados da nota da imagem para o JSON pedido. Regras:
-- Copie os itens na ordem da nota, um por linha de produto. Não invente itens nem valores: se algo estiver ilegível, use 0 ou "" e explique em "problem".
-- qty, unit, unitPrice e total são exatamente como estão na nota (unit = UN, CX, FD, PCT, GF, LT, KG...).
-- packSize: quantas unidades de estoque vêm em 1 unidade da nota. Ex.: "CERVEJA LATA 350ML CX C/12" vendida em CX -> 12. Item vendido por UN/GF -> 1. Na dúvida, 1.
-- stockUnit: como o bar conta no estoque: "garrafa", "lata", "long neck", "unidade", "pacote", "kg", "litro".
-- content/contentUnit: conteúdo de UMA unidade de estoque. 1 L = 1000 ml; 750ML = 750 ml; 1 kg = 1000 g; sem medida = 1 un.
-- productId: o id do produto da lista do estoque que é o MESMO item (mesma bebida e mesmo tamanho). Se não houver, "".
-- cleanName: nome curto e claro do produto, ex.: "Vodka Absolut 1L", "Cerveja Heineken Lata 350ml".
-- category: Destilados, Cervejas, Vinhos, Refrigerantes, Águas, Energéticos, Sucos, Tabacaria, Alimentos, Descartáveis, Limpeza ou Outros.
-- issueDate em AAAA-MM-DD. noteValue = valor total da nota. supplierDoc = CNPJ/CPF só com números.
-- readable=false só se a imagem não for uma nota ou estiver ilegível."""
-
-
-def _cliente():
-    if not (os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")):
-        raise ErroLeitura("A leitura de foto da nota ainda não está ligada. Cadastre a variável ANTHROPIC_API_KEY "
-                          "no Railway (Variables). Enquanto isso, use o XML da nota ou preencha à mão.")
-    try:
-        import anthropic
-    except ImportError:
-        raise ErroLeitura("O pacote 'anthropic' não está instalado no servidor (requirements.txt).")
-    return anthropic, anthropic.Anthropic(timeout=180.0)
-
-
 def ler_imagem(dados: bytes, media_type: str, produtos: List[Dict]) -> Dict:
-    anthropic, cliente = _cliente()
-    b64 = base64.standard_b64encode(dados).decode("ascii")
-    if media_type == "application/pdf":
-        bloco = {"type": "document", "source": {"type": "base64", "media_type": "application/pdf", "data": b64}}
-    else:
-        bloco = {"type": "image", "source": {"type": "base64", "media_type": media_type, "data": b64}}
-    catalogo = "\n".join(f"{p.get('id')} | {p.get('name')} | {p.get('unit', '')} | {p.get('content', 1)} {p.get('contentUnit', 'un')}"
-                         for p in produtos if p.get("active") is not False)[:30000]
+    import nota_ocr
     try:
-        resp = cliente.beta.messages.create(
-            model=MODELO,
-            max_tokens=16000,
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",
-            system=INSTRUCOES,
-            output_config={"effort": "medium", "format": {"type": "json_schema", "schema": ESQUEMA}},
-            messages=[{"role": "user", "content": [
-                bloco,
-                {"type": "text", "text": "Produtos do estoque (id | nome | embalagem | conteúdo):\n"
-                                         + (catalogo or "(nenhum produto cadastrado)")
-                                         + "\n\nLeia a nota acima e devolva o JSON."},
-            ]}],
-        )
-    except anthropic.AuthenticationError:
-        raise ErroLeitura("A chave ANTHROPIC_API_KEY do servidor é inválida. Confira no Railway.")
-    except anthropic.RateLimitError:
-        raise ErroLeitura("Muitas leituras seguidas. Aguarde um minuto e tente de novo.")
-    except anthropic.BadRequestError as exc:
-        raise ErroLeitura(f"A IA não aceitou o arquivo ({getattr(exc, 'message', 'formato inválido')}). Tente uma foto JPG.")
-    except anthropic.APIStatusError:
-        raise ErroLeitura("O serviço de leitura está fora do ar agora. Tente de novo em alguns minutos.")
-    except anthropic.APIConnectionError:
-        raise ErroLeitura("Sem conexão com o serviço de leitura. Tente de novo.")
-    if resp.stop_reason == "refusal":
-        raise ErroLeitura("A IA não conseguiu ler esse arquivo. Tente outra foto ou preencha à mão.")
-    if resp.stop_reason == "max_tokens":
-        raise ErroLeitura("A nota é grande demais para ler de uma vez. Envie o XML ou fotos por partes.")
-    texto = next((b.text for b in resp.content if b.type == "text"), "")
-    try:
-        d = json.loads(texto)
-    except ValueError:
-        raise ErroLeitura("Não consegui entender a leitura da nota. Tente uma foto mais nítida.")
-    if not d.get("readable", True) and not d.get("items"):
-        raise ErroLeitura(_txt(d.get("problem"), 200) or "Não consegui ler a nota. Tire a foto de frente, com boa luz.")
-    itens = [_item(x.get("description"), x.get("qty"), x.get("unit"), x.get("unitPrice"), x.get("total"),
-                   x.get("packSize") or 1, produtos, conteudo=x.get("content") or 1, unid_conteudo=x.get("contentUnit"),
-                   unid_estoque=x.get("stockUnit"), categoria=x.get("category"), nome_limpo=x.get("cleanName"),
-                   pid=x.get("productId"))
-             for x in d.get("items") or [] if _num(x.get("qty")) > 0]
-    data = _txt(d.get("issueDate"), 10)
+        linhas = nota_ocr.linhas_do_pdf(dados) if media_type == "application/pdf" else nota_ocr.linhas_da_foto(dados)
+        d = nota_ocr.interpretar(linhas)
+    except nota_ocr.ErroOCR as exc:
+        raise ErroLeitura(str(exc))
+    if not d["items"]:
+        raise ErroLeitura("Não reconheci os itens dessa nota. Tire a foto de frente, com boa luz, a nota esticada e inteira no quadro.")
+    itens = [_item(x["desc"], x["qty"], x["unit"], x["unitPrice"], x["total"], x["pack"], produtos)
+             for x in d["items"] if x["qty"] > 0]
     return {
-        "source": "ia",
-        "supplier": _txt(d.get("supplier"), 120), "supplierDoc": re.sub(r"\D", "", str(d.get("supplierDoc") or ""))[:14],
-        "number": _txt(d.get("number"), 40), "series": _txt(d.get("series"), 10),
-        "issueDate": data if re.fullmatch(r"\d{4}-\d{2}-\d{2}", data) else "",
-        "noteValue": round(_num(d.get("noteValue")), 2), "items": itens,
-        "warnings": [_txt(d.get("problem"), 300)] if _txt(d.get("problem")) else [],
+        "source": "foto" if media_type != "application/pdf" else "pdf",
+        "supplier": _txt(d["supplier"], 120), "supplierDoc": d["supplierDoc"][:14],
+        "number": _txt(d["number"], 40), "series": _txt(d["series"], 10), "issueDate": d["issueDate"],
+        "noteValue": round(_num(d["noteValue"]), 2), "items": itens, "warnings": d["warnings"][:8],
     }
 
 

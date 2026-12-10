@@ -463,7 +463,7 @@ class ImperadorPythonHandler(BaseHTTPRequestHandler):
             self._negar(None)
             return
 
-        # ---- Recebimento: ler a nota fiscal (foto/PDF pela IA, ou XML da NF-e) --
+        # ---- Recebimento: ler a nota fiscal (foto/PDF pelo leitor local, ou XML da NF-e) --
         if rota == "/api/nota/ler":
             if not auth.pode(user, "recebimento", "use"):
                 self._negar(user)
@@ -473,7 +473,7 @@ class ImperadorPythonHandler(BaseHTTPRequestHandler):
                 return
             produtos = (carregar_estado().get("erp") or {}).get("products") or []
             try:
-                lida = nota_leitura.ler(payload, produtos)  # fora do lock: a IA pode levar alguns segundos
+                lida = nota_leitura.ler(payload, produtos)  # fora do lock: a leitura da foto leva alguns segundos
             except nota_leitura.ErroLeitura as exc:
                 self._responder_json(400, {"ok": False, "error": str(exc)})
                 return
