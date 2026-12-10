@@ -390,6 +390,7 @@ def _limpar_itens_nota(estado: Dict, itens_in: List[Dict]) -> List[Dict]:
             "total": round(qtd_nota * custo, 2),
             "divergent": abs(qtd_nota - qtd_rec) > 1e-9,
             "lot": _txt(it.get("lot"), 40), "expiry": _txt(it.get("expiry"), 10),
+            "noteText": _txt(it.get("noteText"), 200),
         })
     if not itens:
         raise ErroNegocio("Adicione pelo menos um item à nota.")
@@ -416,6 +417,8 @@ def acao_nota_salvar(estado: Dict, p: Dict, user: Dict) -> str:
         "hasQtyDivergence": any(i["divergent"] for i in itens),
         "items": itens, "notes": _txt(p.get("notes"), 500),
         "purchaseOrderId": _txt(p.get("purchaseOrderId"), 40),
+        "attachment": _txt(p.get("attachment"), 120) if _re_ids.fullmatch(r"/uploads/[A-Za-z0-9_.-]{1,80}", _txt(p.get("attachment"), 120)) else "",
+        "readBy": _txt(p.get("readBy"), 10),
     }
     if not dados["supplier"] or not dados["number"]:
         raise ErroNegocio("Informe o fornecedor e o número da nota.")
@@ -516,6 +519,23 @@ def acao_produto_salvar(estado: Dict, p: Dict, user: Dict) -> str:
             "stock": {"deposito": 0, "bar": 0, "uso": 0}}
     estado["erp"]["products"].append(prod)
     return "Produto cadastrado. Para dar entrada, lance uma nota no Recebimento ou faça um ajuste."
+
+
+def acao_estoque_seguranca(estado: Dict, p: Dict, user: Dict) -> str:
+    """Estoque de segurança: mínimo de cada produto (e quantos dias de consumo ele deve cobrir)."""
+    if "safetyDays" in p:
+        estado["erp"]["safetyDays"] = max(1, min(60, int(_num(p.get("safetyDays"), 3))))
+    produtos = _produtos(estado)
+    n = 0
+    for it in (p.get("items") or [])[:500]:
+        prod = produtos.get(_txt((it or {}).get("id"), 40))
+        if prod is None:
+            continue
+        prod["minStock"] = round(max(0.0, _num(it.get("minStock"))), 2)
+        n += 1
+    if n == 1:
+        return "Estoque de segurança atualizado."
+    return f"Estoque de segurança atualizado em {n} produto(s)." if n else "Dias de segurança salvos."
 
 
 def acao_produto_excluir(estado: Dict, p: Dict, user: Dict) -> str:
@@ -920,6 +940,97 @@ def _mostrar_categoria(estado: Dict, cat_id: Any) -> bool:
     return False
 
 
+def _slug(texto: str) -> str:
+    import unicodedata
+    s = "".join(c for c in unicodedata.normalize("NFD", str(texto or "").lower()) if unicodedata.category(c) != "Mn")
+    return _re_ids.sub(r"[^a-z0-9]+", "-", s).strip("-")[:30] or "secao"
+
+
+def acao_categoria_salvar(estado: Dict, p: Dict, user: Dict) -> str:
+    """Cria ou edita uma seção do cardápio (ex.: Espetos)."""
+    cats = estado.setdefault("categories", [])
+    nome = _txt(p.get("name"), 60)
+    if len(nome) < 2:
+        raise ErroNegocio("Informe o nome da seção.")
+    cid = _txt(p.get("id"), 40)
+    cat = next((c for c in cats if c.get("id") == cid), None) if cid else None
+    if cid and not cat:
+        raise ErroNegocio("Seção não encontrada.")
+    if not cat:
+        if any(_slug(c.get("name")) == _slug(nome) for c in cats):
+            raise ErroNegocio(f"Já existe uma seção chamada “{nome}”.")
+        base = _slug(nome)
+        novo_id = base
+        n = 2
+        while any(c.get("id") == novo_id for c in cats):
+            novo_id = f"{base}-{n}"
+            n += 1
+        ativas = [int(_num(c.get("order"))) for c in cats if _num(c.get("order")) < 100]
+        cat = {"id": novo_id, "icon": "", "order": (max(ativas) + 1) if ativas else 1}
+        cats.append(cat)
+        criada = True
+    else:
+        criada = False
+    cat["name"] = nome
+    cat["description"] = _txt(p.get("description"), 200)
+    cat["hiddenOnSite"] = False
+    if cat.get("order") is not None and _num(cat.get("order")) >= 100:
+        ativas = [int(_num(c.get("order"))) for c in cats if _num(c.get("order")) < 100]
+        cat["order"] = (max(ativas) + 1) if ativas else 1
+    cats.sort(key=lambda c: _num(c.get("order")))
+    return f"Seção “{nome}” criada. Agora adicione os itens dela." if criada else f"Seção “{nome}” salva."
+
+
+def acao_categoria_mover(estado: Dict, p: Dict, user: Dict) -> str:
+    """Sobe/desce a seção no cardápio. Seções antigas (ordem 100+) continuam no fim."""
+    todas = estado.get("categories", []) or []
+    alvo = next((c for c in todas if c.get("id") == p.get("id")), None)
+    if not alvo:
+        raise ErroNegocio("Seção não encontrada.")
+    if _num(alvo.get("order")) >= 100:
+        alvo["order"] = max([int(_num(c.get("order"))) for c in todas if _num(c.get("order")) < 100] or [0]) + 1
+    ativas = sorted([c for c in todas if _num(c.get("order")) < 100], key=lambda c: _num(c.get("order")))
+    idx = ativas.index(alvo)
+    j = idx + (1 if _num(p.get("dir")) > 0 else -1)
+    if 0 <= j < len(ativas):
+        ativas[idx], ativas[j] = ativas[j], ativas[idx]
+    for n, c in enumerate(ativas, start=1):
+        c["order"] = n
+    todas.sort(key=lambda c: _num(c.get("order")))
+    return "Ordem das seções atualizada."
+
+
+def acao_categoria_excluir(estado: Dict, p: Dict, user: Dict) -> str:
+    cats = estado.get("categories", []) or []
+    cat = next((c for c in cats if c.get("id") == p.get("id")), None)
+    if not cat:
+        raise ErroNegocio("Seção não encontrada.")
+    itens = [i for i in estado.get("menuItems", []) or [] if i.get("categoryId") == cat["id"]]
+    if itens and not p.get("withItems"):
+        raise ErroNegocio(f"A seção tem {len(itens)} item(ns). Confirme para excluir junto.")
+    ids = {i.get("id") for i in itens}
+    estado["menuItems"] = [i for i in estado.get("menuItems", []) if i.get("id") not in ids]
+    _tirar_da_home(estado, ids)
+    estado["categories"] = [c for c in cats if c.get("id") != cat["id"]]
+    return f"Seção “{cat.get('name')}” excluída" + (f" com {len(itens)} item(ns)." if itens else ".")
+
+
+def _tirar_da_home(estado: Dict, ids: set) -> None:
+    home = estado.get("home")
+    if isinstance(home, dict) and isinstance(home.get("dishes"), list):
+        home["dishes"] = [d for d in home["dishes"] if d.get("menuItemId") not in ids]
+
+
+def acao_item_excluir(estado: Dict, p: Dict, user: Dict) -> str:
+    """Exclui um item que não é mais vendido (pedidos antigos continuam no histórico)."""
+    item = next((i for i in estado.get("menuItems", []) or [] if i.get("id") == p.get("id")), None)
+    if not item:
+        raise ErroNegocio("Item não encontrado.")
+    estado["menuItems"] = [i for i in estado["menuItems"] if i.get("id") != item["id"]]
+    _tirar_da_home(estado, {item["id"]})
+    return f"“{item.get('name')}” excluído do cardápio."
+
+
 def acao_categoria_visivel(estado: Dict, p: Dict, user: Dict) -> str:
     cat = next((c for c in estado.get("categories", []) or [] if c.get("id") == p.get("id")), None)
     if not cat:
@@ -1117,17 +1228,17 @@ def acao_inv_cancelar(estado: Dict, p: Dict, user: Dict) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Modo TV: promoções e chamadas de atendentes
+# TV do salão: promoções, faixa de preços e chamadas de atendentes
 # ---------------------------------------------------------------------------
 def acao_tv_config(estado: Dict, p: Dict, user: Dict) -> str:
     tv = estado.setdefault("tv", {})
     if "promos" in p:
         tv["promos"] = [{"id": _txt(x.get("id"), 30) or _id("PRM"), "text": _txt(x.get("text"), 160), "active": bool(x.get("active", True))}
                         for x in (p.get("promos") or [])[:20] if _txt(x.get("text"), 160)]
-    for k in ("hideValues", "showRestock"):
+    for k in ("hideValues", "showRestock", "showPrices"):
         if k in p:
             tv[k] = bool(p.get(k))
-    return "Modo TV atualizado."
+    return "TV do salão atualizada."
 
 
 def acao_tv_chamar(estado: Dict, p: Dict, user: Dict) -> str:
@@ -1374,6 +1485,7 @@ ACOES: Dict[str, Tuple[str, str, Callable]] = {
     "nota_excluir": ("recebimento", "use", acao_nota_excluir),
     "nota_analisar": ("aprovacoes", "use", acao_nota_analisar),
     "produto_salvar": ("estoque", "edit", acao_produto_salvar),
+    "estoque_seguranca": ("estoque", "edit", acao_estoque_seguranca),
     "produto_excluir": ("estoque", "edit", acao_produto_excluir),
     "estoque_transferir": ("estoque", "use", acao_transferir),
     "estoque_ajustar": ("estoque", "edit", acao_ajustar),
@@ -1393,6 +1505,10 @@ ACOES: Dict[str, Tuple[str, str, Callable]] = {
     "item_editar": ("produtos", "edit", acao_item_editar),
     "item_preco": ("produtos", "edit", acao_item_preco),
     "categoria_visivel": ("produtos", "use", acao_categoria_visivel),
+    "categoria_salvar": ("produtos", "edit", acao_categoria_salvar),
+    "categoria_mover": ("produtos", "edit", acao_categoria_mover),
+    "categoria_excluir": ("produtos", "edit", acao_categoria_excluir),
+    "item_excluir": ("produtos", "edit", acao_item_excluir),
     "item_do_produto": ("produtos", "edit", acao_item_do_produto),
     "inv_iniciar": ("estoque", "edit", acao_inv_iniciar),
     "inv_contar": ("estoque", "use", acao_inv_contar),
@@ -1407,6 +1523,7 @@ ACOES: Dict[str, Tuple[str, str, Callable]] = {
     "musica_aprovar": ("tv", "use", musica.acao_aprovar),
     "musica_desbloquear": ("tv", "edit", musica.acao_desbloquear),
     "tv_link_novo": ("tv", "edit", musica.acao_link_novo),
+    "musica_biblioteca": ("tv", "use", musica.acao_biblioteca),
     "pc_status": ("estoque", "edit", acao_pc_status),
     "pc_excluir": ("estoque", "edit", acao_pc_excluir),
     "chat_responder": ("vendas", "use", acao_chat_responder),

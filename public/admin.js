@@ -11,7 +11,7 @@ const ImperadorAdmin = (() => {
 
   const MODULES = [
     { id: 'dashboard', label: 'Painel', icon: 'chart', group: 'Visão geral', desc: 'Resumo do dia, alertas e chamados das mesas' },
-    { id: 'tv', label: 'Modo TV', icon: 'monitor', group: 'Visão geral', desc: 'Vendas ao vivo na TV, promoções e chamada de atendentes' },
+    { id: 'tv', label: 'TV do salão', icon: 'monitor', group: 'Visão geral', desc: 'Músicas dos clientes, promoções, faixa de preços e chamada de atendentes' },
     { id: 'recebimento', label: 'Recebimento', icon: 'truck', group: 'Mercadorias', desc: 'Entrada de notas e conferência das mercadorias' },
     { id: 'aprovacoes', label: 'Aprovações', icon: 'clipboard-check', group: 'Mercadorias', desc: 'Liberação das notas conferidas para o estoque' },
     { id: 'estoque', label: 'Estoque', icon: 'box', group: 'Mercadorias', desc: 'Depósito, bar (venda) e bar (uso/produção)' },
@@ -88,7 +88,7 @@ const ImperadorAdmin = (() => {
   window.fetch = (input, init = {}) => {
     const url = typeof input === 'string' ? input : (input && input.url) || '';
     const isApi = url.startsWith('/api/');
-    if (isApi && isLoggedIn()) {
+    if ((isApi || url.startsWith('/uploads/nota-')) && isLoggedIn()) {
       init = Object.assign({}, init, { headers: Object.assign({}, init.headers || {}, { Authorization: 'Bearer ' + session.token }) });
     }
     return rawFetch(input, init).then(res => {
@@ -360,9 +360,8 @@ const ImperadorAdmin = (() => {
       location.replace('/?view=tv&chave=' + encodeURIComponent(S().tv.salonKey));
       return '<div class="adm-empty-full"><p>Abrindo a TV do salão…</p></div>';
     }
-    const tvLive = can('tv') && (A().getUi().adminTab === 'tvlive' || onlyTv);
-    document.body.classList.toggle('tv-mode', tvLive);
-    if (tvLive) return renderTv();
+    document.body.classList.remove('tv-mode');
+    if (onlyTv) return `<div class="adm-shell"><div class="adm-empty-full">${I('monitor', 40)}<h2>TV do salão</h2><p>O link da TV ainda não foi criado. Peça ao administrador para abrir o painel uma vez.</p><button class="adm-btn adm-btn-ghost" onclick="ImperadorAdmin.logout()">${I('logout', 16)} Sair</button></div></div>`;
     const mod = currentModule();
     if (!mod) {
       return `<div class="adm-shell"><div class="adm-empty-full">${I('lock', 40)}<h2>Sem módulos liberados</h2><p>Peça ao administrador para liberar o acesso.</p><button class="adm-btn adm-btn-ghost" onclick="ImperadorAdmin.logout()">${I('logout', 16)} Sair</button></div></div>`;
@@ -405,7 +404,7 @@ const ImperadorAdmin = (() => {
                 </button>`).join('')}`).join('')}
           </nav>
           <div class="adm-side-links">
-            ${can('tv') ? `<button class="tv-link" onclick="ImperadorApp.setAdminTab('tvlive')">${I('monitor', 16)} Abrir Modo TV</button>` : ''}
+            ${can('tv') && (S().tv || {}).salonKey ? `<a class="tv-link" href="/?view=tv&chave=${encodeURIComponent(S().tv.salonKey)}" target="_blank" rel="noopener">${I('monitor', 16)} Abrir TV do salão</a>` : ''}
             <button onclick="ImperadorApp.setViewMode('home')">${I('globe', 16)} Ver site</button>
             <button onclick="ImperadorApp.setViewMode('menu')">${I('phone', 16)} Cardápio QR</button>
             <button onclick="ImperadorApp.setViewMode('tablet')">${I('tablet', 16)} Tablet da mesa</button>
@@ -553,8 +552,8 @@ const ImperadorAdmin = (() => {
       kpis.push(kpi('Resultado do mês', brl(d.net), `Margem ${pct(d.revenue ? d.net / d.revenue * 100 : 0)}`, 'wallet', d.net >= 0 ? 'tone-ok' : 'tone-bad'));
     }
     if (can('tv')) {
-      parts.push(`<div class="adm-tv-cta"><div>${I('monitor', 22)}<div><strong>Modo TV</strong><small>Vendas do dia em tempo real, por vendedor, mais vendidos e o que repor — ideal para deixar numa TV ou monitor.</small></div></div>
-        <button class="adm-btn adm-btn-primary" onclick="ImperadorApp.setAdminTab('tvlive')">${I('monitor', 16)} Abrir Modo TV</button></div>`);
+      parts.push(`<div class="adm-tv-cta"><div>${I('monitor', 22)}<div><strong>TV do salão</strong><small>Clipes pedidos pelos clientes, fila com o nome de quem pediu, promoções e preços do cardápio. Sem nenhum dado interno.</small></div></div>
+        <button class="adm-btn adm-btn-primary" onclick="ImperadorApp.setAdminTab('tv')">${I('monitor', 16)} Gerenciar TV</button></div>`);
     }
     parts.push(`<div class="adm-kpis">${kpis.join('')}</div>`);
 
@@ -593,162 +592,7 @@ const ImperadorAdmin = (() => {
     return parts.join('');
   }
 
-  // ==========================================================================
-  // MODO TV — vendas do dia em tempo real
-  // ==========================================================================
-  let tvSeen = null;
-  let tvSound = true;
-  let tvTimer = null;
-  let tvClock = null;
-
-  function renderTv() {
-    const st = S();
-    const now = new Date();
-    const todayKey = today();
-    const orders = validOrders().filter(o => orderDay(o) === todayKey);
-    const ydate = new Date(Date.now() - 864e5);
-    const yKey = `${ydate.getFullYear()}-${pad(ydate.getMonth() + 1)}-${pad(ydate.getDate())}`;
-    const nowHM = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
-    const yOrders = validOrders().filter(o => orderDay(o) === yKey && String(o.ts || '').slice(11, 16) <= nowHM);
-    const total = orders.reduce((s, o) => s + (Number(o.total) || 0), 0);
-    const yTotal = yOrders.reduce((s, o) => s + (Number(o.total) || 0), 0);
-    const paid = orders.filter(o => o.paymentStatus === 'pago').reduce((s, o) => s + (Number(o.total) || 0), 0);
-    const itemsQty = orders.reduce((s, o) => s + (o.items || []).reduce((a, l) => a + (Number(l.qty) || 0), 0), 0);
-    const diff = yTotal ? (total - yTotal) / yTotal * 100 : null;
-    const monthTotal = validOrders().filter(o => orderDay(o).slice(0, 7) === thisMonth()).reduce((s, o) => s + (Number(o.total) || 0), 0);
-
-    // Por hora
-    const byHour = {};
-    orders.forEach(o => { const h = Number(String(o.ts || '').slice(11, 13)); byHour[h] = (byHour[h] || 0) + (Number(o.total) || 0); });
-    const hours = Object.keys(byHour).map(Number);
-    const hStart = hours.length ? Math.min(...hours, now.getHours() - 5) : now.getHours() - 5;
-    const hList = [];
-    for (let h = Math.max(0, hStart); h <= now.getHours(); h++) hList.push({ h, v: byHour[h] || 0 });
-    const hMax = Math.max(1, ...hList.map(x => x.v));
-
-    // Por vendedor
-    const sellers = {};
-    orders.forEach(o => {
-      const k = o.sellerId || (o.source === 'Chat do cliente' ? '_chat' : '_auto');
-      const name = o.sellerName || (k === '_chat' ? 'Chat do cliente' : 'Autoatendimento');
-      sellers[k] = sellers[k] || { name, total: 0, orders: 0 };
-      sellers[k].total += Number(o.total) || 0;
-      sellers[k].orders++;
-    });
-    const sellerList = Object.values(sellers).sort((a, b) => b.total - a.total);
-    const sMax = Math.max(1, ...sellerList.map(x => x.total));
-
-    const top = topItems(orders).sort((a, b) => b.qty - a.qty).slice(0, 8);
-    const tMax = Math.max(1, ...top.map(x => x.qty));
-
-    // Feed de pedidos (destaca os novos)
-    const ids = new Set(orders.map(o => o.id));
-    const fresh = tvSeen ? orders.filter(o => !tvSeen.has(o.id)).map(o => o.id) : [];
-    tvSeen = ids;
-    if (fresh.length && tvSound) beep();
-    const feed = orders.slice().sort((a, b) => String(b.ts).localeCompare(String(a.ts))).slice(0, 9);
-
-    const tvCfg = st.tv || {};
-    const hv = !!tvCfg.hideValues;
-    const money = (v) => hv ? '' : brl(v);
-    const showRestock = can('estoque') && tvCfg.showRestock !== false && !hv;
-    const reorder = showRestock ? restockList().filter(r => r.need > 0).slice(0, 8) : [];
-    const promos = (tvCfg.promos || []).filter(p => p.active !== false && p.text);
-    const onlyTv = allowedModules().length === 1;
-    const calls = (st.waiterCalls || []).filter(c => c.status === 'pendente').length;
-    const chats = (st.chats || []).reduce((s, c) => s + (Number(c.unreadStaff) || 0), 0);
-
-    return `
-      <div class="tv">
-        <header class="tv-head">
-          <div class="tv-brand">${I('crown', 26)}<div><strong>${esc((st.settings || {}).brandName || 'Imperador')}</strong><small>Vendas de hoje · ao vivo · uso interno (não deixe na TV do salão)</small></div></div>
-          <div class="tv-live"><span class="tv-dot"></span> AO VIVO · atualiza a cada 4 s</div>
-          <div class="tv-clock" id="tvClock">${now.toLocaleTimeString('pt-BR')}</div>
-          <div class="tv-actions">
-            <button title="${tvSound ? 'Som ligado' : 'Som desligado'}" onclick="ImperadorAdmin.tvToggleSound()">${I(tvSound ? 'bell' : 'x-circle', 18)}</button>
-            ${tvCfg.salonKey ? `<a class="tv-salon-btn" title="Abrir a TV do salão (sem valores)" href="/?view=tv&chave=${encodeURIComponent(tvCfg.salonKey)}" target="_blank" rel="noopener">${I('monitor', 16)} TV do salão</a>` : ''}
-            <button title="Tela cheia" onclick="ImperadorAdmin.tvFullscreen()">${I('external', 18)}</button>
-            <button title="${onlyTv ? 'Sair' : 'Sair do Modo TV'}" onclick="${onlyTv ? 'ImperadorAdmin.logout()' : 'ImperadorAdmin.tvExit()'}">${I(onlyTv ? 'logout' : 'x', 18)}</button>
-          </div>
-        </header>
-
-        ${hv ? `<section class="tv-kpis tv-kpis-salon">
-          <div class="tv-kpi big"><small>Pedidos hoje</small><strong>${orders.length}</strong><span>${qtyFmt(itemsQty)} itens servidos</span></div>
-          ${promos.length ? `<div class="tv-kpi tv-promo-hero"><small>${I('sparkles', 16)} Promoção</small><strong id="tvPromoHero">${esc(promos[0].text)}</strong></div>` : ''}
-        </section>` : `<section class="tv-kpis">
-          <div class="tv-kpi big"><small>Vendas de hoje</small><strong>${brl(total)}</strong>
-            <span class="${diff == null ? '' : diff >= 0 ? 'up' : 'down'}">${diff == null ? 'Sem vendas ontem até esta hora' : `${diff >= 0 ? '▲' : '▼'} ${pct(Math.abs(diff))} vs. ontem até ${nowHM}`}</span></div>
-          <div class="tv-kpi"><small>Pedidos</small><strong>${orders.length}</strong><span>${qtyFmt(itemsQty)} itens</span></div>
-          <div class="tv-kpi"><small>Ticket médio</small><strong>${brl(orders.length ? total / orders.length : 0)}</strong><span>por pedido</span></div>
-          <div class="tv-kpi"><small>Recebido</small><strong>${brl(paid)}</strong><span>${brl(total - paid)} a receber</span></div>
-          <div class="tv-kpi"><small>No mês</small><strong>${brl(monthTotal)}</strong><span>${calls + chats ? `${calls} chamado(s) · ${chats} msg` : 'sem chamados pendentes'}</span></div>
-        </section>`}
-
-        <section class="tv-grid">
-          <div class="tv-card tv-hours"><h3>Vendas por hora</h3>
-            <div class="tv-bars">${hList.map(x => `<div class="tv-bar ${x.h === now.getHours() ? 'now' : ''}"><span class="tv-bar-val">${x.v && !hv ? brl(x.v).replace('R$', '').trim() : ''}</span><i style="height:${Math.max(3, x.v / hMax * 100)}%"></i><b>${pad(x.h)}h</b></div>`).join('')}</div>
-          </div>
-
-          <div class="tv-card"><h3>${hv ? 'Destaques da equipe' : 'Por vendedor'}</h3>
-            ${sellerList.length ? `<ul class="tv-rank">${sellerList.map((x, i) => `<li><div class="tv-rank-top"><span><em>${i + 1}</em>${esc(x.name)}</span><strong>${hv ? `${x.orders} pedido(s)` : brl(x.total)}</strong></div>
-              <div class="tv-meter"><i style="width:${x.total / sMax * 100}%"></i></div><small>${x.orders} pedido(s)</small></li>`).join('')}</ul>` : `<p class="tv-empty">Aguardando o primeiro pedido do dia…</p>`}
-          </div>
-
-          <div class="tv-card"><h3>O que mais está saindo</h3>
-            ${top.length ? `<ul class="tv-rank">${top.map((x, i) => `<li><div class="tv-rank-top"><span><em>${i + 1}</em>${esc(x.name)}</span><strong>${qtyFmt(x.qty)}×</strong></div>
-              <div class="tv-meter gold"><i style="width:${x.qty / tMax * 100}%"></i></div><small>${money(x.total)}</small></li>`).join('')}</ul>` : `<p class="tv-empty">Nenhum item vendido ainda hoje.</p>`}
-          </div>
-
-          <div class="tv-card tv-feed"><h3>Últimos pedidos</h3>
-            ${feed.length ? feed.map(o => `<div class="tv-order ${fresh.includes(o.id) ? 'new' : ''}">
-              <time>${String(o.ts || '').slice(11, 16)}</time>
-              <div><strong>${esc(o.tableId || 'Balcão')}</strong><small>${esc(o.sellerName || (o.source === 'Chat do cliente' ? 'Chat' : 'Autoatendimento'))} · ${(o.items || []).map(l => `${l.qty}× ${esc(l.name)}`).join(', ')}</small></div>
-              <strong>${money(o.total)}</strong>${hv ? '' : statusPill(o.paymentStatus)}</div>`).join('') : `<p class="tv-empty">Os pedidos aparecem aqui na hora.</p>`}
-          </div>
-
-          ${showRestock ? `<div class="tv-card tv-restock"><h3>${I('alert', 18)} Precisa repor ${reorder.length ? `<span>${reorder.length}</span>` : ''}</h3>
-            ${reorder.length ? `<ul class="tv-list">${reorder.map(r => `<li><span>${esc(r.p.name)}</span><small>tem ${qtyFmt(r.total)} · comprar <strong>${qtyFmt(r.need)} ${esc(r.p.unit)}</strong></small></li>`).join('')}</ul>
-            ${can('estoque', 'edit') ? `<button class="tv-btn" onclick="ImperadorAdmin.tvToRestock()">${I('truck', 16)} Gerar pedido de compra</button>` : ''}` : `<p class="tv-empty ok">${I('check-circle', 18)} Estoque em dia.</p>`}
-          </div>` : (hv && promos.length ? `<div class="tv-card tv-restock tv-promo-list"><h3>${I('sparkles', 18)} Promoções de hoje</h3>
-            <ul class="tv-promos">${promos.map(p => `<li>${esc(p.text)}</li>`).join('')}</ul></div>` : '')}
-        </section>
-        ${promos.length ? `<footer class="tv-ticker"><span class="tv-ticker-label">${I('sparkles', 16)} Promoções</span>
-          <div class="tv-ticker-track"><div>${promos.concat(promos).map(p => `<span>${esc(p.text)}</span>`).join('')}</div></div></footer>` : ''}
-        ${tvCallOverlay(tvCfg.call)}
-        ${tvSound && !audioReady() ? `<button class="tv-sound-unlock" onclick="event.stopPropagation()">${I('bell', 18)} Toque aqui para ativar o som das chamadas</button>` : ''}
-      </div>`;
-  }
-
-  // Chamada de atendente na TV (aparece por 30 s com aviso sonoro)
-  let tvCallSeen = '';
-  function tvCallOverlay(call) {
-    if (!call || !call.at) return '';
-    const age = (Date.now() - new Date(call.at).getTime()) / 1000;
-    if (age > 30 || age < -120) return '';
-    if (tvCallSeen !== call.id) { tvCallSeen = call.id; chime(); }
-    return `<div class="tv-call"><div class="tv-call-box">
-      <span class="tv-call-icon">${I('megaphone', 46)}</span>
-      <h2>${esc(call.name)}</h2>
-      <p>por favor, compareça ${({ caixa: 'ao', 'gerência': 'à', gerencia: 'à', bar: 'ao', cozinha: 'à', tabacaria: 'à', 'recepção': 'à', recepcao: 'à', 'salão': 'ao', salao: 'ao' })[String(call.place).toLowerCase()] || 'em'} <strong>${esc(call.place)}</strong></p>
-      ${call.message ? `<small>${esc(call.message)}</small>` : ''}
-    </div></div>`;
-  }
-  function chime() {
-    if (!tvSound || !audioReady()) return;
-    try {
-      const ctx = audioCtx;
-      [[660, 0], [880, 0.22], [1100, 0.44], [660, 1.2], [880, 1.42], [1100, 1.64]].forEach(([f, t]) => {
-        const o = ctx.createOscillator(); const g = ctx.createGain();
-        o.frequency.value = f; o.type = 'triangle';
-        g.gain.setValueAtTime(0.0001, ctx.currentTime + t);
-        g.gain.exponentialRampToValueAtTime(0.3, ctx.currentTime + t + 0.03);
-        g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + t + 0.35);
-        o.connect(g).connect(ctx.destination); o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.4);
-      });
-    } catch (e) { /* sem áudio */ }
-  }
-
-  // ----------------------------------------------- módulo Modo TV (gerência)
+  // ----------------------------------------------- módulo TV do salão (controle)
   let tvPromosDraft = null;
   function mTv() {
     const tv = S().tv || {};
@@ -758,9 +602,6 @@ const ImperadorAdmin = (() => {
     const call = tv.call;
     const places = ['Caixa', 'Gerência', 'Bar', 'Cozinha', 'Tabacaria', 'Recepção', 'Salão'];
     return `
-      <div class="adm-tv-cta"><div>${I('monitor', 22)}<div><strong>Abrir o Modo TV nesta tela</strong>
-        <small>Para uma TV ou monitor: crie um usuário com o perfil <strong>TV / Monitor</strong> em IAM e entre com ele no navegador da TV — ele abre direto no Modo TV. Você também pode liberar o Modo TV para qualquer usuário em IAM → permissões.</small></div></div>
-        <button class="adm-btn adm-btn-primary" onclick="ImperadorApp.setAdminTab('tvlive')">${I('monitor', 16)} Abrir Modo TV</button></div>
       <div class="adm-grid-2">
         ${use ? `<div class="adm-card"><div class="adm-card-head"><h3>${I('megaphone', 18)} Chamar alguém na TV</h3></div>
           <p class="adm-muted-p">Aparece em tela cheia na TV por 30 segundos, com aviso sonoro.</p>
@@ -775,13 +616,12 @@ const ImperadorAdmin = (() => {
             <button class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ImperadorAdmin.act('tv_chamar',{name:${jsq(call.name)},place:${jsq(call.place)},message:${jsq(call.message || '')}},{close:false})">${I('refresh', 14)} Repetir</button></div>` : ''}
         </div>` : ''}
         <div class="adm-card"><div class="adm-card-head"><h3>${I('sparkles', 18)} Promoções na TV</h3></div>
-          <p class="adm-muted-p">Os textos ativos passam em faixa na parte de baixo da TV.</p>
+          <p class="adm-muted-p">Os textos ativos aparecem na lateral da TV, um de cada vez.</p>
           <div id="tvPromos">${tvPromoRows(edit)}</div>
           ${edit ? `<div class="adm-inline-add"><input id="tvNewPromo" maxlength="160" placeholder="Ex.: Happy hour — Balde de Heineken R$ 69,90 até 21h" onkeydown="if(event.key==='Enter'){event.preventDefault();ImperadorAdmin.tvPromoAdd()}" />
             <button class="adm-btn adm-btn-ghost" onclick="ImperadorAdmin.tvPromoAdd()">${I('plus', 16)} Adicionar</button></div>
           <div class="adm-section-title"><h4>Exibição</h4></div>
-          <label class="adm-check"><input type="checkbox" id="tvHide" ${tv.hideValues ? 'checked' : ''} /> Ocultar valores em R$ (para TV no salão, à vista dos clientes)</label>
-          <label class="adm-check"><input type="checkbox" id="tvRestock" ${tv.showRestock !== false ? 'checked' : ''} /> Mostrar “precisa repor” (quando o usuário da TV pode ver o estoque)</label>
+          <label class="adm-check"><input type="checkbox" id="tvPrices" ${tv.showPrices !== false ? 'checked' : ''} /> <span><strong>Faixa de preços</strong>: passa na parte de baixo da TV os itens disponíveis do cardápio com o preço</span></label>
           <button class="adm-btn adm-btn-primary" style="margin-top:12px" onclick="ImperadorAdmin.tvSaveConfig()">${I('save', 16)} Salvar promoções e exibição</button>` : ''}
         </div>
       </div>
@@ -810,13 +650,13 @@ const ImperadorAdmin = (() => {
     </li>`;
     return `
       <div class="adm-card adm-salon"><div class="adm-card-head"><h3>${I('monitor', 18)} TV do salão (para os clientes)</h3></div>
-        <p class="adm-muted-p">Abra este link no navegador da TV do salão. Ele mostra <strong>só</strong> o clipe, a fila com o nome de quem pediu, as promoções e o logo. <strong>Nenhum valor, venda ou dado da empresa aparece.</strong> Não precisa de login.</p>
+        <p class="adm-muted-p">Abra este link no navegador da TV do salão. Ele mostra <strong>só</strong> o clipe, a fila com o nome de quem pediu, as promoções, os preços do cardápio e o logo. <strong>Nenhuma venda, faturamento ou dado interno aparece.</strong> Não precisa de login.</p>
         ${link ? `<div class="adm-salon-link"><input readonly value="${esc(link)}" onclick="this.select()" />
           <button class="adm-btn adm-btn-primary" onclick="navigator.clipboard&&navigator.clipboard.writeText(${jsq(link)});ImperadorApp._internal.showToast('Link da TV copiado.','emerald')">${I('copy', 15)} Copiar</button>
           <a class="adm-btn adm-btn-ghost" href="${esc(link)}" target="_blank" rel="noopener">${I('external', 15)} Abrir</a></div>
           ${edit ? `<button class="adm-link-btn" onclick="if(confirm('Criar um link novo? O link atual para de funcionar na TV.'))ImperadorAdmin.act('tv_link_novo',{},{close:false})">Gerar link novo (se o link vazou)</button>` : ''}`
           : `<p class="adm-muted-p">Recarregue a página para gerar o link.</p>`}
-        <div class="adm-note">${I('info', 16)} <span>O <strong>Modo TV</strong> com vendas e valores é só para a gerência. Para a TV do salão, use sempre o link acima. Quem entra com o perfil <strong>TV / Monitor</strong> também cai direto na TV do salão.</span></div>
+        <div class="adm-note">${I('info', 16)} <span><strong>Várias TVs:</strong> abra o mesmo link em quantas TVs quiser. Todas tocam o mesmo clipe, no mesmo ponto, e a fila anda junto. Quem entra com o perfil <strong>TV / Monitor</strong> cai direto na TV do salão.</span></div>
       </div>
 
       <div class="adm-card adm-music"><div class="adm-card-head"><h3>${I('sparkles', 18)} Músicas pedidas pelos clientes</h3>
@@ -827,8 +667,11 @@ const ImperadorAdmin = (() => {
           : !pend.length ? `<div class="adm-empty sm">${I('sparkles', 24)}<p>Nenhuma música na fila.</p></div>` : ''}
         ${use && (q.length || m.now) ? `<div class="adm-row-actions">
           <button class="adm-btn adm-btn-ghost adm-btn-sm" onclick="if(confirm('Limpar toda a fila de músicas?'))ImperadorAdmin.act('musica_limpar',{all:true},{close:false})">${I('trash', 14)} Limpar fila</button></div>` : ''}
+        <div class="adm-note">${I('sparkles', 16)} <span><strong>${(m.library || []).length} música(s) guardada(s)</strong>: tudo o que os clientes pediram fica salvo no banco${m.autoplay !== false ? ' e volta a tocar quando a fila acaba' : ''}. Bloquear uma música também tira ela daqui.</span>
+          ${use && (m.library || []).length ? `<button class="adm-btn adm-btn-ghost adm-btn-sm" onclick="if(confirm('Apagar todas as músicas guardadas?'))ImperadorAdmin.act('musica_biblioteca',{all:true},{close:false})">${I('trash', 14)} Apagar</button>` : ''}</div>
         ${edit ? `<div class="adm-section-title"><h4>Regras</h4></div>
           <label class="adm-check"><input type="checkbox" id="musOn" ${on ? 'checked' : ''} /> Clientes podem pedir músicas</label>
+          <label class="adm-check"><input type="checkbox" id="musAuto" ${m.autoplay !== false ? 'checked' : ''} /> <span><strong>Quando a fila acabar</strong>, a TV toca as músicas já pedidas (“Seleção da casa”) até alguém pedir outra</span></label>
           <label class="adm-check"><input type="checkbox" id="musAprov" ${m.requireApproval ? 'checked' : ''} /> <span><strong>Aprovar antes de tocar</strong>: os pedidos só entram na fila depois que alguém da equipe aprovar</span></label>
           <div class="adm-form-row">
             <label class="adm-field"><span>Músicas por pessoa na fila</span><input id="musMax" type="number" min="1" max="10" value="${Number(m.maxPerPerson) || 2}" /></label>
@@ -837,7 +680,7 @@ const ImperadorAdmin = (() => {
           <label class="adm-field"><span>Palavras proibidas no nome da música (separadas por vírgula)</span>
             <textarea id="musWords" rows="3">${esc(m.blockedWords || '')}</textarea>
             <small>Pedidos com essas palavras no título são recusados na hora. A letra do clipe não é verificada: para isso, use Bloquear ou a aprovação.</small></label>
-          <button class="adm-btn adm-btn-primary" style="margin-top:12px" onclick="ImperadorAdmin.act('musica_config',{enabled:document.getElementById('musOn').checked,requireApproval:document.getElementById('musAprov').checked,maxPerPerson:+document.getElementById('musMax').value,maxMinutes:+document.getElementById('musMin').value,blockedWords:document.getElementById('musWords').value},{close:false})">${I('save', 16)} Salvar regras</button>
+          <button class="adm-btn adm-btn-primary" style="margin-top:12px" onclick="ImperadorAdmin.act('musica_config',{enabled:document.getElementById('musOn').checked,requireApproval:document.getElementById('musAprov').checked,autoplay:document.getElementById('musAuto').checked,maxPerPerson:+document.getElementById('musMax').value,maxMinutes:+document.getElementById('musMin').value,blockedWords:document.getElementById('musWords').value},{close:false})">${I('save', 16)} Salvar regras</button>
           ${(m.blocked || []).length ? `<p class="adm-muted-p" style="margin-top:12px">${(m.blocked || []).length} música(s) bloqueada(s). <button class="adm-link-btn" onclick="if(confirm('Liberar todas as músicas bloqueadas?'))ImperadorAdmin.act('musica_desbloquear',{all:true},{close:false})">Liberar todas</button></p>` : ''}` : ''}
       </div>`;
   }
@@ -859,7 +702,7 @@ const ImperadorAdmin = (() => {
   function tvPromoToggle(i, on) { tvPromosDraft[i].active = on; document.getElementById('tvPromos').innerHTML = tvPromoRows(true); }
   function tvPromoDel(i) { tvPromosDraft.splice(i, 1); document.getElementById('tvPromos').innerHTML = tvPromoRows(true); }
   function tvSaveConfig() {
-    act('tv_config', { promos: tvPromosDraft, hideValues: checked('tvHide'), showRestock: checked('tvRestock') }, { close: false });
+    act('tv_config', { promos: tvPromosDraft, showPrices: checked('tvPrices') }, { close: false });
   }
   function tvCall() {
     const name = val('tvName').trim();
@@ -867,57 +710,6 @@ const ImperadorAdmin = (() => {
     if (!name) { A().showToast('Informe quem deve ser chamado.', 'danger'); return; }
     act('tv_chamar', { name, place, message: val('tvMsg') }, { close: false });
   }
-
-  let audioCtx = null;
-  function audio() {
-    try { if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { /* sem áudio */ }
-    return audioCtx;
-  }
-  const audioReady = () => !!(audioCtx && audioCtx.state === 'running');
-  document.addEventListener('pointerdown', () => {
-    const c = audio();
-    if (c && c.state !== 'running') c.resume().then(() => { if (document.body.classList.contains('tv-mode')) rerender(); }).catch(() => {});
-  }, true);
-
-  function beep() {
-    if (!audioReady()) return;
-    try {
-      const ctx = audioCtx;
-      [0, 0.16].forEach((t, i) => {
-        const o = ctx.createOscillator(); const g = ctx.createGain();
-        o.frequency.value = i ? 1320 : 880; o.type = 'sine';
-        g.gain.setValueAtTime(0.0001, ctx.currentTime + t);
-        g.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + t + 0.02);
-        g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + t + 0.18);
-        o.connect(g).connect(ctx.destination); o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.2);
-      });
-    } catch (e) { /* sem áudio */ }
-  }
-  function tvToggleSound() { tvSound = !tvSound; rerender(); }
-  function tvFullscreen() {
-    const el = document.documentElement;
-    if (document.fullscreenElement) document.exitFullscreen(); else if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
-  }
-  function tvExit() {
-    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-    tvSeen = null;
-    ImperadorApp.setAdminTab('dashboard');
-  }
-  function tvToRestock() { view.estoque = 'reposicao'; if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); ImperadorApp.setAdminTab('estoque'); }
-
-  // Atualização rápida enquanto o Modo TV está aberto
-  setInterval(async () => {
-    if (!isLoggedIn() || A().getUi().viewMode !== 'admin' || !document.body.classList.contains('tv-mode') || document.hidden) return;
-    try {
-      const res = await fetch('/api/state');
-      const data = await res.json();
-      if (data.authenticated && data.state) { applyServer(data); rerender(); }
-    } catch (e) { /* sem conexão */ }
-  }, 4000);
-  setInterval(() => {
-    const c = document.getElementById('tvClock');
-    if (c) c.textContent = new Date().toLocaleTimeString('pt-BR');
-  }, 1000);
 
   function barChart(days) {
     const max = Math.max(1, ...days.map(d => d.total));
@@ -985,16 +777,17 @@ const ImperadorAdmin = (() => {
   let draft = null;
   function blankRow() { return { productId: '', name: '', noteQty: 1, receivedQty: 1, unitCost: 0, lot: '', expiry: '', newProduct: { category: 'Outros', unit: 'unidade', content: 1, contentUnit: 'un' } }; }
 
-  function openReceipt(id) {
+  function openReceipt(id, keepDraft) {
     const n = id ? ((S().erp || {}).receipts || []).find(x => x.id === id) : null;
-    draft = n ? JSON.parse(JSON.stringify(n)) : {
+    draft = keepDraft && draft ? draft : n ? JSON.parse(JSON.stringify(n)) : {
       supplier: '', supplierDoc: '', number: '', series: '', issueDate: today(), receivedDate: today(), noteValue: 0, notes: '', items: [blankRow()]
     };
     draft.items.forEach(it => { if (!it.newProduct) it.newProduct = blankRow().newProduct; });
     openModal({
       title: n ? `Editar entrada · NF ${esc(n.number)}` : 'Nova entrada de mercadoria', icon: 'truck', size: 'xl',
-      subtitle: 'Confira item a item: informe a quantidade da nota e a quantidade que realmente chegou.',
+      subtitle: 'Anexe a foto ou o XML da nota para preencher sozinho. Depois confira item a item o que realmente chegou.',
       body: `
+        ${noteReaderBox()}
         <div class="adm-form-grid g4">
           <label class="adm-field span2"><span>Fornecedor *</span><input value="${esc(draft.supplier)}" oninput="ImperadorAdmin.dSet('supplier',this.value)" placeholder="Razão social" /></label>
           <label class="adm-field"><span>CNPJ</span><input value="${esc(draft.supplierDoc)}" oninput="ImperadorAdmin.dSet('supplierDoc',this.value)" /></label>
@@ -1038,6 +831,7 @@ const ImperadorAdmin = (() => {
                 <select onchange="ImperadorAdmin.rowNP(${i},'contentUnit',this.value)">${['un', 'ml', 'g'].map(u => `<option ${it.newProduct.contentUnit === u ? 'selected' : ''}>${u}</option>`).join('')}</select>
                 <input placeholder="Categoria" value="${esc(it.newProduct.category)}" oninput="ImperadorAdmin.rowNP(${i},'category',this.value)" />
               </div></div>` : `<small>${esc(p ? `${p.unit} · último custo ${brl(p.lastCost)}` : '')}</small>`}
+            ${it.noteText ? `<small class="adm-notetext" title="Como está escrito na nota">${I('receipt', 12)} Na nota: ${esc(it.noteText)}</small>` : ''}
           </td>
           <td class="r"><input type="number" min="0" step="any" value="${esc(it.noteQty)}" oninput="ImperadorAdmin.rowSet(${i},'noteQty',this.value,true)" /></td>
           <td class="r"><input type="number" min="0" step="any" value="${esc(it.receivedQty)}" oninput="ImperadorAdmin.rowSet(${i},'receivedQty',this.value,true)" /></td>
@@ -1087,6 +881,81 @@ const ImperadorAdmin = (() => {
   function rowAdd() { draft.items.push(blankRow()); document.getElementById('rcRows').innerHTML = receiptRows(); }
   function rowDel(i) { draft.items.splice(i, 1); document.getElementById('rcRows').innerHTML = receiptRows(); document.getElementById('rcSummary').innerHTML = receiptSummary(); }
   function saveReceipt() { act('nota_salvar', draft); }
+
+  // ---- Leitura automática da nota: foto/PDF (IA) ou XML da NF-e
+  let noteReading = false;
+  function noteReaderBox() {
+    const a = draft.attachment;
+    return `<div class="adm-nf-reader ${noteReading ? 'busy' : ''}" id="nfReader">
+      <div class="adm-nf-reader-txt">${I(noteReading ? 'refresh' : 'camera', 22)}<div>
+        <strong>${noteReading ? 'Lendo a nota…' : a ? 'Nota anexada' : 'Preencher com a nota fiscal'}</strong>
+        <small>${noteReading ? 'Isso leva alguns segundos. Não feche esta janela.'
+          : a ? `Itens, quantidades, valores e data preenchidos${draft.readBy === 'xml' ? ' pelo XML' : ' pela leitura da foto'}. <b>Confira antes de enviar.</b>`
+          : 'Tire uma foto da nota (ou do cupom), envie o PDF ou o XML da NF-e. Produtos, quantidades, litros/garrafas, valor unitário e data entram sozinhos.'}</small></div></div>
+      ${noteReading ? '' : `<div class="adm-nf-reader-btns">
+        <label class="adm-btn adm-btn-primary">${I('camera', 16)} Foto ou PDF<input type="file" accept="image/*,application/pdf" capture="environment" hidden onchange="ImperadorAdmin.readNote(this.files[0]); this.value=''" /></label>
+        <label class="adm-btn adm-btn-ghost">${I('upload', 16)} XML da NF-e<input type="file" accept=".xml,text/xml,application/xml" hidden onchange="ImperadorAdmin.readNote(this.files[0]); this.value=''" /></label>
+        ${a ? `<button class="adm-btn adm-btn-ghost" onclick="ImperadorAdmin.openNoteFile(${jsq(a)})">${I('eye', 16)} Ver nota</button>` : ''}
+      </div>`}
+    </div>`;
+  }
+  function fileToDataUrl(file) {
+    return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); });
+  }
+  async function shrinkImage(file) {
+    // Foto de celular é grande: reduz para no máx. 2400px mantendo a leitura nítida
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+      const k = Math.min(1, 2400 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      return c.toDataURL('image/jpeg', 0.86);
+    } finally { URL.revokeObjectURL(url); }
+  }
+  async function readNote(file) {
+    if (!file || noteReading) return;
+    const isXml = /\.xml$/i.test(file.name) || /xml/.test(file.type);
+    const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+    let body;
+    try {
+      if (isXml) body = { kind: 'xml', text: await file.text() };
+      else if (isPdf) body = { kind: 'file', dataUrl: (await fileToDataUrl(file)).replace(/^data:[^;]*;/, 'data:application/pdf;') };
+      else body = { kind: 'file', dataUrl: await shrinkImage(file) };
+    } catch (e) { A().showToast('Não consegui abrir esse arquivo.', 'danger'); return; }
+    noteReading = true; refreshReader();
+    try {
+      const r = await fetch('/api/nota/ler', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const d = await r.json();
+      if (!d.ok) throw new Error(d.error || 'Não foi possível ler a nota.');
+      const nf = d.note;
+      ['supplier', 'supplierDoc', 'number', 'series', 'issueDate'].forEach(k => { if (nf[k]) draft[k] = nf[k]; });
+      if (nf.noteValue) draft.noteValue = nf.noteValue;
+      if (nf.items && nf.items.length) draft.items = nf.items.map(it => Object.assign(blankRow(), it));
+      draft.attachment = d.attachment || draft.attachment || '';
+      draft.readBy = nf.source;
+      noteReading = false;
+      openReceipt(draft.id || null, true);
+      const novos = draft.items.filter(it => !it.productId).length;
+      A().showToast(`${I('check', 15)} ${draft.items.length} item(ns) lidos da nota${novos ? ` · ${novos} produto(s) novo(s) para cadastrar` : ''}. Confira e envie.`, 'emerald');
+      (nf.warnings || []).forEach(w => A().showToast('Atenção: ' + esc(w), 'danger'));
+    } catch (e) {
+      noteReading = false; refreshReader();
+      A().showToast(esc(e.message), 'danger');
+    }
+  }
+  function refreshReader() { const el = document.getElementById('nfReader'); if (el) el.outerHTML = noteReaderBox(); }
+  async function openNoteFile(url) {
+    const w = window.open('', '_blank');
+    try {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error();
+      const blob = await r.blob();
+      const u = URL.createObjectURL(blob);
+      if (w) w.location = u; else window.open(u, '_blank');
+    } catch (e) { if (w) w.close(); A().showToast('Não foi possível abrir a nota anexada.', 'danger'); }
+  }
   function receiptFromPO(id) {
     draft.purchaseOrderId = id;
     const pc = pos().find(x => x.id === id);
@@ -1113,13 +982,15 @@ const ImperadorAdmin = (() => {
         <div><small>Recebida em</small><strong>${fmtDay(n.receivedDate)}</strong><small>por ${esc(n.createdByName || '')}</small></div>
         <div><small>Status</small>${statusPill(n.status)}${n.reviewedByName ? `<small>por ${esc(n.reviewedByName)} em ${fmtDate(n.reviewedAt)}</small>` : ''}</div>
       </div>
+      ${n.attachment ? `<div class="adm-note">${I('receipt', 16)} <span style="flex:1">Nota fiscal anexada${n.readBy === 'xml' ? ' (XML)' : n.readBy === 'ia' ? ' (itens lidos da foto: confira com a nota)' : ''}.</span>
+        <button class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ImperadorAdmin.openNoteFile(${jsq(n.attachment)})">${I('eye', 14)} Ver nota</button></div>` : ''}
       <div class="adm-table-wrap"><table class="adm-table">
         <thead><tr><th>Produto</th><th class="r">Na nota</th><th class="r">Conferido</th><th class="r">Custo unit.</th>${withCompare ? '<th class="r">Variação vs. último</th>' : ''}<th class="r">Total</th><th>Lote / validade</th></tr></thead>
         <tbody>${(n.items || []).map(it => {
           const p = pm[it.productId];
           const varP = p && Number(p.lastCost) ? ((Number(it.unitCost) - Number(p.lastCost)) / Number(p.lastCost)) * 100 : null;
           return `<tr class="${it.divergent ? 'row-warn' : ''}">
-            <td><strong>${esc(it.name)}</strong>${!it.productId ? '<small class="info">Produto novo — será cadastrado na aprovação</small>' : ''}</td>
+            <td><strong>${esc(it.name)}</strong>${!it.productId ? '<small class="info">Produto novo — será cadastrado na aprovação</small>' : ''}${it.noteText ? `<small class="adm-notetext">Na nota: ${esc(it.noteText)}</small>` : ''}</td>
             <td class="r">${qtyFmt(it.noteQty)}</td>
             <td class="r ${it.divergent ? 'bad' : ''}">${qtyFmt(it.receivedQty)}${it.divergent ? ` (${qtyFmt(it.receivedQty - it.noteQty)})` : ''}</td>
             <td class="r">${brl(it.unitCost)}</td>
@@ -1207,10 +1078,12 @@ const ImperadorAdmin = (() => {
     const needCount = restockList().filter(r => r.need > 0).length;
     const openPOs = pos().filter(x => x.status === 'rascunho' || x.status === 'enviado').length;
     const invOpen = ((S().erp || {}).inventories || []).some(x => x.status === 'aberto');
-    const estTabs = [['posicao', 'Posição do estoque'], ['reposicao', 'Reposição', needCount], ['compras', 'Pedidos de compra', openPOs], ['inventario', invOpen ? 'Inventário (em andamento)' : 'Inventário'], ['movimentos', 'Movimentações']];
+    const lowCount = prods.filter(p => p.active !== false && Number(p.minStock) > 0 && totalUnits(p) <= Number(p.minStock)).length;
+    const estTabs = [['posicao', 'Posição do estoque'], ['seguranca', 'Estoque de segurança', lowCount], ['reposicao', 'Reposição', needCount], ['compras', 'Pedidos de compra', openPOs], ['inventario', invOpen ? 'Inventário (em andamento)' : 'Inventário'], ['movimentos', 'Movimentações']];
     if (view.estoque === 'inventario') return head + tabs('estoque', estTabs) + inventoryView();
     if (view.estoque === 'movimentos') return head + tabs('estoque', estTabs) + movementsTable();
     if (view.estoque === 'reposicao') return head + tabs('estoque', estTabs) + restockTable();
+    if (view.estoque === 'seguranca') return head + tabs('estoque', estTabs) + safetyView();
     if (view.estoque === 'compras') return head + tabs('estoque', estTabs) + poTable();
     return head + `
       <div class="adm-toolbar">
@@ -1267,6 +1140,73 @@ const ImperadorAdmin = (() => {
       const need = low ? Math.max(1, Math.ceil(target - total)) : 0;
       return { p, total, min, daily, cover, need, supplier: p.supplier || '' };
     }).sort((a, b) => (b.need > 0) - (a.need > 0) || (a.cover == null ? 1e9 : a.cover) - (b.cover == null ? 1e9 : b.cover));
+  }
+
+  // ---- Estoque de segurança: mínimo de cada produto, com sugestão pelo consumo real
+  function safetyData() {
+    const days = Number((S().erp || {}).safetyDays) || 3;
+    const movs = (S().erp || {}).movements || [];
+    const lim = new Date(Date.now() - 30 * 864e5);
+    const limKey = `${lim.getFullYear()}-${pad(lim.getMonth() + 1)}-${pad(lim.getDate())}`;
+    const firstDay = movs.reduce((m, x) => (x.type === 'venda' && String(x.at) < m ? String(x.at) : m), '9999');
+    const span = Math.max(1, Math.min(30, Math.ceil((Date.now() - new Date(firstDay.slice(0, 10) + 'T00:00').getTime()) / 864e5) || 30));
+    const used = {};
+    movs.forEach(m => {
+      if (!(m.type === 'venda' || m.type === 'perda') || String(m.at).slice(0, 10) < limKey) return;
+      const k = m.productId + (m.from === 'uso' ? ':c' : ':u');
+      used[k] = (used[k] || 0) + Math.abs(Number(m.qty) || 0);
+    });
+    const q = (view.estoqueQ || '').toLowerCase();
+    const rows = products().filter(p => p.active !== false && (!q || String(p.name).toLowerCase().includes(q))).map(p => {
+      const daily = ((used[p.id + ':u'] || 0) + (used[p.id + ':c'] || 0) / (Number(p.content) || 1)) / span;
+      const total = totalUnits(p);
+      const min = Number(p.minStock) || 0;
+      const sug = daily > 0 ? Math.max(1, Math.ceil(daily * days)) : 0;
+      const state = min <= 0 ? 'none' : total <= min ? 'low' : total <= min * 1.5 ? 'near' : 'ok';
+      return { p, daily, total, min, sug, state, cover: daily > 0 ? total / daily : null };
+    });
+    const order = { low: 0, near: 1, none: 2, ok: 3 };
+    rows.sort((a, b) => order[a.state] - order[b.state] || String(a.p.name).localeCompare(String(b.p.name)));
+    return { days, rows };
+  }
+  function safetyView() {
+    const { days, rows } = safetyData();
+    const edit = can('estoque', 'edit');
+    const n = (k) => rows.filter(r => r.state === k).length;
+    const pill = { low: '<span class="adm-pill bad">Abaixo do mínimo</span>', near: '<span class="adm-pill warn">Perto do mínimo</span>', none: '<span class="adm-pill">Sem mínimo</span>', ok: '<span class="adm-pill ok">Ok</span>' };
+    const qf = (v) => (Math.round(v * 10) / 10).toLocaleString('pt-BR');
+    const withSug = rows.filter(r => r.sug > 0 && r.sug !== r.min);
+    return `
+      <div class="adm-note">${I('info', 16)} <span><strong>Estoque de segurança</strong> é a quantidade mínima que nunca pode faltar. Quando o total (depósito + bar) chega nele, o produto aparece em <strong>Reposição</strong> e no alerta do painel.
+        A <strong>sugestão</strong> usa o consumo real dos últimos 30 dias × os dias de segurança.</span></div>
+      <div class="adm-toolbar">
+        <div class="adm-safety-sum"><span class="bad">${n('low')} abaixo</span><span class="warn">${n('near')} perto</span><span>${n('none')} sem mínimo</span></div>
+        <div class="adm-toolbar-right">
+          <div class="adm-search">${I('search', 16)}<input placeholder="Buscar produto" value="${esc(view.estoqueQ)}" onchange="ImperadorAdmin.setView('estoqueQ', this.value)" /></div>
+          ${edit ? `<label class="adm-safety-days" title="Quantos dias de consumo o estoque mínimo deve cobrir (tempo até o fornecedor entregar + folga)">Dias de segurança
+            <input type="number" min="1" max="60" value="${days}" onchange="ImperadorAdmin.act('estoque_seguranca',{safetyDays:+this.value},{close:false})" /></label>
+            <button class="adm-btn adm-btn-primary" ${withSug.length ? '' : 'disabled'} onclick="ImperadorAdmin.safetyApplyAll()">${I('check', 16)} Usar sugestões (${withSug.length})</button>` : ''}
+        </div>
+      </div>
+      <div class="adm-card adm-card-flush">${rows.length ? `<div class="adm-table-wrap"><table class="adm-table">
+        <thead><tr><th>Produto</th><th class="r">Estoque agora</th><th class="r">Consumo/dia</th><th class="r">Dura</th><th class="r">Mínimo (segurança)</th><th class="r">Sugestão</th><th>Situação</th></tr></thead>
+        <tbody>${rows.map(r => `<tr class="${r.state === 'low' ? 'row-warn' : ''}">
+          <td><strong>${esc(r.p.name)}</strong><small>${esc(r.p.category || '')} · ${esc(r.p.unit || 'un')}</small></td>
+          <td class="r">${qf(r.total)}</td>
+          <td class="r">${r.daily > 0 ? qf(r.daily) : '<span class="muted">—</span>'}</td>
+          <td class="r">${r.cover == null ? '<span class="muted">—</span>' : r.cover < 1 ? '<b class="bad">&lt; 1 dia</b>' : qf(r.cover) + ' dias'}</td>
+          <td class="r">${edit ? `<input class="adm-safety-in" type="number" min="0" step="any" value="${r.min || ''}" placeholder="0"
+              onkeydown="if(event.key==='Enter')this.blur()" onchange="ImperadorAdmin.act('estoque_seguranca',{items:[{id:${jsq(r.p.id)},minStock:+this.value||0}]},{close:false})" />` : qf(r.min)}</td>
+          <td class="r">${r.sug ? `${edit && r.sug !== r.min ? `<button class="adm-btn adm-btn-ghost adm-btn-sm" title="Usar a sugestão" onclick="ImperadorAdmin.act('estoque_seguranca',{items:[{id:${jsq(r.p.id)},minStock:${r.sug}}]},{close:false})">${qf(r.sug)} ${I('check', 13)}</button>` : qf(r.sug)}` : '<span class="muted" title="Sem vendas registradas nos últimos 30 dias">—</span>'}</td>
+          <td>${pill[r.state]}</td></tr>`).join('')}</tbody></table></div>`
+        : `<div class="adm-empty">${I('box', 30)}<p>Nenhum produto ativo.</p></div>`}</div>`;
+  }
+  function safetyApplyAll() {
+    const { days, rows } = safetyData();
+    const items = rows.filter(r => r.sug > 0 && r.sug !== r.min).map(r => ({ id: r.p.id, minStock: r.sug }));
+    if (!items.length) return;
+    if (!confirm(`Trocar o mínimo de ${items.length} produto(s) pela sugestão (${days} dias de consumo)?`)) return;
+    act('estoque_seguranca', { items }, { close: false });
   }
 
   let restockSel = new Set();
@@ -1805,7 +1745,8 @@ const ImperadorAdmin = (() => {
     const semCat = { id: '_outros', name: 'Outros' };
     const grupos = [...cats, semCat].map(c => ({
       c, itens: all.filter(i => (c.id === '_outros' ? !cats.some(x => x.id === i.categoryId) : i.categoryId === c.id) && match(i))
-    })).filter(g => g.itens.length);
+    })).filter(g => g.itens.length || (editPrice && !q && g.c.id !== '_outros' && (Number(g.c.order) || 0) < 100));
+    const ativas = cats.filter(c => (Number(c.order) || 0) < 100);
     const catHidden = new Set(cats.filter(c => c.hiddenOnSite).map(c => c.id));
     const card = (i) => {
       const off = i.available === false;
@@ -1828,7 +1769,8 @@ const ImperadorAdmin = (() => {
             : `<span class="adm-pill ${off ? 'bad' : 'ok'}">${off ? 'Fora' : 'Hoje'}</span>`}
         </div>
         <div class="adm-dish-state">${!(Number(i.price) > 0) ? '<b class="adm-dish-warn">Sem preço: não aparece para o cliente</b>' : off ? 'Fora do cardápio' : escondida ? '<b class="adm-dish-warn">Categoria escondida do site</b>' : 'Aparece para o cliente'}
-          ${editPrice ? `<button class="adm-dish-edit" onclick="ImperadorAdmin.editarItem(${jsq(i.id)})">${I('edit', 14)} Editar</button>` : ''}</div>
+          ${editPrice ? `<span class="adm-dish-acts"><button class="adm-dish-edit" onclick="ImperadorAdmin.editarItem(${jsq(i.id)})">${I('edit', 14)} Editar</button>
+            <button class="adm-dish-edit adm-dish-del" title="Excluir item (não vendo mais)" onclick="ImperadorAdmin.excluirItem(${jsq(i.id)})">${I('trash', 14)}</button></span>` : ''}</div>
       </div>`;
     };
     return `
@@ -1842,18 +1784,27 @@ const ImperadorAdmin = (() => {
       <div class="adm-toolbar">
         ${tabs('cardapioFiltro', [['todos', 'Todos', all.length], ['ligados', 'Disponíveis', on.length], ['desligados', 'Desligados', all.length - on.length]])}
         <div class="adm-search">${I('search', 16)}<input placeholder="Buscar item" value="${esc(view.cardapioQ)}" onchange="ImperadorAdmin.setView('cardapioQ', this.value)" /></div>
-        ${editPrice ? `<button class="adm-btn adm-btn-primary" onclick="ImperadorAdmin.editarItem('')">${I('plus', 16)} Novo item</button>` : ''}
+        ${editPrice ? `<button class="adm-btn adm-btn-ghost" onclick="ImperadorAdmin.editarSecao('')">${I('plus', 16)} Nova seção</button>
+          <button class="adm-btn adm-btn-primary" onclick="ImperadorAdmin.editarItem('')">${I('plus', 16)} Novo item</button>` : ''}
       </div>
       ${grupos.length ? grupos.map(g => `
         ${g.c.hiddenOnSite && g.itens.some(i => i.available !== false) ? `<div class="adm-note adm-note-warn adm-dish-hidden">${I('eye-off', 16)} <span><strong>${esc(g.c.name)}</strong> está escondida do site: os itens ligados não aparecem na página inicial nem nas páginas do cardápio.</span>
           ${edit ? `<button class="adm-btn adm-btn-primary adm-btn-sm" onclick="ImperadorAdmin.act('categoria_visivel',{id:${jsq(g.c.id)},visible:true},{close:false})">${I('eye', 14)} Mostrar no site</button>` : ''}</div>` : ''}
         <div class="adm-section-title adm-dish-cat"><h4>${esc(g.c.name)} <small>${g.itens.filter(i => i.available !== false).length}/${g.itens.length} ligados</small></h4>
-          ${edit ? `<div class="adm-dish-bulk">
+          ${editPrice && g.c.id !== '_outros' ? `<div class="adm-dish-bulk adm-sec-tools">
+            <button class="adm-btn adm-btn-primary adm-btn-sm" onclick="ImperadorAdmin.novoItemNaSecao(${jsq(g.c.id)})">${I('plus', 14)} Adicionar item</button>
+            <button class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ImperadorAdmin.editarSecao(${jsq(g.c.id)})">${I('edit', 14)} Seção</button>
+            ${(Number(g.c.order) || 0) < 100 ? `<button class="adm-btn adm-btn-ghost adm-btn-sm" title="Subir no cardápio" ${ativas[0] && ativas[0].id === g.c.id ? 'disabled' : ''} onclick="ImperadorAdmin.act('categoria_mover',{id:${jsq(g.c.id)},dir:'up'},{close:false})">↑</button>
+            <button class="adm-btn adm-btn-ghost adm-btn-sm" title="Descer no cardápio" ${ativas.length && ativas[ativas.length - 1].id === g.c.id ? 'disabled' : ''} onclick="ImperadorAdmin.act('categoria_mover',{id:${jsq(g.c.id)},dir:'down'},{close:false})">↓</button>` : ''}
+            <button class="adm-btn adm-btn-danger-ghost adm-btn-sm" title="Excluir seção" onclick="ImperadorAdmin.excluirSecao(${jsq(g.c.id)})">${I('trash', 14)}</button>
+          </div>` : ''}
+          ${edit && g.itens.length ? `<div class="adm-dish-bulk">
             <button class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ImperadorAdmin.act('itens_disponibilidade',{ids:${esc(JSON.stringify(g.itens.map(i => i.id)))},available:true},{close:false})">${I('check', 15)} Ligar todos</button>
             <button class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ImperadorAdmin.act('itens_disponibilidade',{ids:${esc(JSON.stringify(g.itens.map(i => i.id)))},available:false},{close:false})">${I('x', 15)} Desligar todos</button>
           </div>` : ''}
         </div>
-        <div class="adm-dish-grid">${g.itens.map(card).join('')}</div>`).join('')
+        ${g.itens.length ? `<div class="adm-dish-grid">${g.itens.map(card).join('')}</div>`
+          : `<div class="adm-empty adm-sec-empty">${I('plus', 26)}<p>Seção vazia. Toque em <strong>Adicionar item</strong> para colocar o primeiro. Ela aparece no cardápio e na home assim que tiver um item ligado com preço.</p></div>`}`).join('')
         : `<div class="adm-empty">${I('search', 30)}<p>Nenhum item encontrado.</p></div>`}`;
   }
 
@@ -1887,10 +1838,51 @@ const ImperadorAdmin = (() => {
           <label class="adm-field"><span>Selo (opcional)</span><input id="ieBadge" maxlength="30" value="${esc(i.badge || '')}" placeholder="Ex.: Promoção, Novo" /></label>
         </div>
       </div>`,
-      footer: `<button class="adm-btn adm-btn-ghost" onclick="ImperadorAdmin.closeModal()">Cancelar</button>
+      footer: `${id ? `<button class="adm-btn adm-btn-danger-ghost" onclick="ImperadorAdmin.excluirItem(${jsq(id)})">${I('trash', 16)} Excluir item</button><span class="gm-foot-space"></span>` : ''}
+        <button class="adm-btn adm-btn-ghost" onclick="ImperadorAdmin.closeModal()">Cancelar</button>
         <button class="adm-btn adm-btn-primary" onclick="ImperadorAdmin.salvarItem(${jsq(id || '')})">${I('save', 16)} Salvar</button>`,
     });
+    view.cardapioNovoCat = '';
     setTimeout(() => { const el = document.getElementById(id ? 'iePrice' : 'ieName'); if (el) { el.focus(); el.select && el.select(); } }, 50);
+  }
+  function novoItemNaSecao(catId) { view.cardapioNovoCat = catId; editarItem(''); }
+
+  // Excluir item que não vende mais (some do cardápio, home e tablet)
+  function excluirItem(id) {
+    const i = (S().menuItems || []).find(x => x.id === id);
+    if (!i) return;
+    if (!confirm(`Excluir “${i.name}” do cardápio?\n\nEle some do site, do QR, do tablet e da home. Se só acabou hoje, use o botão liga/desliga em vez de excluir.`)) return;
+    act('item_excluir', { id });
+  }
+
+  // Seções do cardápio (ex.: Espetos): criar, renomear, excluir
+  function editarSecao(id) {
+    const c = (S().categories || []).find(x => x.id === id) || { name: '', description: '' };
+    openModal({
+      title: id ? 'Editar seção' : 'Nova seção do cardápio', icon: 'menu', size: 'sm',
+      subtitle: id ? esc(c.name) : 'Ex.: Espetos, Lanches, Sobremesas. Ela entra no cardápio e na home quando tiver itens ligados.',
+      body: `<div class="adm-form">
+        <label class="adm-field"><span>Nome da seção</span><input id="secName" maxlength="60" value="${esc(c.name)}" placeholder="Ex.: Espetos" /></label>
+        <label class="adm-field"><span>Descrição (opcional)</span><input id="secDesc" maxlength="160" value="${esc(c.description || '')}" placeholder="Ex.: Na brasa, servidos com farofa" /></label>
+      </div>`,
+      footer: `<button class="adm-btn adm-btn-ghost" onclick="ImperadorAdmin.closeModal()">Cancelar</button>
+        <button class="adm-btn adm-btn-primary" onclick="ImperadorAdmin.salvarSecao(${jsq(id || '')})">${I('save', 16)} Salvar</button>`,
+    });
+    setTimeout(() => { const el = document.getElementById('secName'); if (el) el.focus(); }, 50);
+  }
+  function salvarSecao(id) {
+    act('categoria_salvar', { id, name: val('secName'), description: val('secDesc') });
+  }
+  function excluirSecao(id) {
+    const st = S();
+    const c = (st.categories || []).find(x => x.id === id);
+    if (!c) return;
+    const n = (st.menuItems || []).filter(i => i.categoryId === id).length;
+    const msg = n
+      ? `Excluir a seção “${c.name}” e os ${n} item(ns) dela?\n\nTudo some do cardápio, do site e da home. Não dá para desfazer.`
+      : `Excluir a seção “${c.name}”?`;
+    if (!confirm(msg)) return;
+    act('categoria_excluir', { id, withItems: n > 0 }, { close: false });
   }
   function salvarItem(id) {
     const n = (s) => Number(String(s || '').replace(/[^\d,.]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')) || 0;
@@ -2747,7 +2739,7 @@ const ImperadorAdmin = (() => {
   }
 
   return {
-    trocarFoto, salvarPreco, editarItem, salvarItem, render, afterRender, isLoggedIn, me, can, level, applyServer, refresh, sessionInvalid: expire, setView, act, closeModal, openModal,
+    trocarFoto, salvarPreco, editarItem, salvarItem, novoItemNaSecao, excluirItem, editarSecao, salvarSecao, excluirSecao, render, afterRender, isLoggedIn, me, can, level, applyServer, refresh, sessionInvalid: expire, setView, act, closeModal, openModal,
     doLogin, logout, togglePass, openPasswordModal, savePassword,
     openReceipt, dSet, rowSet, rowNP, rowProduct, rowAdd, rowDel, saveReceipt, deleteReceipt, viewReceipt, reviewReceipt,
     openProduct, saveProduct, openTransfer, trRoute, trPreview, doTransfer, openAdjust,
@@ -2757,7 +2749,7 @@ const ImperadorAdmin = (() => {
     openUser, userRole, userPerm, saveUser, deleteUser,
     tvPromoAdd, tvPromoToggle, tvPromoDel, tvSaveConfig, tvCall, openSellItem, siPreview,
     invSet, invSave, invFinish, invCsv, invPrint, reportCsv,
-    chatOpen, chatSend, chatClose, tvToggleSound, tvFullscreen, tvExit, tvToRestock,
+    chatOpen, chatSend, chatClose, readNote, openNoteFile, safetyApplyAll,
     restockToggle, openPO, poSet, poFillContact, poRow, poRowAdd, poRowDel, savePO, poFromSupplier, poFromSelection, sendPO, poMark, printPO, receiptFromPO, openRole, rolePerm, saveRole, deleteRole, openDevice, endSessions
   };
 })();

@@ -921,3 +921,17 @@ body.salon-mode > *:not(#tvMusic):not(#modalContainer) { display: none !importan
 .adm-music textarea { width: 100%; }
 .tv-salon-btn { display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; height: 40px; border-radius: 10px; text-decoration: none; font-weight: 600; font-size: .85rem;
   color: var(--adm-accent, #e2b65a); border: 1px solid rgba(226,182,90,.4); }
+
+/* TV do salão: faixa com os preços do cardápio */
+#tvMusic.tvs { grid-template-rows: minmax(0, 1fr) auto; }
+.tvs .tvm-screen { height: 100%; }
+.tvs-ticker { grid-column: 1 / -1; display: flex; align-items: stretch; height: clamp(44px, 6.4vh, 76px); background: #0b0a09; border-top: 1px solid rgba(201,162,78,.35); overflow: hidden; }
+.tvs-ticker[hidden] { display: none; }
+.tvs-tk-label { display: flex; align-items: center; padding: 0 1.6vw; background: #c9a24e; color: #0f0e0c; font: 500 clamp(.8rem, 1vw, 1.15rem) 'Jost', sans-serif; letter-spacing: .2em; text-transform: uppercase; flex-shrink: 0; }
+.tvs-tk-track { flex: 1; overflow: hidden; display: flex; align-items: center; -webkit-mask-image: linear-gradient(90deg, transparent, #000 3%, #000 97%, transparent); mask-image: linear-gradient(90deg, transparent, #000 3%, #000 97%, transparent); }
+.tvs-tk-run { display: inline-flex; align-items: center; white-space: nowrap; animation: tvsTicker linear infinite; will-change: transform; }
+.tvs-tk-item { padding: 0 1.6vw; color: #ece4d6; font-size: clamp(1rem, 1.45vw, 1.75rem); border-right: 1px solid rgba(236,228,214,.12); }
+.tvs-tk-item b { color: #e2c47e; font-weight: 500; margin-left: .4em; }
+.tvs-tk-cat { padding: 0 1.2vw 0 2.4vw; color: #c9a24e; font-family: 'Cormorant Garamond', Georgia, serif; font-size: clamp(1.1rem, 1.6vw, 1.9rem); font-style: italic; }
+@keyframes tvsTicker { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@media (max-width: 900px) { #tvMusic.tvs { grid-template-rows: auto 1fr auto; } .tvs .tvm-screen { height: auto; } }

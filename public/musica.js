@@ -203,16 +203,19 @@ const ImperadorMusica = (() => {
   }
 
   // ==========================================================================
-  // MODO TV — player do YouTube + fila na lateral
+  // TV DO SALÃO — /?view=tv&chave=...  (sem login, sem nenhum dado interno)
+  // Várias TVs podem abrir o mesmo link: todas tocam o mesmo clipe, no mesmo
+  // ponto (pelo horário de início salvo no servidor), e a fila anda junto.
   // ==========================================================================
   let dock = null;
   let player = null;
   let playerReady = false;
   let playingId = '';         // id do item da fila que está no player
   let advancing = false;
-  let tvPoll = null;
   let lastLikes = {};
   let needsSound = false;
+  let clockSkew = 0;          // diferença entre o relógio do servidor e o da TV (ms)
+  let tickerSig = '';
 
   function loadYT() {
     if (window.YT && window.YT.Player) return Promise.resolve();
@@ -227,24 +230,35 @@ const ImperadorMusica = (() => {
     return loadYT.p;
   }
 
-  // TV do salão: /?view=tv&chave=... (sem login, sem nenhum dado interno da empresa)
   const QS = new URLSearchParams(location.search);
-  const SALON_KEY = QS.get('view') === 'tv' ? (QS.get('chave') || '') : '';
   const IS_SALON = QS.get('view') === 'tv';
+  const SALON_KEY = IS_SALON ? (QS.get('chave') || '') : '';
   let salon = null;
   let salonError = '';
 
-  function tvActive() { return IS_SALON || document.body.classList.contains('tv-mode'); }
-
   async function fetchSalon() {
+    const t0 = Date.now();
     try {
       const r = await fetch('/api/tv/salao?chave=' + encodeURIComponent(SALON_KEY), { cache: 'no-store' });
       const d = await r.json();
       if (!d.ok) { salonError = d.error || 'Link inválido.'; return; }
       salonError = '';
-      salon = d;
-      music = d.music;
-    } catch (e) { /* sem conexão: mantém o que está na tela */ }
+      applySalon(d, t0);
+    } catch (e) { /* sem conexão: continua tocando o que está na tela */ }
+  }
+  function applySalon(d, t0) {
+    salon = d;
+    music = d.music;
+    if (music && music.serverMs) {
+      const meio = t0 ? (t0 + Date.now()) / 2 : Date.now();
+      const skew = music.serverMs - meio;
+      clockSkew = clockSkew ? clockSkew * 0.7 + skew * 0.3 : skew;
+    }
+  }
+  // Em que segundo do clipe as TVs devem estar agora
+  function elapsed(now) {
+    if (!now || !now.startedMs) return 0;
+    return Math.max(0, (Date.now() + clockSkew - now.startedMs) / 1000);
   }
 
   let ticking = false;
@@ -254,19 +268,14 @@ const ImperadorMusica = (() => {
     try { await tvTickRun(); } finally { ticking = false; }
   }
   async function tvTickRun() {
-    const on = tvActive();
-    if (!on) { if (dock) tvStop(); return; }
-    if (IS_SALON) {
-      await fetchSalon();
-      if (!dock) tvStart();
-      if (salonError) { salonPaintError(); return; }
-      if (!music) return;
-    } else {
-      await fetchMusic();
-      if (!music || !music.enabled && !music.now) { if (dock) tvStop(); return; }
-      if (!dock) tvStart();
-    }
-    if (!music.now && music.queue.length) return advance('');
+    await fetchSalon();
+    if (!dock) tvStart();
+    if (salonError) { salonPaintError(); return; }
+    if (!music) return;
+    const now = music.now;
+    if (!now && (music.queue.length || (music.autoplay && music.libraryCount))) return advance('');
+    // Clipe que já deveria ter acabado (ex.: TVs desligadas): segue a fila
+    if (now && now.seconds && elapsed(now) > now.seconds + 8) return advance(now.id);
     syncPlayer();
     tvPaint();
   }
@@ -274,37 +283,28 @@ const ImperadorMusica = (() => {
   function tvStart() {
     dock = document.createElement('aside');
     dock.id = 'tvMusic';
-    if (IS_SALON) {
-      document.body.classList.add('salon-mode');
-      dock.className = 'tvs';
-      dock.innerHTML = `
-        <div class="tvm-screen"><div id="tvmPlayer"></div>
-          <img class="tvs-mark" src="/img/logo-imperador-sm.webp" alt="" />
-          <div class="tvm-idle" id="tvmIdle">
-            <img class="tvs-idle-logo" src="/img/logo-imperador.webp" alt="" />
-            <strong>Peça sua música</strong>
-            <small>No cardápio da mesa, toque em <b>Pedir música</b>. A sua aparece aqui com o seu nome.</small>
-          </div>
-          <div class="tvs-lower" id="tvsLower"></div>
-          <button class="tvm-sound" id="tvmSound" hidden>${I('bell', 18)} Toque para ligar o som</button>
-        </div>
-        <div class="tvs-side">
-          <div class="tvs-brand"><img src="/img/logo-imperador-sm.webp" alt="" /><div><strong id="tvsName"></strong><small id="tvsIg"></small></div></div>
-          <div class="tvm-info" id="tvmInfo"></div>
-        </div>
-        <div id="tvsCall"></div>`;
-      document.body.appendChild(dock);
-      if (!SALON_KEY) { salonError = 'Abra o link da TV do salão copiado no painel (Modo TV).'; }
-    } else {
+    document.body.classList.add('salon-mode');
+    dock.className = 'tvs';
     dock.innerHTML = `
       <div class="tvm-screen"><div id="tvmPlayer"></div>
-        <div class="tvm-idle" id="tvmIdle"><span>${I('sparkles', 34)}</span><strong>Peça sua música</strong><small>No cardápio da mesa, toque em <b>Pedir música</b>.<br>A sua aparece aqui com o seu nome.</small></div>
+        <img class="tvs-mark" src="/img/logo-imperador-sm.webp" alt="" />
+        <div class="tvm-idle" id="tvmIdle">
+          <img class="tvs-idle-logo" src="/img/logo-imperador.webp" alt="" />
+          <strong>Peça sua música</strong>
+          <small>No cardápio da mesa, toque em <b>Pedir música</b>. A sua aparece aqui com o seu nome.</small>
+        </div>
+        <div class="tvs-lower" id="tvsLower"></div>
         <button class="tvm-sound" id="tvmSound" hidden>${I('bell', 18)} Toque para ligar o som</button>
       </div>
-      <div class="tvm-info" id="tvmInfo"></div>`;
+      <div class="tvs-side">
+        <div class="tvs-brand"><img src="/img/logo-imperador-sm.webp" alt="" /><div><strong id="tvsName"></strong><small id="tvsIg"></small></div></div>
+        <div class="tvm-info" id="tvmInfo"></div>
+      </div>
+      <div class="tvs-ticker" id="tvsTicker" hidden></div>
+      <div id="tvsCall"></div>`;
     document.body.appendChild(dock);
-    document.body.classList.add('tv-music-on');
-    }
+    keepAwake();
+    if (!SALON_KEY) { salonError = 'Abra o link da TV do salão copiado no painel (TV do salão).'; }
     if (salonError) { salonPaintError(); return; }
     loadYT().then(() => {
       if (!dock) return;
@@ -320,13 +320,12 @@ const ImperadorMusica = (() => {
     });
   }
 
-  function tvStop() {
-    try { if (player && player.destroy) player.destroy(); } catch (e) { /* ignora */ }
-    player = null; playerReady = false; playingId = '';
-    if (dock) dock.remove();
-    dock = null;
-    document.body.classList.remove('tv-music-on');
+  // Não deixa a tela da TV apagar
+  let wake = null;
+  async function keepAwake() {
+    try { if (navigator.wakeLock && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } } catch (e) { /* sem suporte */ }
   }
+  document.addEventListener('visibilitychange', () => { if (IS_SALON && !document.hidden) { keepAwake(); tvTick(); } });
 
   function syncPlayer(force) {
     if (!playerReady || !music) return;
@@ -339,13 +338,20 @@ const ImperadorMusica = (() => {
     }
     if (now.id !== playingId || force && !playingId) {
       playingId = now.id;
-      player.loadVideoById(now.videoId);
+      const pos = elapsed(now);
+      player.loadVideoById({ videoId: now.videoId, startSeconds: pos > 2 ? pos : 0 });
       setTimeout(checkAutoplay, 2500);
+      return;
     }
-    // Limite de duração definido no painel
     try {
+      // Mantém as TVs juntas: se esta se atrasou ou adiantou, pula para o ponto certo
+      const st = player.getPlayerState();
+      const pos = elapsed(now);
+      if (st === YT.PlayerState.PLAYING && now.startedMs && Math.abs(player.getCurrentTime() - pos) > 4) player.seekTo(pos, true);
+      if (st === YT.PlayerState.PAUSED) player.playVideo();
+      // Limite de duração definido no painel
       const max = (music.maxMinutes || 8) * 60;
-      if (player.getCurrentTime && player.getCurrentTime() > max) advance(playingId);
+      if (player.getCurrentTime() > max) advance(playingId);
     } catch (e) { /* ignora */ }
   }
 
@@ -372,14 +378,10 @@ const ImperadorMusica = (() => {
     if (advancing) return;
     advancing = true;
     try {
-      if (IS_SALON) {
-        const r = await fetch('/api/tv/salao/proxima', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chave: SALON_KEY, currentId }) });
-        const d = await r.json();
-        if (d.ok) { salon = d; music = d.music; }
-      } else {
-        await fetch('/api/erp/musica_proxima', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ currentId }) });
-        await fetchMusic();
-      }
+      const t0 = Date.now();
+      const r = await fetch('/api/tv/salao/proxima', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chave: SALON_KEY, currentId }) });
+      const d = await r.json();
+      if (d.ok) applySalon(d, t0);
       syncPlayer();
       tvPaint();
     } catch (e) { /* tenta de novo no próximo ciclo */ }
@@ -387,43 +389,26 @@ const ImperadorMusica = (() => {
   }
 
   function tvPaint() {
-    const el = document.getElementById('tvmInfo');
-    if (!el || !music) return;
-    const now = music.now;
+    if (!document.getElementById('tvmInfo') || !music) return;
     const pop = (x) => {
       const was = lastLikes[x.id];
       lastLikes[x.id] = x.likes;
       return was != null && x.likes > was ? 'pop' : '';
     };
-    if (IS_SALON) return salonPaint(pop);
-    el.innerHTML = `
-      ${now ? `<div class="tvm-now">
-        <span class="tvm-kicker">Tocando agora</span>
-        <strong class="tvm-title">${esc(now.title)}</strong>
-        <div class="tvm-by"><span>pedida por <b>${esc(now.name)}</b>${now.table ? ` · ${esc(now.table)}` : ''}</span>
-          <span class="tvm-likes ${pop(now)}">${I('heart', 18)} ${now.likes || 0}</span></div>
-      </div>` : ''}
-      <div class="tvm-next">
-        <h3>A seguir ${music.queue.length ? `<small>${music.queue.length}</small>` : ''}</h3>
-        ${music.queue.length ? `<ol>${music.queue.slice(0, 6).map((x, i) => `<li>
-          <span class="tvm-pos">${i + 1}</span>
-          <div><strong>${esc(x.title)}</strong><small>${esc(x.name)}${x.table ? ` · ${esc(x.table)}` : ''}</small></div>
-          <span class="tvm-likes ${pop(x)}">${I('heart', 15)} ${x.likes || 0}</span></li>`).join('')}</ol>`
-          : `<p class="tvm-empty">${music.enabled ? 'Fila vazia. Peça pelo cardápio da mesa.' : 'Pedidos de música pausados.'}</p>`}
-      </div>
-      <p class="tvm-cta">${I('sparkles', 15)} Peça e curta músicas pelo cardápio da mesa</p>`;
+    salonPaint(pop);
+    paintTicker();
   }
 
-  // ---- Desenho da TV do salão
   function salonPaint(pop) {
     const now = music.now;
+    const idle = document.getElementById('tvmIdle'); if (idle) idle.hidden = !!now;
     const n = document.getElementById('tvsName'); if (n) n.textContent = (salon && salon.brandName) || '';
     const ig = document.getElementById('tvsIg'); if (ig) ig.textContent = (salon && salon.instagram) || '';
     const low = document.getElementById('tvsLower');
     if (low) low.innerHTML = now ? `
-      <span class="tvm-kicker">Tocando agora</span>
+      <span class="tvm-kicker">${now.house ? 'Seleção da casa' : 'Tocando agora'}</span>
       <strong>${esc(now.title)}</strong>
-      <span class="tvs-by"><span>pedida por <b>${esc(now.name)}</b>${now.table ? ` · ${esc(now.table)}` : ''}</span>
+      <span class="tvs-by"><span>${now.house ? 'Peça a sua pelo cardápio da mesa' : `pedida por <b>${esc(now.name)}</b>${now.table ? ` · ${esc(now.table)}` : ''}`}</span>
         <span class="tvm-likes ${pop(now)}">${I('heart', 16)} ${now.likes || 0}</span></span>` : '';
     const promos = (salon && salon.promos) || [];
     document.getElementById('tvmInfo').innerHTML = `
@@ -442,17 +427,42 @@ const ImperadorMusica = (() => {
     if (c) c.innerHTML = call ? `<div class="tv-call"><div class="tv-call-box"><span class="tv-call-icon">${I('megaphone', 46)}</span>
       <h2>${esc(call.name)}</h2><p>por favor, compareça: <strong>${esc(call.place)}</strong></p>${call.message ? `<small>${esc(call.message)}</small>` : ''}</div></div>` : '';
   }
+
+  // Faixa com os preços do cardápio (só o que está disponível hoje)
+  function paintTicker() {
+    const el = document.getElementById('tvsTicker');
+    if (!el) return;
+    const itens = (salon && salon.prices) || [];
+    const sig = JSON.stringify(itens);
+    if (sig === tickerSig) return;      // não reinicia a animação à toa
+    tickerSig = sig;
+    el.hidden = !itens.length;
+    if (!itens.length) { el.innerHTML = ''; document.body.classList.remove('tvs-has-ticker'); return; }
+    document.body.classList.add('tvs-has-ticker');
+    const brl = (v) => 'R$ ' + Number(v).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    let cat = '';
+    const parts = itens.map(x => {
+      const head = x.cat && x.cat !== cat ? `<span class="tvs-tk-cat">${esc(x.cat)}</span>` : '';
+      cat = x.cat;
+      return `${head}<span class="tvs-tk-item">${esc(x.name)} <b>${brl(x.price)}</b></span>`;
+    }).join('');
+    const secs = Math.max(30, itens.length * 4.5);
+    el.innerHTML = `<span class="tvs-tk-label">Cardápio</span><div class="tvs-tk-track"><div class="tvs-tk-run" style="animation-duration:${secs}s">${parts}${parts}</div></div>`;
+  }
+
   function salonPaintError() {
     if (!dock) return;
     dock.innerHTML = `<div class="tvs-error"><img src="/img/logo-imperador.webp" alt="" /><p>${esc(salonError)}</p></div>`;
   }
 
-  setInterval(() => { if (tvActive() || dock) { if (!tvPoll) { tvPoll = true; tvTick().finally(() => { tvPoll = false; }); } } }, 4000);
-  // Entra/sai do Modo TV sem esperar o ciclo
-  new MutationObserver(() => { if (tvActive() !== !!dock) tvTick(); }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
-
-  // Estado inicial (para saber se os pedidos estão ligados)
-  if (IS_SALON) setTimeout(tvTick, 50); else fetchMusic();
+  if (IS_SALON) {
+    setTimeout(tvTick, 50);
+    setInterval(tvTick, 4000);
+    // Se o link ficou sem resposta (TV hibernou, Wi-Fi caiu), recarrega a página sozinho
+    setInterval(() => { if (salonError && SALON_KEY) location.reload(); }, 5 * 60 * 1000);
+  } else {
+    fetchMusic();
+  }
 
   return { open, close, search, request, like, enabled, fetchMusic };
 })();

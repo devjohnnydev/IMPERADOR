@@ -716,3 +716,31 @@ body.tablet-mode .ch-fabs { display: none; }
 @media (max-width: 520px) { .adm-ie-prices, .adm-form-row { grid-template-columns: 1fr; } }
 .adm-dish-hidden { align-items: center; margin-top: 18px; }
 .adm-dish-hidden span { flex: 1; }
+/* Seções do cardápio: criar, ordenar, excluir */
+.adm-dish-acts { display: inline-flex; gap: 6px; }
+.adm-dish-del { padding: 6px 8px; }
+.adm-dish-del:hover { border-color: rgba(248,113,113,.6); color: #f87171; }
+.adm-sec-tools { flex-wrap: wrap; }
+.adm-sec-tools .adm-btn[disabled] { opacity: .35; pointer-events: none; }
+.adm-sec-empty { padding: 22px; margin-bottom: 18px; }
+.adm-sec-empty p { max-width: 460px; margin: 8px auto 0; }
+.adm-dish-cat .adm-sec-tools { margin: 0 auto 0 14px; }
+/* Recebimento: leitura automática da nota fiscal */
+.adm-nf-reader { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; padding: 14px 16px; margin-bottom: 16px; border: 1px dashed rgba(226,182,90,.55); border-radius: 12px; background: rgba(226,182,90,.06); }
+.adm-nf-reader.busy { border-style: solid; }
+.adm-nf-reader.busy svg { animation: admSpin 1s linear infinite; }
+@keyframes admSpin { to { transform: rotate(360deg); } }
+.adm-nf-reader-txt { display: flex; gap: 12px; align-items: flex-start; flex: 1; min-width: 260px; color: var(--adm-accent, #e2b65a); }
+.adm-nf-reader-txt strong { display: block; color: var(--adm-text, #fff); }
+.adm-nf-reader-txt small { display: block; color: var(--adm-muted, #a39a8b); line-height: 1.45; margin-top: 2px; }
+.adm-nf-reader-txt b { color: var(--adm-text, #fff); }
+.adm-nf-reader-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.adm-nf-reader-btns label { cursor: pointer; }
+.adm-notetext { display: block; margin-top: 4px; color: var(--adm-muted, #a39a8b); font-size: .74rem; line-height: 1.35; }
+/* Estoque de segurança */
+.adm-safety-sum { display: flex; gap: 14px; font-size: .85rem; color: var(--adm-muted, #a39a8b); }
+.adm-safety-sum .bad { color: #f87171; font-weight: 600; }
+.adm-safety-sum .warn { color: #fbbf24; font-weight: 600; }
+.adm-safety-days { display: inline-flex; align-items: center; gap: 8px; font-size: .82rem; color: var(--adm-muted, #a39a8b); }
+.adm-safety-days input, .adm-safety-in { width: 76px; padding: 7px 8px; border-radius: 8px; border: 1px solid var(--adm-line, rgba(255,255,255,.14)); background: rgba(0,0,0,.25); color: var(--adm-text, #fff); font: inherit; text-align: right; }
+.adm-table td .muted { color: var(--adm-muted, #776f63); }

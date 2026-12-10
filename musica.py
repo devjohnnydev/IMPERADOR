@@ -11,6 +11,7 @@ Fila de músicas do Modo TV (clipes do YouTube pedidos pelos clientes).
 Os dados ficam em estado["tv"]["music"] (salvo no banco junto com o Modo TV).
 """
 import json
+import random
 import re
 import secrets
 import time
@@ -27,7 +28,8 @@ class ErroMusica(Exception):
 
 PALAVRAS_PADRAO = ("porra, caralho, puta, puto, putaria, foda, foder, fodase, buceta, boceta, piroca, xoxota, "
                    "arrombado, arrombada, cacete, merda, desgraça, vagabunda, safada, novinha, cu")
-PADRAO = {"enabled": True, "maxPerPerson": 2, "maxMinutes": 8, "requireApproval": False, "blockedWords": PALAVRAS_PADRAO}
+PADRAO = {"enabled": True, "maxPerPerson": 2, "maxMinutes": 8, "requireApproval": False, "blockedWords": PALAVRAS_PADRAO,
+          "autoplay": True}
 ID_VIDEO = re.compile(r"^[A-Za-z0-9_-]{11}$")
 ID_CLIENTE = re.compile(r"^[A-Za-z0-9_-]{8,40}$")
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"
@@ -53,6 +55,7 @@ def config(estado: Dict) -> Dict:
     m.setdefault("history", [])
     m.setdefault("pending", [])
     m.setdefault("blocked", [])
+    m.setdefault("library", [])
     return m
 
 
@@ -183,7 +186,8 @@ def _limpo(x: Optional[Dict]) -> Optional[Dict]:
         return None
     return {"id": x.get("id"), "videoId": x.get("videoId"), "title": x.get("title"), "author": x.get("author"),
             "name": x.get("name"), "table": x.get("table"), "likes": len(x.get("likedBy") or []),
-            "seconds": x.get("seconds") or 0, "at": x.get("at"), "startedAt": x.get("startedAt")}
+            "seconds": x.get("seconds") or 0, "at": x.get("at"), "startedAt": x.get("startedAt"),
+            "startedMs": x.get("startedMs") or 0, "house": bool(x.get("house"))}
 
 
 def publico(estado: Dict) -> Dict:
@@ -198,6 +202,9 @@ def publico(estado: Dict) -> Dict:
         "history": [_limpo(x) for x in (m.get("history") or [])][:5],
         "requireApproval": bool(m.get("requireApproval")),
         "pendingIds": [x.get("id") for x in (m.get("pending") or [])][:60],
+        "autoplay": bool(m.get("autoplay", PADRAO["autoplay"])),
+        "libraryCount": len(m.get("library") or []),
+        "serverMs": int(time.time() * 1000),
     }
 
 
@@ -261,18 +268,53 @@ def curtir(estado: Dict, p: Dict) -> bool:
 # ---------------------------------------------------------------------------
 # Ações da TV e da equipe (Painel > Modo TV)
 # ---------------------------------------------------------------------------
+def _guardar(m: Dict, item: Dict) -> None:
+    """Guarda a música pedida para tocar de novo quando a fila acabar."""
+    if not item or item.get("house") or not ID_VIDEO.match(str(item.get("videoId") or "")):
+        return
+    lib = [x for x in m["library"] if x.get("videoId") != item["videoId"]]
+    antigo = next((x for x in m["library"] if x.get("videoId") == item["videoId"]), {})
+    lib.insert(0, {"videoId": item["videoId"], "title": item.get("title"), "author": item.get("author"),
+                   "seconds": item.get("seconds") or 0, "plays": int(antigo.get("plays") or 0) + 1,
+                   "name": item.get("name"), "at": _agora()})
+    m["library"] = lib[:300]
+
+
+def _da_casa(m: Dict) -> Optional[Dict]:
+    """Fila vazia: escolhe uma das músicas já pedidas (sem repetir as últimas)."""
+    if not m.get("autoplay", True) or not m["library"]:
+        return None
+    recentes = {x.get("videoId") for x in m["history"][:15]}
+    palavras = m.get("blockedWords", PALAVRAS_PADRAO)
+    ok = [x for x in m["library"] if x.get("videoId") not in m["blocked"]
+          and not palavra_proibida(f"{x.get('title', '')} {x.get('author', '')}", palavras)]
+    if not ok:
+        return None
+    novas = [x for x in ok if x.get("videoId") not in recentes] or ok
+    x = random.choice(novas)
+    return {"id": "CASA-" + secrets.token_hex(4).upper(), "videoId": x["videoId"], "title": x.get("title") or "Clipe",
+            "author": x.get("author") or "", "seconds": x.get("seconds") or 0, "name": "Seleção da casa",
+            "table": "", "cid": "", "likedBy": [], "at": _agora(), "house": True}
+
+
 def acao_proxima(estado: Dict, p: Dict, user: Dict) -> str:
-    """A TV terminou (ou pulou) a música atual: começa a próxima da fila."""
+    """A TV terminou (ou pulou) a música atual: começa a próxima da fila.
+    Com várias TVs no mesmo link, só a primeira que avisar avança (as outras mandam o mesmo currentId)."""
     m = config(estado)
     atual = m.get("now")
     esperado = str(p.get("currentId") or "")
-    if atual and esperado and atual.get("id") != esperado:
+    if atual and atual.get("id") != esperado:
         return "Fila já avançou."  # outra TV já trocou a música
     if atual:
         m["history"] = ([dict(atual, endedAt=_agora())] + m["history"])[:30]
     _ordenar(m)
-    m["now"] = dict(m["queue"].pop(0), startedAt=_agora()) if m["queue"] else None
+    proximo = m["queue"].pop(0) if m["queue"] else _da_casa(m)
+    if proximo:
+        proximo = dict(proximo, startedAt=_agora(), startedMs=int(time.time() * 1000))
+        _guardar(m, proximo)
+    m["now"] = proximo
     return f"Tocando: {m['now']['title']}" if m["now"] else "Fila de músicas vazia."
+
 
 
 def _bloquear(m: Dict, item: Optional[Dict]) -> None:
@@ -287,6 +329,7 @@ def acao_remover(estado: Dict, p: Dict, user: Dict) -> str:
     if m.get("now") and m["now"].get("id") == p.get("id"):
         if bloquear:
             _bloquear(m, m["now"])
+            m["library"] = [x for x in m["library"] if x.get("videoId") != m["now"].get("videoId")]
         msg = acao_proxima(estado, {"currentId": p.get("id")}, user)
         return ("Música cortada e bloqueada. " if bloquear else "Música pulada. ") + msg
     alvo = next((x for x in m["queue"] + m["pending"] if x.get("id") == p.get("id")), None)
@@ -294,6 +337,7 @@ def acao_remover(estado: Dict, p: Dict, user: Dict) -> str:
         return "Música não encontrada (talvez já tenha tocado)."
     if bloquear:
         _bloquear(m, alvo)
+        m["library"] = [x for x in m["library"] if x.get("videoId") != alvo.get("videoId")]
     m["queue"] = [x for x in m["queue"] if x.get("id") != alvo["id"]]
     m["pending"] = [x for x in m["pending"] if x.get("id") != alvo["id"]]
     return "Música recusada e bloqueada." if bloquear else "Música tirada da fila."
@@ -338,6 +382,8 @@ def acao_config(estado: Dict, p: Dict, user: Dict) -> str:
             m["maxMinutes"] = max(2, min(20, int(p.get("maxMinutes"))))
         except (TypeError, ValueError):
             pass
+    if "autoplay" in p:
+        m["autoplay"] = bool(p.get("autoplay"))
     if "requireApproval" in p:
         m["requireApproval"] = bool(p.get("requireApproval"))
         if not m["requireApproval"] and m["pending"]:  # desligou a aprovação: pendentes entram na fila
@@ -347,6 +393,16 @@ def acao_config(estado: Dict, p: Dict, user: Dict) -> str:
     if "blockedWords" in p:
         m["blockedWords"] = ", ".join(w.strip() for w in str(p.get("blockedWords") or "").replace("\n", ",").split(",") if w.strip())[:2000]
     return "Regras de música salvas." if m["enabled"] else "Pedidos de música pausados."
+
+
+def acao_biblioteca(estado: Dict, p: Dict, user: Dict) -> str:
+    """Tira uma música (ou todas) das músicas guardadas."""
+    m = config(estado)
+    if p.get("all"):
+        m["library"] = []
+        return "Músicas guardadas apagadas."
+    m["library"] = [x for x in m["library"] if x.get("videoId") != p.get("videoId")]
+    return "Música tirada das guardadas."
 
 
 def acao_link_novo(estado: Dict, p: Dict, user: Dict) -> str:
@@ -374,5 +430,26 @@ def tv_salao(estado: Dict) -> Dict:
         "promos": [x.get("text") for x in (tv.get("promos") or []) if x.get("active") is not False and x.get("text")][:10],
         "call": call,
         "music": publico(estado),
+        "prices": _precos(estado) if tv.get("showPrices", True) is not False else [],
     }
+
+
+def _precos(estado: Dict) -> List[Dict]:
+    """Itens disponíveis do cardápio com preço (os mesmos que o cliente vê no QR)."""
+    cats = {c.get("id"): c for c in (estado.get("categories") or []) if isinstance(c, dict)}
+    ordem = lambda c: (float((cats.get(c) or {}).get("order") or 999))  # noqa: E731
+    itens = []
+    for i in estado.get("menuItems") or []:
+        try:
+            preco = float(i.get("price") or 0)
+        except (TypeError, ValueError):
+            preco = 0
+        if i.get("available") is False or i.get("soldOut") or preco <= 0 or not i.get("name"):
+            continue
+        itens.append({"name": _txt(i.get("name"), 60), "price": round(preco, 2), "cat": i.get("categoryId") or ""})
+    itens.sort(key=lambda x: (ordem(x["cat"]), x["name"]))
+    nomes = {k: re.sub(r"[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F]", "", str(c.get("name") or "")).strip() for k, c in cats.items()}
+    for x in itens:
+        x["cat"] = nomes.get(x["cat"], "")
+    return itens[:80]
 

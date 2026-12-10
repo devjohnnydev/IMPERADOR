@@ -39,6 +39,7 @@ from urllib.parse import parse_qs, urlparse
 import auth
 import erp
 import musica
+import nota_leitura
 import storage
 from database import (
     calcular_resumo_financeiro_dre,
@@ -205,6 +206,12 @@ class ImperadorPythonHandler(BaseHTTPRequestHandler):
             return
 
         # Imagens enviadas pelo painel (no Railway ficam no banco, pois o disco é apagado a cada deploy)
+        # Fotos de notas fiscais: só para quem trabalha com o recebimento
+        if rota.startswith("/uploads/nota-"):
+            u = self._usuario()
+            if not (u and (auth.pode(u, "recebimento", "use") or auth.pode(u, "aprovacoes", "use") or auth.pode(u, "estoque", "view"))):
+                self._responder_json(403, {"ok": False, "error": "Sem permissão para ver esta nota."})
+                return
         if rota.startswith("/uploads/"):
             nome = rota[len("/uploads/"):]
             if re.fullmatch(r"[A-Za-z0-9_.-]{1,80}", nome or ""):
@@ -230,7 +237,7 @@ class ImperadorPythonHandler(BaseHTTPRequestHandler):
             estado = carregar_estado()
             chave = query.get("chave", [""])[0]
             if not chave or chave != (estado.get("tv") or {}).get("salonKey"):
-                self._responder_json(403, {"ok": False, "error": "Link da TV inválido. Peça o link novo no painel (Modo TV)."})
+                self._responder_json(403, {"ok": False, "error": "Link da TV inválido. Peça o link novo no painel (TV do salão)."})
                 return
             self._responder_json(200, {"ok": True, **musica.tv_salao(estado)})
             return
@@ -399,8 +406,11 @@ class ImperadorPythonHandler(BaseHTTPRequestHandler):
                 if not payload.get("chave") or payload.get("chave") != (estado.get("tv") or {}).get("salonKey"):
                     self._responder_json(403, {"ok": False, "error": "Link da TV inválido."})
                     return
+                antes = ((estado.get("tv") or {}).get("music") or {}).get("now") or {}
                 msg = musica.acao_proxima(estado, payload, {})
-                salvar_estado_completo(estado)
+                depois = ((estado.get("tv") or {}).get("music") or {}).get("now") or {}
+                if antes.get("id") != depois.get("id"):
+                    salvar_estado_completo(estado)
             self._responder_json(200, {"ok": True, "message": msg, **musica.tv_salao(estado)})
             return
 
@@ -438,6 +448,38 @@ class ImperadorPythonHandler(BaseHTTPRequestHandler):
         # Daqui para baixo é preciso estar logado
         if not user:
             self._negar(None)
+            return
+
+        # ---- Recebimento: ler a nota fiscal (foto/PDF pela IA, ou XML da NF-e) --
+        if rota == "/api/nota/ler":
+            if not auth.pode(user, "recebimento", "use"):
+                self._negar(user)
+                return
+            if not _limite_ok(self._ip(), "nota-ler", 12):
+                self._responder_json(429, {"ok": False, "error": "Muitas leituras seguidas. Aguarde um minuto."})
+                return
+            produtos = (carregar_estado().get("erp") or {}).get("products") or []
+            try:
+                lida = nota_leitura.ler(payload, produtos)  # fora do lock: a IA pode levar alguns segundos
+            except nota_leitura.ErroLeitura as exc:
+                self._responder_json(400, {"ok": False, "error": str(exc)})
+                return
+            # Guarda a foto/PDF/XML como anexo da nota
+            anexo = ""
+            try:
+                if payload.get("kind") == "xml":
+                    conteudo, mime, ext = str(payload.get("text") or "").encode("utf-8"), "application/xml", "xml"
+                else:
+                    m = re.match(r"^data:([\w/+.-]+);base64,(.+)$", str(payload.get("dataUrl") or ""), re.S)
+                    mime = m.group(1)
+                    conteudo = base64.b64decode(m.group(2), validate=False)
+                    ext = {"application/pdf": "pdf", "image/png": "png", "image/webp": "webp", "image/gif": "gif"}.get(mime, "jpg")
+                nome = f"nota-{datetime.now().strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:8]}.{ext}"
+                storage.store().media_gravar(nome, mime, conteudo)
+                anexo = f"/uploads/{nome}"
+            except Exception:
+                anexo = ""
+            self._responder_json(200, {"ok": True, "note": lida, "attachment": anexo})
             return
 
         if rota == "/api/change-password":
