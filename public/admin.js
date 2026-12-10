@@ -356,6 +356,10 @@ const ImperadorAdmin = (() => {
   function render() {
     if (!isLoggedIn()) return renderLogin();
     const onlyTv = can('tv') && allowedModules().length === 1;
+    if (onlyTv && (S().tv || {}).salonKey) {
+      location.replace('/?view=tv&chave=' + encodeURIComponent(S().tv.salonKey));
+      return '<div class="adm-empty-full"><p>Abrindo a TV do salão…</p></div>';
+    }
     const tvLive = can('tv') && (A().getUi().adminTab === 'tvlive' || onlyTv);
     document.body.classList.toggle('tv-mode', tvLive);
     if (tvLive) return renderTv();
@@ -657,11 +661,12 @@ const ImperadorAdmin = (() => {
     return `
       <div class="tv">
         <header class="tv-head">
-          <div class="tv-brand">${I('crown', 26)}<div><strong>${esc((st.settings || {}).brandName || 'Imperador')}</strong><small>Vendas de hoje · ao vivo</small></div></div>
+          <div class="tv-brand">${I('crown', 26)}<div><strong>${esc((st.settings || {}).brandName || 'Imperador')}</strong><small>Vendas de hoje · ao vivo · uso interno (não deixe na TV do salão)</small></div></div>
           <div class="tv-live"><span class="tv-dot"></span> AO VIVO · atualiza a cada 4 s</div>
           <div class="tv-clock" id="tvClock">${now.toLocaleTimeString('pt-BR')}</div>
           <div class="tv-actions">
             <button title="${tvSound ? 'Som ligado' : 'Som desligado'}" onclick="ImperadorAdmin.tvToggleSound()">${I(tvSound ? 'bell' : 'x-circle', 18)}</button>
+            ${tvCfg.salonKey ? `<a class="tv-salon-btn" title="Abrir a TV do salão (sem valores)" href="/?view=tv&chave=${encodeURIComponent(tvCfg.salonKey)}" target="_blank" rel="noopener">${I('monitor', 16)} TV do salão</a>` : ''}
             <button title="Tela cheia" onclick="ImperadorAdmin.tvFullscreen()">${I('external', 18)}</button>
             <button title="${onlyTv ? 'Sair' : 'Sair do Modo TV'}" onclick="${onlyTv ? 'ImperadorAdmin.logout()' : 'ImperadorAdmin.tvExit()'}">${I(onlyTv ? 'logout' : 'x', 18)}</button>
           </div>
@@ -785,31 +790,55 @@ const ImperadorAdmin = (() => {
 
   // Fila de músicas pedidas pelos clientes (clipes do YouTube na TV)
   function tvMusicCard(edit, use) {
-    const m = (S().tv || {}).music || {};
+    const tv = S().tv || {};
+    const m = tv.music || {};
     const on = m.enabled !== false;
     const q = m.queue || [];
+    const pend = m.pending || [];
     const likes = (x) => (x.likedBy || []).length;
-    const row = (x, label) => `<li>
+    const link = tv.salonKey ? `${location.origin}/?view=tv&chave=${encodeURIComponent(tv.salonKey)}` : '';
+    const btn = (cls, title, icon, action, txt = '') => `<button class="adm-btn adm-btn-sm ${cls}" title="${title}" onclick="${action}">${I(icon, 14)}${txt ? ' ' + txt : ''}</button>`;
+    const row = (x, kind) => `<li class="adm-music-${kind}">
       <img src="https://i.ytimg.com/vi/${esc(x.videoId)}/default.jpg" alt="" loading="lazy" />
-      <div><strong>${esc(x.title)}</strong><small>${label ? `<b>${label}</b> · ` : ''}${esc(x.name)}${x.table ? ` · ${esc(x.table)}` : ''} · ${I('heart', 12)} ${likes(x)}</small></div>
-      ${use ? `<button class="adm-icon-btn danger" title="${label ? 'Pular' : 'Tirar da fila'}" onclick="ImperadorAdmin.act('musica_remover',{id:${jsq(x.id)}},{close:false})">${I(label ? 'arrow-right' : 'trash', 15)}</button>` : ''}
+      <div><strong>${esc(x.title)}</strong><small>${kind === 'now' ? '<b>Tocando agora</b> · ' : kind === 'pend' ? '<b>Aguardando aprovação</b> · ' : ''}${esc(x.name)}${x.table ? ` · ${esc(x.table)}` : ''} · ${I('heart', 12)} ${likes(x)}</small></div>
+      ${use ? `<div class="adm-music-btns">
+        ${kind === 'pend' ? btn('adm-btn-primary', 'Aprovar: entra na fila', 'check', `ImperadorAdmin.act('musica_aprovar',{id:${jsq(x.id)}},{close:false})`, 'Aprovar') : ''}
+        ${kind === 'now' ? btn('adm-btn-ghost', 'Pular para a próxima', 'arrow-right', `ImperadorAdmin.act('musica_remover',{id:${jsq(x.id)}},{close:false})`, 'Pular') : ''}
+        ${kind === 'queue' ? btn('adm-btn-ghost', 'Tirar da fila', 'trash', `ImperadorAdmin.act('musica_remover',{id:${jsq(x.id)}},{close:false})`) : ''}
+        ${btn('adm-btn-danger', 'Cortar e bloquear (palavrão, conteúdo impróprio): não pode ser pedida de novo', 'x-circle', `ImperadorAdmin.act('musica_remover',{id:${jsq(x.id)},block:true},{close:false})`, kind === 'pend' ? 'Recusar' : 'Bloquear')}
+      </div>` : ''}
     </li>`;
     return `
+      <div class="adm-card adm-salon"><div class="adm-card-head"><h3>${I('monitor', 18)} TV do salão (para os clientes)</h3></div>
+        <p class="adm-muted-p">Abra este link no navegador da TV do salão. Ele mostra <strong>só</strong> o clipe, a fila com o nome de quem pediu, as promoções e o logo. <strong>Nenhum valor, venda ou dado da empresa aparece.</strong> Não precisa de login.</p>
+        ${link ? `<div class="adm-salon-link"><input readonly value="${esc(link)}" onclick="this.select()" />
+          <button class="adm-btn adm-btn-primary" onclick="navigator.clipboard&&navigator.clipboard.writeText(${jsq(link)});ImperadorApp._internal.showToast('Link da TV copiado.','emerald')">${I('copy', 15)} Copiar</button>
+          <a class="adm-btn adm-btn-ghost" href="${esc(link)}" target="_blank" rel="noopener">${I('external', 15)} Abrir</a></div>
+          ${edit ? `<button class="adm-link-btn" onclick="if(confirm('Criar um link novo? O link atual para de funcionar na TV.'))ImperadorAdmin.act('tv_link_novo',{},{close:false})">Gerar link novo (se o link vazou)</button>` : ''}`
+          : `<p class="adm-muted-p">Recarregue a página para gerar o link.</p>`}
+        <div class="adm-note">${I('info', 16)} <span>O <strong>Modo TV</strong> com vendas e valores é só para a gerência. Para a TV do salão, use sempre o link acima. Quem entra com o perfil <strong>TV / Monitor</strong> também cai direto na TV do salão.</span></div>
+      </div>
+
       <div class="adm-card adm-music"><div class="adm-card-head"><h3>${I('sparkles', 18)} Músicas pedidas pelos clientes</h3>
         <span class="adm-badge ${on ? 'ok' : ''}">${on ? 'Pedidos ligados' : 'Pausado'}</span></div>
-        <p class="adm-muted-p">O cliente toca em <strong>Pedir música</strong> no cardápio da mesa, busca o clipe no YouTube e entra na fila com o nome dele. A TV (Modo TV) toca a fila e mostra quem pediu; as músicas mais curtidas sobem.</p>
-        ${m.now || q.length ? `<ul class="adm-music-list">${m.now ? row(m.now, 'Tocando') : ''}${q.map(x => row(x, '')).join('')}</ul>`
-          : `<div class="adm-empty sm">${I('sparkles', 24)}<p>Nenhuma música na fila.</p></div>`}
+        <p class="adm-muted-p"><strong>Pular</strong> passa para a próxima. <strong>Bloquear</strong> corta a música na hora (ex.: palavrão) e ela não pode mais ser pedida.${m.requireApproval ? ' Com a aprovação ligada, nada toca sem você aprovar.' : ''}</p>
+        ${pend.length ? `<h4 class="adm-music-h">Para aprovar <span class="adm-badge warn">${pend.length}</span></h4><ul class="adm-music-list">${pend.map(x => row(x, 'pend')).join('')}</ul>` : ''}
+        ${m.now || q.length ? `<h4 class="adm-music-h">Na TV</h4><ul class="adm-music-list">${m.now ? row(m.now, 'now') : ''}${q.map(x => row(x, 'queue')).join('')}</ul>`
+          : !pend.length ? `<div class="adm-empty sm">${I('sparkles', 24)}<p>Nenhuma música na fila.</p></div>` : ''}
         ${use && (q.length || m.now) ? `<div class="adm-row-actions">
-          ${m.now ? `<button class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ImperadorAdmin.act('musica_proxima',{currentId:${jsq(m.now.id)}},{close:false})">${I('arrow-right', 14)} Pular a atual</button>` : ''}
           <button class="adm-btn adm-btn-ghost adm-btn-sm" onclick="if(confirm('Limpar toda a fila de músicas?'))ImperadorAdmin.act('musica_limpar',{all:true},{close:false})">${I('trash', 14)} Limpar fila</button></div>` : ''}
         ${edit ? `<div class="adm-section-title"><h4>Regras</h4></div>
           <label class="adm-check"><input type="checkbox" id="musOn" ${on ? 'checked' : ''} /> Clientes podem pedir músicas</label>
+          <label class="adm-check"><input type="checkbox" id="musAprov" ${m.requireApproval ? 'checked' : ''} /> <span><strong>Aprovar antes de tocar</strong>: os pedidos só entram na fila depois que alguém da equipe aprovar</span></label>
           <div class="adm-form-row">
             <label class="adm-field"><span>Músicas por pessoa na fila</span><input id="musMax" type="number" min="1" max="10" value="${Number(m.maxPerPerson) || 2}" /></label>
             <label class="adm-field"><span>Duração máxima (minutos)</span><input id="musMin" type="number" min="2" max="20" value="${Number(m.maxMinutes) || 8}" /></label>
           </div>
-          <button class="adm-btn adm-btn-primary" style="margin-top:12px" onclick="ImperadorAdmin.act('musica_config',{enabled:document.getElementById('musOn').checked,maxPerPerson:+document.getElementById('musMax').value,maxMinutes:+document.getElementById('musMin').value},{close:false})">${I('save', 16)} Salvar regras</button>` : ''}
+          <label class="adm-field"><span>Palavras proibidas no nome da música (separadas por vírgula)</span>
+            <textarea id="musWords" rows="3">${esc(m.blockedWords || '')}</textarea>
+            <small>Pedidos com essas palavras no título são recusados na hora. A letra do clipe não é verificada: para isso, use Bloquear ou a aprovação.</small></label>
+          <button class="adm-btn adm-btn-primary" style="margin-top:12px" onclick="ImperadorAdmin.act('musica_config',{enabled:document.getElementById('musOn').checked,requireApproval:document.getElementById('musAprov').checked,maxPerPerson:+document.getElementById('musMax').value,maxMinutes:+document.getElementById('musMin').value,blockedWords:document.getElementById('musWords').value},{close:false})">${I('save', 16)} Salvar regras</button>
+          ${(m.blocked || []).length ? `<p class="adm-muted-p" style="margin-top:12px">${(m.blocked || []).length} música(s) bloqueada(s). <button class="adm-link-btn" onclick="if(confirm('Liberar todas as músicas bloqueadas?'))ImperadorAdmin.act('musica_desbloquear',{all:true},{close:false})">Liberar todas</button></p>` : ''}` : ''}
       </div>`;
   }
   function tvPromoRows(edit) {
@@ -1777,11 +1806,13 @@ const ImperadorAdmin = (() => {
     const grupos = [...cats, semCat].map(c => ({
       c, itens: all.filter(i => (c.id === '_outros' ? !cats.some(x => x.id === i.categoryId) : i.categoryId === c.id) && match(i))
     })).filter(g => g.itens.length);
+    const catHidden = new Set(cats.filter(c => c.hiddenOnSite).map(c => c.id));
     const card = (i) => {
       const off = i.available === false;
+      const escondida = !off && catHidden.has(i.categoryId);
       return `<div class="adm-dish ${off ? 'off' : ''}">
         <button class="adm-dish-img" ${edit ? `onclick="ImperadorAdmin.trocarFoto(${jsq(i.id)})" title="Trocar foto"` : 'disabled'}>
-          ${i.image ? `<img src="${esc(i.image)}" alt="" loading="lazy" />` : `<span class="adm-dish-noimg">${I('image', 30)}</span>`}
+          ${i.image ? `<img src="${esc(i.image)}" alt="" loading="lazy" onerror="this.onerror=null;this.src='/img/logo-imperador-sm.webp';this.style.objectFit='contain';this.style.padding='18px'" />` : `<span class="adm-dish-noimg">${I('image', 30)}</span>`}
           ${edit ? `<span class="adm-dish-cam">${I('camera', 16)} Trocar foto</span>` : ''}
           ${i.soldOut && !off ? '<span class="adm-pill bad adm-dish-tag">Esgotado no estoque</span>' : ''}
         </button>
@@ -1796,7 +1827,7 @@ const ImperadorAdmin = (() => {
           ${edit ? `<label class="adm-switch" title="${off ? 'Desligado hoje' : 'Disponível hoje'}"><input type="checkbox" ${off ? '' : 'checked'} onchange="ImperadorAdmin.act('item_disponibilidade',{menuItemId:${jsq(i.id)},available:this.checked},{close:false})" /><span></span></label>`
             : `<span class="adm-pill ${off ? 'bad' : 'ok'}">${off ? 'Fora' : 'Hoje'}</span>`}
         </div>
-        <div class="adm-dish-state">${!(Number(i.price) > 0) ? '<b class="adm-dish-warn">Sem preço: não aparece para o cliente</b>' : off ? 'Fora do cardápio' : 'Aparece para o cliente'}
+        <div class="adm-dish-state">${!(Number(i.price) > 0) ? '<b class="adm-dish-warn">Sem preço: não aparece para o cliente</b>' : off ? 'Fora do cardápio' : escondida ? '<b class="adm-dish-warn">Categoria escondida do site</b>' : 'Aparece para o cliente'}
           ${editPrice ? `<button class="adm-dish-edit" onclick="ImperadorAdmin.editarItem(${jsq(i.id)})">${I('edit', 14)} Editar</button>` : ''}</div>
       </div>`;
     };
@@ -1814,6 +1845,8 @@ const ImperadorAdmin = (() => {
         ${editPrice ? `<button class="adm-btn adm-btn-primary" onclick="ImperadorAdmin.editarItem('')">${I('plus', 16)} Novo item</button>` : ''}
       </div>
       ${grupos.length ? grupos.map(g => `
+        ${g.c.hiddenOnSite && g.itens.some(i => i.available !== false) ? `<div class="adm-note adm-note-warn adm-dish-hidden">${I('eye-off', 16)} <span><strong>${esc(g.c.name)}</strong> está escondida do site: os itens ligados não aparecem na página inicial nem nas páginas do cardápio.</span>
+          ${edit ? `<button class="adm-btn adm-btn-primary adm-btn-sm" onclick="ImperadorAdmin.act('categoria_visivel',{id:${jsq(g.c.id)},visible:true},{close:false})">${I('eye', 14)} Mostrar no site</button>` : ''}</div>` : ''}
         <div class="adm-section-title adm-dish-cat"><h4>${esc(g.c.name)} <small>${g.itens.filter(i => i.available !== false).length}/${g.itens.length} ligados</small></h4>
           ${edit ? `<div class="adm-dish-bulk">
             <button class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ImperadorAdmin.act('itens_disponibilidade',{ids:${esc(JSON.stringify(g.itens.map(i => i.id)))},available:true},{close:false})">${I('check', 15)} Ligar todos</button>

@@ -300,7 +300,7 @@ const ImperadorApp = (() => {
     const params = new URLSearchParams(window.location.search);
     const viewParam = params.get('view');
     const mesaParam = params.get('mesa');
-    if (viewParam && ['home', 'menu', 'tablet', 'admin'].includes(viewParam)) {
+    if (viewParam && ['home', 'menu', 'tablet', 'admin', 'tv'].includes(viewParam)) {
       ui.viewMode = viewParam;
     }
     if (mesaParam) {
@@ -470,6 +470,8 @@ const ImperadorApp = (() => {
           ? window.ImperadorHome.renderPriceList()
           : window.ImperadorHome.renderHome();
       window.ImperadorHome.afterRenderHome();
+    } else if (ui.viewMode === 'tv') {
+      root.innerHTML = '';   // TV do salão: a tela é montada pelo musica.js
     } else if (ui.viewMode === 'menu') {
       root.innerHTML = renderDigitalMenu();
     } else if (ui.viewMode === 'tablet') {

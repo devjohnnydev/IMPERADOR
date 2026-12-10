@@ -225,6 +225,16 @@ class ImperadorPythonHandler(BaseHTTPRequestHandler):
             self._responder_json(200, {"ok": True, "music": musica.publico(carregar_estado())})
             return
 
+        # ---- TV do salão: link com chave, sem login e sem dados internos ----
+        if rota == "/api/tv/salao":
+            estado = carregar_estado()
+            chave = query.get("chave", [""])[0]
+            if not chave or chave != (estado.get("tv") or {}).get("salonKey"):
+                self._responder_json(403, {"ok": False, "error": "Link da TV inválido. Peça o link novo no painel (Modo TV)."})
+                return
+            self._responder_json(200, {"ok": True, **musica.tv_salao(estado)})
+            return
+
         if rota == "/api/music/search":
             if not _limite_ok(self._ip(), "musica-busca", 20):
                 self._responder_json(429, {"ok": False, "error": "Muitas buscas seguidas. Aguarde um instante."})
@@ -377,6 +387,21 @@ class ImperadorPythonHandler(BaseHTTPRequestHandler):
                 if qtd:
                     salvar_estado_completo(estado)
             self._responder_json(200, {"ok": True, "added": qtd})
+            return
+
+        # ---- TV do salão: avança a fila quando o clipe termina --------------
+        if rota == "/api/tv/salao/proxima":
+            if not _limite_ok(self._ip(), "tv-salao", 60):
+                self._responder_json(429, {"ok": False, "error": "Aguarde um instante."})
+                return
+            with _estado_lock:
+                estado = carregar_estado()
+                if not payload.get("chave") or payload.get("chave") != (estado.get("tv") or {}).get("salonKey"):
+                    self._responder_json(403, {"ok": False, "error": "Link da TV inválido."})
+                    return
+                msg = musica.acao_proxima(estado, payload, {})
+                salvar_estado_completo(estado)
+            self._responder_json(200, {"ok": True, "message": msg, **musica.tv_salao(estado)})
             return
 
         # ---- Fila de músicas: pedir e curtir (sem login) --------------------

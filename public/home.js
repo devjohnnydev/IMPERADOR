@@ -938,7 +938,7 @@ const ImperadorHome = (() => {
                 <input class="hma-mini" value="${esc(c.description || '')}" placeholder="Descrição da página" oninput="ImperadorHome.setCategoryField(${jsq(c.id)},'description',this.value)" />
               </div>
               <div class="hma-row-actions">
-                <label class="hma-toggle" style="margin:0"><input type="checkbox" ${c.hiddenOnSite ? '' : 'checked'} onchange="ImperadorHome.setCategoryField(${jsq(c.id)},'hiddenOnSite',!this.checked)" /><span>No site</span></label>
+                <label class="hma-toggle" style="margin:0"><input type="checkbox" ${c.hiddenOnSite ? '' : 'checked'} onchange="ImperadorHome.setCategoryField(${jsq(c.id)},'hiddenOnSite',!this.checked)" /><span>${c.hiddenOnSite ? 'Escondida do site' : 'No site'}</span></label>
                 <a class="btn-outline" style="text-decoration:none" href="#cardapio/${esc(c.id)}">👁️ Abrir</a>
               </div>
             </div>`).join('')}

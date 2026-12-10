@@ -165,6 +165,11 @@ def garantir_erp(estado: Dict) -> bool:
         alterou = True
     if _migrar_precos_zerados(estado):
         alterou = True
+    if _migrar_categorias_visiveis(estado):
+        alterou = True
+    if isinstance(estado.get("tv"), dict) and not estado["tv"].get("salonKey"):
+        musica.chave_tv(estado)
+        alterou = True
     return alterou
 
 
@@ -175,6 +180,20 @@ PRECOS_TABELA = {
     "imp-cerveja-lata": 6.0, "imp-corona": 10.0, "imp-heineken": 10.0, "imp-balde-cerveja": 55.0,
     "imp-rosh": 20.0, "imp-agua": 5.0, "imp-redbull": 12.0, "imp-monster": 10.0,
 }
+
+
+def _migrar_categorias_visiveis(estado: Dict) -> bool:
+    """Uma vez: categoria escondida do site que tem itens ligados volta a aparecer
+    (antes, ligar o item no Cardápio do dia não bastava e o cliente não via)."""
+    s = estado.setdefault("settings", {})
+    if s.get("catVisiveisV1"):
+        return False
+    s["catVisiveisV1"] = True
+    ativos = {i.get("categoryId") for i in estado.get("menuItems", []) or [] if i.get("available") is not False}
+    for c in estado.get("categories", []) or []:
+        if c.get("hiddenOnSite") and c.get("id") in ativos:
+            c["hiddenOnSite"] = False
+    return True
 
 
 def _migrar_precos_zerados(estado: Dict) -> bool:
@@ -887,7 +906,26 @@ def acao_item_disponibilidade(estado: Dict, p: Dict, user: Dict) -> str:
     if not item:
         raise ErroNegocio("Item não encontrado.")
     item["available"] = bool(p.get("available"))
+    if item["available"]:
+        _mostrar_categoria(estado, item.get("categoryId"))
     return f"“{item['name']}” {'voltou para o cardápio' if item['available'] else 'saiu do cardápio (não aparece no site, tablet nem chat)'}."
+
+
+def _mostrar_categoria(estado: Dict, cat_id: Any) -> bool:
+    """Ligar um item garante que a categoria dele aparece no site (não fica escondida)."""
+    for c in estado.get("categories", []) or []:
+        if c.get("id") == cat_id and c.get("hiddenOnSite"):
+            c["hiddenOnSite"] = False
+            return True
+    return False
+
+
+def acao_categoria_visivel(estado: Dict, p: Dict, user: Dict) -> str:
+    cat = next((c for c in estado.get("categories", []) or [] if c.get("id") == p.get("id")), None)
+    if not cat:
+        raise ErroNegocio("Categoria não encontrada.")
+    cat["hiddenOnSite"] = not bool(p.get("visible", True))
+    return f"“{cat.get('name')}” {'escondida do site' if cat['hiddenOnSite'] else 'aparece no site'}."
 
 
 def acao_itens_disponibilidade(estado: Dict, p: Dict, user: Dict) -> str:
@@ -901,6 +939,8 @@ def acao_itens_disponibilidade(estado: Dict, p: Dict, user: Dict) -> str:
         if item.get("id") in ids and (item.get("available") is not False) != valor:
             item["available"] = valor
             n += 1
+        if item.get("id") in ids and valor:
+            _mostrar_categoria(estado, item.get("categoryId"))
     return f"{n} item(ns) {'ligado(s)' if valor else 'desligado(s)'} no cardápio."
 
 
@@ -947,6 +987,8 @@ def acao_item_editar(estado: Dict, p: Dict, user: Dict) -> str:
     else:
         criado = False
     item.update(dados)
+    if item.get("available") is not False:
+        _mostrar_categoria(estado, cat)
     if antigo > preco:
         item["oldPrice"] = antigo
     else:
@@ -1350,6 +1392,7 @@ ACOES: Dict[str, Tuple[str, str, Callable]] = {
     "item_foto": ("produtos", "use", acao_item_foto),
     "item_editar": ("produtos", "edit", acao_item_editar),
     "item_preco": ("produtos", "edit", acao_item_preco),
+    "categoria_visivel": ("produtos", "use", acao_categoria_visivel),
     "item_do_produto": ("produtos", "edit", acao_item_do_produto),
     "inv_iniciar": ("estoque", "edit", acao_inv_iniciar),
     "inv_contar": ("estoque", "use", acao_inv_contar),
@@ -1361,6 +1404,9 @@ ACOES: Dict[str, Tuple[str, str, Callable]] = {
     "musica_remover": ("tv", "use", musica.acao_remover),
     "musica_limpar": ("tv", "use", musica.acao_limpar),
     "musica_config": ("tv", "edit", musica.acao_config),
+    "musica_aprovar": ("tv", "use", musica.acao_aprovar),
+    "musica_desbloquear": ("tv", "edit", musica.acao_desbloquear),
+    "tv_link_novo": ("tv", "edit", musica.acao_link_novo),
     "pc_status": ("estoque", "edit", acao_pc_status),
     "pc_excluir": ("estoque", "edit", acao_pc_excluir),
     "chat_responder": ("vendas", "use", acao_chat_responder),

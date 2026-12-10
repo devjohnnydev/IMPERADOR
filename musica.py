@@ -25,7 +25,9 @@ class ErroMusica(Exception):
     pass
 
 
-PADRAO = {"enabled": True, "maxPerPerson": 2, "maxMinutes": 8}
+PALAVRAS_PADRAO = ("porra, caralho, puta, puto, putaria, foda, foder, fodase, buceta, boceta, piroca, xoxota, "
+                   "arrombado, arrombada, cacete, merda, desgraça, vagabunda, safada, novinha, cu")
+PADRAO = {"enabled": True, "maxPerPerson": 2, "maxMinutes": 8, "requireApproval": False, "blockedWords": PALAVRAS_PADRAO}
 ID_VIDEO = re.compile(r"^[A-Za-z0-9_-]{11}$")
 ID_CLIENTE = re.compile(r"^[A-Za-z0-9_-]{8,40}$")
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"
@@ -49,7 +51,31 @@ def config(estado: Dict) -> Dict:
     m.setdefault("queue", [])
     m.setdefault("now", None)
     m.setdefault("history", [])
+    m.setdefault("pending", [])
+    m.setdefault("blocked", [])
     return m
+
+
+def chave_tv(estado: Dict) -> str:
+    """Chave do link da TV do salão (sem login). Gerada uma vez; pode ser trocada no painel."""
+    tv = estado.setdefault("tv", {})
+    if not re.fullmatch(r"[A-Za-z0-9_-]{16,64}", str(tv.get("salonKey") or "")):
+        tv["salonKey"] = secrets.token_urlsafe(18)
+    return tv["salonKey"]
+
+
+def _sem_acento(s: str) -> str:
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFD", str(s or "").lower()) if unicodedata.category(c) != "Mn")
+
+
+def palavra_proibida(texto: str, palavras: str) -> str:
+    alvo = _sem_acento(texto)
+    for p in str(palavras or "").split(","):
+        p = _sem_acento(p).strip()
+        if p and re.search(r"(?<![a-z0-9])" + re.escape(p) + r"(?![a-z0-9])", alvo):
+            return p
+    return ""
 
 
 # ---------------------------------------------------------------------------
@@ -170,6 +196,8 @@ def publico(estado: Dict) -> Dict:
         "now": _limpo(m.get("now")),
         "queue": [_limpo(x) for x in (m.get("queue") or [])][:40],
         "history": [_limpo(x) for x in (m.get("history") or [])][:5],
+        "requireApproval": bool(m.get("requireApproval")),
+        "pendingIds": [x.get("id") for x in (m.get("pending") or [])][:60],
     }
 
 
@@ -183,11 +211,14 @@ def pedir(estado: Dict, p: Dict, video: Dict) -> Dict:
     nome = _txt(p.get("name"), 30)
     if len(nome) < 2:
         raise ErroMusica("Diga seu nome para aparecer na TV.")
-    meus = [x for x in m["queue"] if x.get("cid") == cid]
+    if video["videoId"] in (m.get("blocked") or []) or palavra_proibida(
+            f"{video.get('title', '')} {video.get('author', '')}", m.get("blockedWords", PALAVRAS_PADRAO)):
+        raise ErroMusica("Essa música não está liberada aqui. Escolha outra, por favor.")
+    meus = [x for x in m["queue"] + m["pending"] if x.get("cid") == cid]
     limite = max(1, int(m.get("maxPerPerson") or 2))
     if len(meus) >= limite:
         raise ErroMusica(f"Você já tem {len(meus)} música(s) na fila. Espere tocar para pedir outra.")
-    todos = m["queue"] + ([m["now"]] if m.get("now") else [])
+    todos = m["queue"] + m["pending"] + ([m["now"]] if m.get("now") else [])
     if any(x.get("videoId") == video["videoId"] for x in todos):
         raise ErroMusica("Essa música já está na fila. Curta ela para subir!")
     if len(m["queue"]) >= 60:
@@ -201,6 +232,9 @@ def pedir(estado: Dict, p: Dict, video: Dict) -> Dict:
         "seconds": seg, "name": nome, "table": _txt(p.get("table"), 30), "cid": cid,
         "likedBy": [], "at": _agora(),
     }
+    if m.get("requireApproval"):
+        m["pending"].append(item)
+        return {"id": item["id"], "position": 0, "pending": True, "title": item["title"]}
     m["queue"].append(item)
     _ordenar(m)
     pos = next(i for i, x in enumerate(m["queue"]) if x["id"] == item["id"]) + 1
@@ -241,13 +275,45 @@ def acao_proxima(estado: Dict, p: Dict, user: Dict) -> str:
     return f"Tocando: {m['now']['title']}" if m["now"] else "Fila de músicas vazia."
 
 
+def _bloquear(m: Dict, item: Optional[Dict]) -> None:
+    if item and item.get("videoId") and item["videoId"] not in m["blocked"]:
+        m["blocked"] = ([item["videoId"]] + m["blocked"])[:500]
+
+
 def acao_remover(estado: Dict, p: Dict, user: Dict) -> str:
+    """Tira a música da fila (ou pula a que está tocando). Com block=True ela não pode ser pedida de novo."""
     m = config(estado)
+    bloquear = bool(p.get("block"))
     if m.get("now") and m["now"].get("id") == p.get("id"):
-        return acao_proxima(estado, {"currentId": p.get("id")}, user)
-    antes = len(m["queue"])
-    m["queue"] = [x for x in m["queue"] if x.get("id") != p.get("id")]
-    return "Música removida da fila." if len(m["queue"]) < antes else "Música não encontrada."
+        if bloquear:
+            _bloquear(m, m["now"])
+        msg = acao_proxima(estado, {"currentId": p.get("id")}, user)
+        return ("Música cortada e bloqueada. " if bloquear else "Música pulada. ") + msg
+    alvo = next((x for x in m["queue"] + m["pending"] if x.get("id") == p.get("id")), None)
+    if not alvo:
+        return "Música não encontrada (talvez já tenha tocado)."
+    if bloquear:
+        _bloquear(m, alvo)
+    m["queue"] = [x for x in m["queue"] if x.get("id") != alvo["id"]]
+    m["pending"] = [x for x in m["pending"] if x.get("id") != alvo["id"]]
+    return "Música recusada e bloqueada." if bloquear else "Música tirada da fila."
+
+
+def acao_aprovar(estado: Dict, p: Dict, user: Dict) -> str:
+    m = config(estado)
+    alvo = next((x for x in m["pending"] if x.get("id") == p.get("id")), None)
+    if not alvo:
+        return "Pedido não encontrado."
+    m["pending"] = [x for x in m["pending"] if x.get("id") != alvo["id"]]
+    m["queue"].append(alvo)
+    _ordenar(m)
+    return f"Aprovada: {alvo.get('title')}"
+
+
+def acao_desbloquear(estado: Dict, p: Dict, user: Dict) -> str:
+    m = config(estado)
+    m["blocked"] = [] if p.get("all") else [v for v in m["blocked"] if v != p.get("videoId")]
+    return "Bloqueios removidos."
 
 
 def acao_limpar(estado: Dict, p: Dict, user: Dict) -> str:
@@ -272,5 +338,41 @@ def acao_config(estado: Dict, p: Dict, user: Dict) -> str:
             m["maxMinutes"] = max(2, min(20, int(p.get("maxMinutes"))))
         except (TypeError, ValueError):
             pass
-    return "Pedidos de música ligados." if m["enabled"] else "Pedidos de música pausados."
+    if "requireApproval" in p:
+        m["requireApproval"] = bool(p.get("requireApproval"))
+        if not m["requireApproval"] and m["pending"]:  # desligou a aprovação: pendentes entram na fila
+            m["queue"] += m["pending"]
+            m["pending"] = []
+            _ordenar(m)
+    if "blockedWords" in p:
+        m["blockedWords"] = ", ".join(w.strip() for w in str(p.get("blockedWords") or "").replace("\n", ",").split(",") if w.strip())[:2000]
+    return "Regras de música salvas." if m["enabled"] else "Pedidos de música pausados."
+
+
+def acao_link_novo(estado: Dict, p: Dict, user: Dict) -> str:
+    estado.setdefault("tv", {})["salonKey"] = ""
+    chave_tv(estado)
+    return "Novo link da TV do salão criado. O link antigo parou de funcionar."
+
+
+def tv_salao(estado: Dict) -> Dict:
+    """Tudo o que a TV do salão pode mostrar: nada de valores ou dados internos."""
+    tv = estado.get("tv") if isinstance(estado.get("tv"), dict) else {}
+    s = estado.get("settings") or {}
+    call = tv.get("call") or None
+    if call and call.get("at"):
+        try:
+            idade = (datetime.now() - datetime.fromisoformat(str(call["at"]))).total_seconds()
+        except ValueError:
+            idade = 999
+        call = {k: call.get(k) for k in ("id", "name", "place", "message", "at")} if -120 < idade < 30 else None
+    else:
+        call = None
+    return {
+        "brandName": s.get("brandName") or "Imperador Lounge Bar",
+        "instagram": s.get("instagram") or "",
+        "promos": [x.get("text") for x in (tv.get("promos") or []) if x.get("active") is not False and x.get("text")][:10],
+        "call": call,
+        "music": publico(estado),
+    }
 

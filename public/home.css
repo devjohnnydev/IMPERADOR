@@ -867,3 +867,57 @@ body.menu-mode .imp-item-media .mn-stepper { position: absolute; right: 6px; bot
 .hma-off { opacity: .5; }
 .hma-gallery-item { position: relative; }
 .hma-gallery-vis { margin: 0 0 6px !important; }
+
+/* ==========================================================================
+   TV DO SALÃO (/?view=tv&chave=...) — só clipe, fila, promoções e logo
+   ========================================================================== */
+body.salon-mode { overflow: hidden; background: #0f0e0c; }
+body.salon-mode > *:not(#tvMusic):not(#modalContainer) { display: none !important; }
+#tvMusic.tvs {
+  position: fixed; inset: 0; width: auto; z-index: 10; display: grid; grid-template-columns: 1fr clamp(300px, 26vw, 520px);
+  background: #0f0e0c; border: 0;
+}
+.tvs .tvm-screen { aspect-ratio: auto; height: 100vh; height: 100dvh; background: #000; overflow: hidden; }
+.tvs-mark { position: absolute; top: 2.2vh; right: 1.6vw; height: clamp(34px, 6vh, 72px); width: auto; opacity: .82; pointer-events: none; z-index: 3;
+  filter: drop-shadow(0 2px 6px rgba(0,0,0,.6)); }
+.tvs .tvm-idle { gap: 2vh; }
+.tvs-idle-logo { width: min(46vw, 620px); height: auto; filter: drop-shadow(0 10px 40px rgba(201,162,78,.25)); }
+.tvs .tvm-idle strong { font-size: clamp(2rem, 4vw, 4.4rem); }
+.tvs .tvm-idle small { font-size: clamp(1rem, 1.5vw, 1.6rem); max-width: 40ch; }
+.tvs-lower { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; padding: 8vh 3vw 3.5vh; pointer-events: none;
+  background: linear-gradient(to top, rgba(0,0,0,.82), rgba(0,0,0,.45) 55%, transparent); display: grid; gap: .6vh; }
+.tvs-lower:empty { display: none; }
+.tvs-lower strong { font-family: 'Cormorant Garamond', Georgia, serif; font-weight: 500; font-size: clamp(1.4rem, 2.4vw, 3rem); line-height: 1.1; color: #fff;
+  max-width: 70%; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; text-shadow: 0 2px 12px rgba(0,0,0,.6); }
+.tvs-by { display: flex; align-items: center; gap: 18px; color: #ddd3c2; font-size: clamp(1rem, 1.4vw, 1.6rem); }
+.tvs-by b { color: #fff; font-weight: 500; }
+.tvs-side { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid rgba(236,228,214,.11); background: #12110f; }
+.tvs-brand { display: flex; align-items: center; gap: 14px; padding: 3vh 1.6vw 2.4vh; border-bottom: 1px solid rgba(236,228,214,.11); }
+.tvs-brand img { width: clamp(90px, 8vw, 150px); height: auto; }
+.tvs-brand strong { display: block; font-family: 'Cormorant Garamond', Georgia, serif; font-weight: 500; font-size: clamp(1.1rem, 1.4vw, 1.7rem); line-height: 1.1; color: #ece4d6; }
+.tvs-brand small { display: block; color: #c9a24e; font-size: clamp(.85rem, .95vw, 1.1rem); margin-top: 4px; }
+.tvs .tvm-info { padding: 2.4vh 1.6vw; }
+.tvs-promo { margin-top: auto; padding: 1.8vh 0 0; border-top: 1px solid rgba(236,228,214,.11); }
+.tvs-promo p { margin: .8vh 0 0; font-size: clamp(1rem, 1.25vw, 1.5rem); color: #ece4d6; line-height: 1.35; }
+.tvs .tvm-next { flex: 0 1 auto; }
+.tvs .tvm-cta { margin-top: 1.6vh; }
+.tvs-error { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 24px; text-align: center; background: #0f0e0c; color: #a39a8b; font-size: 1.3rem; padding: 20px; }
+.tvs-error img { width: min(60vw, 520px); }
+#tvsCall .tv-call { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: rgba(0,0,0,.7); }
+#tvsCall .tv-call-box { text-align: center; padding: 5vh 5vw; background: #12110f; border: 1px solid rgba(201,162,78,.5); color: #ece4d6; }
+#tvsCall .tv-call-box h2 { font-family: 'Cormorant Garamond', Georgia, serif; font-weight: 500; font-size: clamp(2.4rem, 5vw, 5rem); margin: 1vh 0; }
+#tvsCall .tv-call-icon { color: #c9a24e; }
+@media (max-width: 900px) { #tvMusic.tvs { grid-template-columns: 1fr; grid-template-rows: auto 1fr; overflow-y: auto; } .tvs .tvm-screen { height: auto; aspect-ratio: 16/9; } }
+
+/* Painel: link da TV do salão e moderação das músicas */
+.adm-salon { margin-top: 16px; }
+.adm-salon-link { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 6px; }
+.adm-salon-link input { flex: 1; min-width: 220px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--adm-line, rgba(255,255,255,.14)); background: rgba(0,0,0,.25); color: var(--adm-text, #fff); font: inherit; font-size: .85rem; }
+.adm-link-btn { background: none; border: 0; padding: 4px 0; color: var(--adm-accent, #e2b65a); text-decoration: underline; cursor: pointer; font: inherit; font-size: .85rem; }
+.adm-music-h { display: flex; align-items: center; gap: 8px; margin: 14px 0 4px; font-size: .85rem; color: var(--adm-muted); }
+.adm-music-btns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.adm-music-list li.adm-music-now { background: rgba(226,182,90,.07); border-radius: 8px; padding-left: 6px; }
+.adm-music-list li.adm-music-pend { background: rgba(251,191,36,.07); border-radius: 8px; padding-left: 6px; }
+.adm-music textarea { width: 100%; }
+.tv-salon-btn { display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; height: 40px; border-radius: 10px; text-decoration: none; font-weight: 600; font-size: .85rem;
+  color: var(--adm-accent, #e2b65a); border: 1px solid rgba(226,182,90,.4); }

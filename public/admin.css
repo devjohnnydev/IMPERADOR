@@ -714,3 +714,5 @@ body.tablet-mode .ch-fabs { display: none; }
 .adm-note-warn { background: rgba(248,113,113,.08); border-color: rgba(248,113,113,.35); color: #fecaca; margin-bottom: 10px; }
 .adm-ie-prices, .adm-form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 @media (max-width: 520px) { .adm-ie-prices, .adm-form-row { grid-template-columns: 1fr; } }
+.adm-dish-hidden { align-items: center; margin-top: 18px; }
+.adm-dish-hidden span { flex: 1; }
