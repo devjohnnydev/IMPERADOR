@@ -638,13 +638,16 @@ const ImperadorAdmin = (() => {
     const likes = (x) => (x.likedBy || []).length;
     const link = tv.salonKey ? `${location.origin}/?view=tv&chave=${encodeURIComponent(tv.salonKey)}` : '';
     const btn = (cls, title, icon, action, txt = '') => `<button class="adm-btn adm-btn-sm ${cls}" title="${title}" onclick="${action}">${I(icon, 14)}${txt ? ' ' + txt : ''}</button>`;
-    const row = (x, kind) => `<li class="adm-music-${kind}">
+    const seq = m.playlist || [];
+    const row = (x, kind, idx) => `<li class="adm-music-${kind}">
       <img src="https://i.ytimg.com/vi/${esc(x.videoId)}/default.jpg" alt="" loading="lazy" />
       <div><strong>${esc(x.title)}</strong><small>${kind === 'now' ? '<b>Tocando agora</b> · ' : kind === 'pend' ? '<b>Aguardando aprovação</b> · ' : ''}${esc(x.name)}${x.table ? ` · ${esc(x.table)}` : ''} · ${I('heart', 12)} ${likes(x)}</small></div>
       ${use ? `<div class="adm-music-btns">
         ${kind === 'pend' ? btn('adm-btn-primary', 'Aprovar: entra na fila', 'check', `ImperadorAdmin.act('musica_aprovar',{id:${jsq(x.id)}},{close:false})`, 'Aprovar') : ''}
-        ${kind === 'now' ? btn('adm-btn-ghost', 'Pular para a próxima', 'arrow-right', `ImperadorAdmin.act('musica_remover',{id:${jsq(x.id)}},{close:false})`, 'Pular') : ''}
-        ${kind === 'queue' ? btn('adm-btn-ghost', 'Tirar da fila', 'trash', `ImperadorAdmin.act('musica_remover',{id:${jsq(x.id)}},{close:false})`) : ''}
+        ${kind === 'now' ? btn('adm-btn-ghost', 'Pular para a próxima', 'send', `ImperadorAdmin.act('musica_remover',{id:${jsq(x.id)}},{close:false})`, 'Pular') : ''}
+        ${kind === 'queue' ? btn('adm-btn-primary', 'Cortar a atual e tocar esta agora', 'bolt', `ImperadorAdmin.act('musica_tocar_agora',{id:${jsq(x.id)}},{close:false})`, 'Tocar agora') : ''}
+        ${kind === 'queue' && idx > 0 ? btn('adm-btn-ghost', 'Passar na frente: vira a próxima da fila', 'layers', `ImperadorAdmin.act('musica_frente',{id:${jsq(x.id)}},{close:false})`, 'Na frente') : ''}
+        ${kind === 'queue' ? btn('adm-btn-ghost', 'Cancelar: tirar da fila', 'trash', `ImperadorAdmin.act('musica_remover',{id:${jsq(x.id)}},{close:false})`, 'Cancelar') : ''}
         ${btn('adm-btn-danger', 'Cortar e bloquear (palavrão, conteúdo impróprio): não pode ser pedida de novo', 'x-circle', `ImperadorAdmin.act('musica_remover',{id:${jsq(x.id)},block:true},{close:false})`, kind === 'pend' ? 'Recusar' : 'Bloquear')}
       </div>` : ''}
     </li>`;
@@ -654,36 +657,94 @@ const ImperadorAdmin = (() => {
         ${link ? `<div class="adm-salon-link"><input readonly value="${esc(link)}" onclick="this.select()" />
           <button class="adm-btn adm-btn-primary" onclick="navigator.clipboard&&navigator.clipboard.writeText(${jsq(link)});ImperadorApp._internal.showToast('Link da TV copiado.','emerald')">${I('copy', 15)} Copiar</button>
           <a class="adm-btn adm-btn-ghost" href="${esc(link)}" target="_blank" rel="noopener">${I('external', 15)} Abrir</a></div>
-          ${edit ? `<button class="adm-link-btn" onclick="if(confirm('Criar um link novo? O link atual para de funcionar na TV.'))ImperadorAdmin.act('tv_link_novo',{},{close:false})">Gerar link novo (se o link vazou)</button>` : ''}`
+          ${edit ? `<button class="adm-link-btn" onclick="ImperadorUI.ask('Criar um link novo? O link atual para de funcionar na TV.').then(function(ok){if(ok){ImperadorAdmin.act('tv_link_novo',{},{close:false})}})">Gerar link novo (se o link vazou)</button>` : ''}`
           : `<p class="adm-muted-p">Recarregue a página para gerar o link.</p>`}
-        <div class="adm-note">${I('info', 16)} <span><strong>Várias TVs:</strong> abra o mesmo link em quantas TVs quiser. Todas tocam o mesmo clipe, no mesmo ponto, e a fila anda junto. Quem entra com o perfil <strong>TV / Monitor</strong> cai direto na TV do salão.</span></div>
+        <div class="adm-note">${I('info', 16)} <span><strong>Várias TVs:</strong> abra o mesmo link em quantas TVs quiser. Todas tocam o mesmo clipe, no mesmo ponto, e a fila anda junto. Na TV, toque na tela (ou aperte F no teclado) para <strong>tela cheia</strong>. Quem entra com o perfil <strong>TV do salão</strong> cai direto nela.</span></div>
       </div>
 
       <div class="adm-card adm-music"><div class="adm-card-head"><h3>${I('sparkles', 18)} Músicas pedidas pelos clientes</h3>
         <span class="adm-badge ${on ? 'ok' : ''}">${on ? 'Pedidos ligados' : 'Pausado'}</span></div>
         <p class="adm-muted-p"><strong>Pular</strong> passa para a próxima. <strong>Bloquear</strong> corta a música na hora (ex.: palavrão) e ela não pode mais ser pedida.${m.requireApproval ? ' Com a aprovação ligada, nada toca sem você aprovar.' : ''}</p>
         ${pend.length ? `<h4 class="adm-music-h">Para aprovar <span class="adm-badge warn">${pend.length}</span></h4><ul class="adm-music-list">${pend.map(x => row(x, 'pend')).join('')}</ul>` : ''}
-        ${m.now || q.length ? `<h4 class="adm-music-h">Na TV</h4><ul class="adm-music-list">${m.now ? row(m.now, 'now') : ''}${q.map(x => row(x, 'queue')).join('')}</ul>`
+        ${m.now || q.length ? `<h4 class="adm-music-h">Na TV</h4><ul class="adm-music-list">${m.now ? row(m.now, 'now') : ''}${q.map((x, i) => row(x, 'queue', i)).join('')}</ul>`
           : !pend.length ? `<div class="adm-empty sm">${I('sparkles', 24)}<p>Nenhuma música na fila.</p></div>` : ''}
         ${use && (q.length || m.now) ? `<div class="adm-row-actions">
-          <button class="adm-btn adm-btn-ghost adm-btn-sm" onclick="if(confirm('Limpar toda a fila de músicas?'))ImperadorAdmin.act('musica_limpar',{all:true},{close:false})">${I('trash', 14)} Limpar fila</button></div>` : ''}
+          <button class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ImperadorUI.ask('Limpar toda a fila de músicas?').then(function(ok){if(ok){ImperadorAdmin.act('musica_limpar',{all:true},{close:false})}})">${I('trash', 14)} Limpar fila</button></div>` : ''}
+        ${use ? `<div class="adm-section-title"><h4>Colocar música</h4></div>
+          <form class="adm-mus-search" onsubmit="event.preventDefault();ImperadorAdmin.musAdmSearch()">
+            <input id="musAdmQ" value="${esc(musAdm.q)}" placeholder="Música, artista ou link do YouTube" />
+            <button class="adm-btn adm-btn-primary">${I('search', 15)} Buscar</button>
+          </form>
+          ${musAdm.busy ? '<p class="adm-muted-p">Buscando…</p>' : musAdm.error ? `<p class="adm-muted-p bad">${esc(musAdm.error)}</p>` : ''}
+          ${musAdm.results.length ? `<ul class="adm-music-list adm-mus-res">${musAdm.results.map((r, i) => `<li>
+            <img src="https://i.ytimg.com/vi/${esc(r.videoId)}/default.jpg" alt="" loading="lazy" />
+            <div><strong>${esc(r.title)}</strong><small>${esc(r.author || '')}${r.seconds ? ` · ${Math.floor(r.seconds / 60)}:${String(r.seconds % 60).padStart(2, '0')}` : ''}</small></div>
+            <div class="adm-music-btns">
+              ${btn('adm-btn-ghost', 'Entra na fila agora (no fim)', 'plus', `ImperadorAdmin.musAdmAdd(${i},'fila')`, 'Fila')}
+              ${btn('adm-btn-ghost', 'Entra como a próxima da fila', 'layers', `ImperadorAdmin.musAdmAdd(${i},'frente')`, 'Próxima')}
+              ${btn('adm-btn-primary', 'Guardar na sequência da casa (toca quando a fila acaba)', 'save', `ImperadorAdmin.musAdmAdd(${i},'seq')`, 'Sequência')}
+            </div></li>`).join('')}</ul>` : ''}
+
+          <div class="adm-section-title"><h4>Sequência da casa <small class="adm-muted-p">${seq.length} música(s)</small></h4>
+            ${seq.length ? `<button class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ImperadorUI.ask('Apagar toda a sequência da casa?').then(function(ok){if(ok){ImperadorAdmin.act('musica_sequencia',{op:'clear'},{close:false})}})">${I('trash', 14)} Apagar</button>` : ''}</div>
+          <p class="adm-muted-p">Quando ninguém pediu música, a TV toca esta lista em ordem e repete. Use a busca acima e toque em <strong>Sequência</strong> para montar.</p>
+          ${seq.length ? `<ol class="adm-music-list adm-mus-seq">${seq.map((x, i) => `<li>
+            <span class="adm-mus-n">${i + 1}</span>
+            <img src="https://i.ytimg.com/vi/${esc(x.videoId)}/default.jpg" alt="" loading="lazy" />
+            <div><strong>${esc(x.title)}</strong><small>${esc(x.author || '')}</small></div>
+            <div class="adm-music-btns">
+              ${i > 0 ? `<button class="adm-btn adm-btn-sm adm-btn-ghost" title="Subir" onclick="ImperadorAdmin.act('musica_sequencia',{op:'up',id:${jsq(x.id)}},{close:false})">↑</button>` : ''}
+              ${i < seq.length - 1 ? `<button class="adm-btn adm-btn-sm adm-btn-ghost" title="Descer" onclick="ImperadorAdmin.act('musica_sequencia',{op:'down',id:${jsq(x.id)}},{close:false})">↓</button>` : ''}
+              ${btn('adm-btn-ghost', 'Tirar da sequência', 'trash', `ImperadorAdmin.act('musica_sequencia',{op:'del',id:${jsq(x.id)}},{close:false})`)}
+            </div></li>`).join('')}</ol>` : `<div class="adm-empty sm">${I('sparkles', 24)}<p>Sequência vazia${m.autoplay !== false && (m.library || []).length ? ': a TV toca as músicas já pedidas.' : '.'}</p></div>`}` : ''}
         <div class="adm-note">${I('sparkles', 16)} <span><strong>${(m.library || []).length} música(s) guardada(s)</strong>: tudo o que os clientes pediram fica salvo no banco${m.autoplay !== false ? ' e volta a tocar quando a fila acaba' : ''}. Bloquear uma música também tira ela daqui.</span>
-          ${use && (m.library || []).length ? `<button class="adm-btn adm-btn-ghost adm-btn-sm" onclick="if(confirm('Apagar todas as músicas guardadas?'))ImperadorAdmin.act('musica_biblioteca',{all:true},{close:false})">${I('trash', 14)} Apagar</button>` : ''}</div>
+          ${use && (m.library || []).length ? `<button class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ImperadorUI.ask('Apagar todas as músicas guardadas?').then(function(ok){if(ok){ImperadorAdmin.act('musica_biblioteca',{all:true},{close:false})}})">${I('trash', 14)} Apagar</button>` : ''}</div>
         ${edit ? `<div class="adm-section-title"><h4>Regras</h4></div>
           <label class="adm-check"><input type="checkbox" id="musOn" ${on ? 'checked' : ''} /> Clientes podem pedir músicas</label>
-          <label class="adm-check"><input type="checkbox" id="musAuto" ${m.autoplay !== false ? 'checked' : ''} /> <span><strong>Quando a fila acabar</strong>, a TV toca as músicas já pedidas (“Seleção da casa”) até alguém pedir outra</span></label>
+          <label class="adm-check"><input type="checkbox" id="musAuto" ${m.autoplay !== false ? 'checked' : ''} /> <span><strong>Sequência vazia:</strong> tocar as músicas já pedidas pelos clientes até alguém pedir outra</span></label>
           <label class="adm-check"><input type="checkbox" id="musAprov" ${m.requireApproval ? 'checked' : ''} /> <span><strong>Aprovar antes de tocar</strong>: os pedidos só entram na fila depois que alguém da equipe aprovar</span></label>
           <div class="adm-form-row">
             <label class="adm-field"><span>Músicas por pessoa na fila</span><input id="musMax" type="number" min="1" max="10" value="${Number(m.maxPerPerson) || 2}" /></label>
             <label class="adm-field"><span>Duração máxima (minutos)</span><input id="musMin" type="number" min="2" max="20" value="${Number(m.maxMinutes) || 8}" /></label>
+            <label class="adm-field"><span>Espera entre pedidos (minutos)</span><input id="musCool" type="number" min="0" max="60" value="${m.cooldownMinutes == null ? 5 : Number(m.cooldownMinutes)}" /><small>O mesmo cliente só pede outra depois desse tempo. 0 = sem espera.</small></label>
           </div>
           <label class="adm-field"><span>Palavras proibidas no nome da música (separadas por vírgula)</span>
             <textarea id="musWords" rows="3">${esc(m.blockedWords || '')}</textarea>
             <small>Pedidos com essas palavras no título são recusados na hora. A letra do clipe não é verificada: para isso, use Bloquear ou a aprovação.</small></label>
-          <button class="adm-btn adm-btn-primary" style="margin-top:12px" onclick="ImperadorAdmin.act('musica_config',{enabled:document.getElementById('musOn').checked,requireApproval:document.getElementById('musAprov').checked,autoplay:document.getElementById('musAuto').checked,maxPerPerson:+document.getElementById('musMax').value,maxMinutes:+document.getElementById('musMin').value,blockedWords:document.getElementById('musWords').value},{close:false})">${I('save', 16)} Salvar regras</button>
-          ${(m.blocked || []).length ? `<p class="adm-muted-p" style="margin-top:12px">${(m.blocked || []).length} música(s) bloqueada(s). <button class="adm-link-btn" onclick="if(confirm('Liberar todas as músicas bloqueadas?'))ImperadorAdmin.act('musica_desbloquear',{all:true},{close:false})">Liberar todas</button></p>` : ''}` : ''}
+          <button class="adm-btn adm-btn-primary" style="margin-top:12px" onclick="ImperadorAdmin.act('musica_config',{enabled:document.getElementById('musOn').checked,requireApproval:document.getElementById('musAprov').checked,autoplay:document.getElementById('musAuto').checked,maxPerPerson:+document.getElementById('musMax').value,maxMinutes:+document.getElementById('musMin').value,cooldownMinutes:+document.getElementById('musCool').value,blockedWords:document.getElementById('musWords').value},{close:false})">${I('save', 16)} Salvar regras</button>
+          ${(m.blocked || []).length ? `<p class="adm-muted-p" style="margin-top:12px">${(m.blocked || []).length} música(s) bloqueada(s). <button class="adm-link-btn" onclick="ImperadorUI.ask('Liberar todas as músicas bloqueadas?').then(function(ok){if(ok){ImperadorAdmin.act('musica_desbloquear',{all:true},{close:false})}})">Liberar todas</button></p>` : ''}` : ''}
       </div>`;
   }
+  // Busca de músicas pelo painel (para a fila ou para a sequência da casa)
+  const musAdm = { q: '', results: [], busy: false, error: '' };
+  function musAdmRefresh() { rerender(); setTimeout(() => { const el = document.getElementById('musAdmQ'); if (el && musAdm.focus) { el.focus(); musAdm.focus = false; } }, 0); }
+  async function musAdmSearch() {
+    const q = ((document.getElementById('musAdmQ') || {}).value || '').trim();
+    musAdm.q = q; musAdm.error = '';
+    if (!q) return;
+    musAdm.busy = true; musAdm.results = []; musAdmRefresh();
+    try {
+      if (/youtu\.?be|^[A-Za-z0-9_-]{11}$/.test(q)) {
+        const d = await (await fetch('/api/music/info?url=' + encodeURIComponent(q))).json();
+        if (!d.ok) throw new Error(d.error || 'Link inválido.');
+        musAdm.results = [d.video];
+      } else {
+        const d = await (await fetch('/api/music/search?q=' + encodeURIComponent(q))).json();
+        if (!d.ok) throw new Error(d.error || 'Falha na busca.');
+        musAdm.results = d.results || [];
+        if (!musAdm.results.length) musAdm.error = 'Nada encontrado. Tente outro nome ou cole o link.';
+      }
+    } catch (e) { musAdm.error = e.message; }
+    musAdm.busy = false; musAdmRefresh();
+  }
+  function musAdmAdd(i, dest) {
+    const r = musAdm.results[i];
+    if (!r) return;
+    const v = { videoId: r.videoId, title: r.title, author: r.author || '', seconds: r.seconds || 0 };
+    if (dest === 'seq') act('musica_sequencia', Object.assign({ op: 'add' }, v), { close: false });
+    else act('musica_adicionar', Object.assign({ front: dest === 'frente' }, v), { close: false });
+  }
+
   function tvPromoRows(edit) {
     if (!tvPromosDraft.length) return `<div class="adm-empty sm">${I('sparkles', 24)}<p>Nenhuma promoção cadastrada.</p></div>`;
     return `<ul class="adm-promo-list">${tvPromosDraft.map((p, i) => `<li class="${p.active === false ? 'off' : ''}">
@@ -971,7 +1032,7 @@ const ImperadorAdmin = (() => {
     document.getElementById('rcRows').innerHTML = receiptRows();
     document.getElementById('rcSummary').innerHTML = receiptSummary();
   }
-  function deleteReceipt(id) { if (confirm('Excluir esta nota pendente?')) act('nota_excluir', { id }); }
+  async function deleteReceipt(id) { if (await ImperadorUI.ask('Excluir esta nota pendente?')) act('nota_excluir', { id }); }
 
   function receiptDetail(n, withCompare) {
     const pm = productMap();
@@ -1201,11 +1262,11 @@ const ImperadorAdmin = (() => {
           <td>${pill[r.state]}</td></tr>`).join('')}</tbody></table></div>`
         : `<div class="adm-empty">${I('box', 30)}<p>Nenhum produto ativo.</p></div>`}</div>`;
   }
-  function safetyApplyAll() {
+  async function safetyApplyAll() {
     const { days, rows } = safetyData();
     const items = rows.filter(r => r.sug > 0 && r.sug !== r.min).map(r => ({ id: r.p.id, minStock: r.sug }));
     if (!items.length) return;
-    if (!confirm(`Trocar o mínimo de ${items.length} produto(s) pela sugestão (${days} dias de consumo)?`)) return;
+    if (!(await ImperadorUI.ask(`Trocar o mínimo de ${items.length} produto(s) pela sugestão (${days} dias de consumo)?`))) return;
     act('estoque_seguranca', { items }, { close: false });
   }
 
@@ -1294,7 +1355,7 @@ const ImperadorAdmin = (() => {
         <div class="adm-section-title"><h4>Itens</h4><button class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ImperadorAdmin.poRowAdd()">${I('plus', 15)} Item</button></div>
         <div id="poRows">${poRows()}</div>
         <label class="adm-field"><span>Observações para o fornecedor</span><textarea rows="2" oninput="ImperadorAdmin.poSet('notes',this.value)" placeholder="Ex.: entregar até 16h, pagamento em boleto 28 dias">${esc(poDraft.notes)}</textarea></label>`,
-      footer: `${pc ? `<button class="adm-btn adm-btn-danger-ghost" onclick="if(confirm('Excluir este rascunho?')) ImperadorAdmin.act('pc_excluir',{id:${jsq(pc.id)}})">${I('trash', 16)} Excluir</button><span class="gm-foot-space"></span>` : ''}
+      footer: `${pc ? `<button class="adm-btn adm-btn-danger-ghost" onclick="ImperadorUI.ask('Excluir este rascunho?').then(function(ok){if(ok){ImperadorAdmin.act('pc_excluir',{id:${jsq(pc.id)}})}})">${I('trash', 16)} Excluir</button><span class="gm-foot-space"></span>` : ''}
         <button class="adm-btn adm-btn-ghost" onclick="ImperadorAdmin.closeModal()">Cancelar</button>
         <button class="adm-btn adm-btn-primary" onclick="ImperadorAdmin.savePO()">${I('save', 16)} Salvar pedido</button>`
     });
@@ -1384,7 +1445,7 @@ const ImperadorAdmin = (() => {
         </div>` : `<div class="adm-send-row"><button class="adm-btn adm-btn-ghost" onclick="ImperadorAdmin.printPO(${jsq(pc.id)})">${I('printer', 16)} Imprimir / PDF</button></div>`}
         ${pc.status === 'enviado' ? `<div class="adm-note">${I('info', 16)} Quando a mercadoria chegar, o conferente lança a nota em Recebimento e escolhe este pedido — ao aprovar, ele fica como recebido.</div>` : ''}`,
       footer: `${edit && pc.status === 'rascunho' ? `<button class="adm-btn adm-btn-ghost" onclick="ImperadorAdmin.openPO(${jsq(pc.id)})">${I('edit', 16)} Editar</button>` : ''}
-        ${edit && pc.status !== 'cancelado' && pc.status !== 'recebido' ? `<button class="adm-btn adm-btn-danger-ghost" onclick="if(confirm('Cancelar este pedido?')) ImperadorAdmin.act('pc_status',{id:${jsq(pc.id)},status:'cancelado'})">${I('x-circle', 16)} Cancelar pedido</button>` : ''}
+        ${edit && pc.status !== 'cancelado' && pc.status !== 'recebido' ? `<button class="adm-btn adm-btn-danger-ghost" onclick="ImperadorUI.ask('Cancelar este pedido?').then(function(ok){if(ok){ImperadorAdmin.act('pc_status',{id:${jsq(pc.id)},status:'cancelado'})}})">${I('x-circle', 16)} Cancelar pedido</button>` : ''}
         <span class="gm-foot-space"></span>
         ${edit && pc.status === 'rascunho' ? `<button class="adm-btn adm-btn-primary" onclick="ImperadorAdmin.act('pc_status',{id:${jsq(pc.id)},status:'enviado'})">${I('check', 16)} Marcar como enviado</button>` : ''}
         ${edit && pc.status === 'enviado' ? `<button class="adm-btn adm-btn-ghost" onclick="ImperadorAdmin.act('pc_status',{id:${jsq(pc.id)},status:'recebido'})">${I('check-circle', 16)} Marcar como recebido</button>` : ''}
@@ -1465,7 +1526,7 @@ const ImperadorAdmin = (() => {
     return `
       <div class="adm-tv-cta"><div>${I('clipboard-check', 22)}<div><strong>Inventário (contagem física)</strong>
         <small>Ao iniciar, o sistema registra o saldo de cada produto. A equipe conta o depósito, o bar e o que está aberto para uso; ao finalizar, as diferenças viram ajustes no estoque com o valor apurado.</small></div></div>
-        ${edit ? `<button class="adm-btn adm-btn-primary" onclick="if(confirm('Iniciar um novo inventário agora?')) ImperadorAdmin.act('inv_iniciar',{},{close:false})">${I('plus', 16)} Iniciar inventário</button>` : ''}</div>
+        ${edit ? `<button class="adm-btn adm-btn-primary" onclick="ImperadorUI.ask('Iniciar um novo inventário agora?').then(function(ok){if(ok){ImperadorAdmin.act('inv_iniciar',{},{close:false})}})">${I('plus', 16)} Iniciar inventário</button>` : ''}</div>
       ${generalReport()}
       <div class="adm-section-title"><h4>Inventários anteriores</h4></div>
       <div class="adm-card adm-card-flush">${invs.length ? `<div class="adm-table-wrap"><table class="adm-table">
@@ -1519,7 +1580,7 @@ const ImperadorAdmin = (() => {
           return `<tr><td><strong>${esc(it.name)}</strong><small>${esc(it.category || '')}</small></td>${cells}<td class="r ${dv < 0 ? 'bad' : dv > 0 ? 'ok' : ''}" id="invDiff_${esc(it.productId)}">${dv ? brl(dv) : '—'}</td></tr>`;
         }).join('')}</tbody></table></div></div>
       <div class="adm-toolbar">
-        ${edit ? `<button class="adm-btn adm-btn-danger-ghost" onclick="if(confirm('Cancelar o inventário? Nada será ajustado.')) ImperadorAdmin.act('inv_cancelar',{id:${jsq(inv.id)}},{close:false})">${I('x-circle', 16)} Cancelar inventário</button>` : '<span></span>'}
+        ${edit ? `<button class="adm-btn adm-btn-danger-ghost" onclick="ImperadorUI.ask('Cancelar o inventário? Nada será ajustado.').then(function(ok){if(ok){ImperadorAdmin.act('inv_cancelar',{id:${jsq(inv.id)}},{close:false})}})">${I('x-circle', 16)} Cancelar inventário</button>` : '<span></span>'}
         ${edit ? `<button class="adm-btn adm-btn-ok" onclick="ImperadorAdmin.invFinish(${jsq(inv.id)})">${I('check-circle', 16)} Finalizar e ajustar o estoque</button>` : ''}
       </div>`;
   }
@@ -1530,7 +1591,7 @@ const ImperadorAdmin = (() => {
   }
   async function invFinish(id) {
     if (Object.keys(invDraft).length) { const counts = invDraft; invDraft = {}; const r = await act('inv_contar', { id, counts }, { close: false, silent: true }); if (!r) return; }
-    if (!confirm('Finalizar o inventário? As diferenças serão lançadas no estoque.')) return;
+    if (!(await ImperadorUI.ask('Finalizar o inventário? As diferenças serão lançadas no estoque.'))) return;
     act('inv_finalizar', { id }, { close: false });
   }
   function download(name, text, type = 'text/csv;charset=utf-8') {
@@ -1643,7 +1704,7 @@ const ImperadorAdmin = (() => {
           <label class="adm-check span3"><input type="checkbox" id="pdActive" ${!p || p.active !== false ? 'checked' : ''} /> Produto ativo</label>
         </div>
         <div class="adm-note">${I('info', 16)} Exemplo: <strong>Vodka 1L</strong> = embalagem <em>garrafa</em>, conteúdo <em>1000 ml</em>. No bar, a garrafa de uso é controlada em ml (doses de caipirinha).</div>`,
-      footer: `${p ? `<button class="adm-btn adm-btn-danger-ghost" onclick="if(confirm('Excluir este produto?')) ImperadorAdmin.act('produto_excluir',{id:${jsq(p.id)}})">${I('trash', 16)} Excluir</button>` : ''}
+      footer: `${p ? `<button class="adm-btn adm-btn-danger-ghost" onclick="ImperadorUI.ask('Excluir este produto?').then(function(ok){if(ok){ImperadorAdmin.act('produto_excluir',{id:${jsq(p.id)}})}})">${I('trash', 16)} Excluir</button>` : ''}
         <span class="gm-foot-space"></span>
         <button class="adm-btn adm-btn-ghost" onclick="ImperadorAdmin.closeModal()">Cancelar</button>
         <button class="adm-btn adm-btn-primary" onclick="ImperadorAdmin.saveProduct('${p ? esc(p.id) : ''}')">${I('save', 16)} Salvar</button>`
@@ -1848,10 +1909,10 @@ const ImperadorAdmin = (() => {
   function novoItemNaSecao(catId) { view.cardapioNovoCat = catId; editarItem(''); }
 
   // Excluir item que não vende mais (some do cardápio, home e tablet)
-  function excluirItem(id) {
+  async function excluirItem(id) {
     const i = (S().menuItems || []).find(x => x.id === id);
     if (!i) return;
-    if (!confirm(`Excluir “${i.name}” do cardápio?\n\nEle some do site, do QR, do tablet e da home. Se só acabou hoje, use o botão liga/desliga em vez de excluir.`)) return;
+    if (!(await ImperadorUI.ask(`Excluir “${i.name}” do cardápio?\n\nEle some do site, do QR, do tablet e da home. Se só acabou hoje, use o botão liga/desliga em vez de excluir.`))) return;
     act('item_excluir', { id });
   }
 
@@ -1873,7 +1934,7 @@ const ImperadorAdmin = (() => {
   function salvarSecao(id) {
     act('categoria_salvar', { id, name: val('secName'), description: val('secDesc') });
   }
-  function excluirSecao(id) {
+  async function excluirSecao(id) {
     const st = S();
     const c = (st.categories || []).find(x => x.id === id);
     if (!c) return;
@@ -1881,7 +1942,7 @@ const ImperadorAdmin = (() => {
     const msg = n
       ? `Excluir a seção “${c.name}” e os ${n} item(ns) dela?\n\nTudo some do cardápio, do site e da home. Não dá para desfazer.`
       : `Excluir a seção “${c.name}”?`;
-    if (!confirm(msg)) return;
+    if (!(await ImperadorUI.ask(msg))) return;
     act('categoria_excluir', { id, withItems: n > 0 }, { close: false });
   }
   function salvarItem(id) {
@@ -2169,8 +2230,8 @@ const ImperadorAdmin = (() => {
     view.chatSel = id;
     act('chat_responder', { chatId: id, text }, { close: false, silent: true });
   }
-  function chatClose(id) {
-    if (confirm('Encerrar este atendimento? O cliente verá uma mensagem de despedida.')) act('chat_responder', { chatId: id, text: '', close: true }, { close: false });
+  async function chatClose(id) {
+    if (await ImperadorUI.ask('Encerrar este atendimento? O cliente verá uma mensagem de despedida.')) act('chat_responder', { chatId: id, text: '', close: true }, { close: false });
   }
 
   function viewOrder(id) {
@@ -2199,8 +2260,8 @@ const ImperadorAdmin = (() => {
         <button class="adm-btn adm-btn-ghost" onclick="ImperadorAdmin.closeModal()">Fechar</button>`
     });
   }
-  function cancelOrder(id) {
-    const reason = prompt('Motivo do cancelamento (o estoque será estornado):');
+  async function cancelOrder(id) {
+    const reason = await ImperadorUI.input('Motivo do cancelamento (o estoque será estornado):');
     if (reason) act('pedido_atualizar', { id, cancel: true, reason });
   }
   function openPay(id) {
@@ -2463,7 +2524,7 @@ const ImperadorAdmin = (() => {
         <label class="adm-field"><span>Valor mensal (R$)</span><input id="exAmt" type="number" min="0" step="0.01" value="${esc(e ? e.amount : '')}" /></label>
         <label class="adm-field"><span>Status deste mês</span><select id="exSt"><option value="pendente">Pendente</option><option value="pago" ${e && e.status === 'pago' ? 'selected' : ''}>Pago</option></select></label>
         <label class="adm-field span2"><span>Observação</span><input id="exNotes" value="${esc(e ? e.notes || '' : '')}" /></label></div>`,
-      footer: `${e ? `<button class="adm-btn adm-btn-danger-ghost" onclick="if(confirm('Excluir despesa?')) ImperadorAdmin.act('despesa_excluir',{id:${jsq(e.id)}})">${I('trash', 16)} Excluir</button><span class="gm-foot-space"></span>` : ''}
+      footer: `${e ? `<button class="adm-btn adm-btn-danger-ghost" onclick="ImperadorUI.ask('Excluir despesa?').then(function(ok){if(ok){ImperadorAdmin.act('despesa_excluir',{id:${jsq(e.id)}})}})">${I('trash', 16)} Excluir</button><span class="gm-foot-space"></span>` : ''}
         <button class="adm-btn adm-btn-ghost" onclick="ImperadorAdmin.closeModal()">Cancelar</button>
         <button class="adm-btn adm-btn-primary" onclick="ImperadorAdmin.act('despesa_salvar',{id:'${e ? esc(e.id) : ''}',name:document.getElementById('exName').value,category:document.getElementById('exCat').value,dueDate:document.getElementById('exDue').value,amount:document.getElementById('exAmt').value,status:document.getElementById('exSt').value,notes:document.getElementById('exNotes').value})">${I('save', 16)} Salvar</button>`
     });
@@ -2484,7 +2545,7 @@ const ImperadorAdmin = (() => {
         <label class="adm-field"><span>Vales / adiantamentos (R$)</span><input id="emAdv" type="number" min="0" step="0.01" value="${esc(e ? e.advances : 0)}" /></label>
         <label class="adm-check"><input type="checkbox" id="emPaid" ${e && e.paidThisMonth ? 'checked' : ''} /> Pago neste mês</label>
         <label class="adm-check"><input type="checkbox" id="emActive" ${!e || e.status !== 'inativo' ? 'checked' : ''} /> Ativo</label></div>`,
-      footer: `${e ? `<button class="adm-btn adm-btn-danger-ghost" onclick="if(confirm('Excluir funcionário?')) ImperadorAdmin.act('funcionario_excluir',{id:${jsq(e.id)}})">${I('trash', 16)} Excluir</button><span class="gm-foot-space"></span>` : ''}
+      footer: `${e ? `<button class="adm-btn adm-btn-danger-ghost" onclick="ImperadorUI.ask('Excluir funcionário?').then(function(ok){if(ok){ImperadorAdmin.act('funcionario_excluir',{id:${jsq(e.id)}})}})">${I('trash', 16)} Excluir</button><span class="gm-foot-space"></span>` : ''}
         <button class="adm-btn adm-btn-ghost" onclick="ImperadorAdmin.closeModal()">Cancelar</button>
         <button class="adm-btn adm-btn-primary" onclick="ImperadorAdmin.saveEmployee('${e ? esc(e.id) : ''}')">${I('save', 16)} Salvar</button>`
     });
@@ -2573,7 +2634,7 @@ const ImperadorAdmin = (() => {
     } catch (e) { A().showToast(esc(e.message), 'danger'); }
   }
   async function deleteRole(key) {
-    if (!confirm('Excluir este perfil?')) return;
+    if (!(await ImperadorUI.ask('Excluir este perfil?'))) return;
     try {
       const data = await api('/api/roles/delete', { key });
       applyServer(data); closeModal(); A().showToast(esc(data.message), 'emerald'); rerender();
@@ -2638,7 +2699,7 @@ const ImperadorAdmin = (() => {
         <label class="adm-field"><span>Mesa</span><select id="dvT"><option value="">— Livre —</option>${tables.map(t => `<option ${d.table === t.id ? 'selected' : ''}>${esc(t.id)}</option>`).join('')}</select></label>
         <label class="adm-check"><input type="checkbox" id="dvB" ${d.blocked ? 'checked' : ''} /> Bloquear este tablet</label>
       </div>`,
-      footer: `<button class="adm-btn adm-btn-danger-ghost" onclick="if(confirm('Remover este tablet?')) ImperadorAdmin.act('dispositivo_excluir',{id:${jsq(d.id)}})">${I('trash', 16)} Remover</button><span class="gm-foot-space"></span>
+      footer: `<button class="adm-btn adm-btn-danger-ghost" onclick="ImperadorUI.ask('Remover este tablet?').then(function(ok){if(ok){ImperadorAdmin.act('dispositivo_excluir',{id:${jsq(d.id)}})}})">${I('trash', 16)} Remover</button><span class="gm-foot-space"></span>
         <button class="adm-btn adm-btn-ghost" onclick="ImperadorAdmin.closeModal()">Cancelar</button>
         <button class="adm-btn adm-btn-primary" onclick="ImperadorAdmin.act('dispositivo_salvar',{id:${jsq(d.id)},name:document.getElementById('dvN').value,mode:document.getElementById('dvM').value,table:document.getElementById('dvT').value,blocked:document.getElementById('dvB').checked,approve:true})">${I('check', 16)} ${approve ? 'Liberar tablet' : 'Salvar'}</button>`
     });
@@ -2658,7 +2719,7 @@ const ImperadorAdmin = (() => {
         <td class="r">${edit && !(me() && x.userId === me().id) ? `<button class="adm-btn adm-btn-danger-ghost adm-btn-sm" onclick="ImperadorAdmin.endSessions(${jsq(x.userId)})">${I('logout', 15)} Encerrar</button>` : ''}</td></tr>`).join('')}</tbody></table></div></div>`;
   }
   async function endSessions(userId) {
-    if (!confirm('Encerrar todas as sessões deste usuário? Ele precisará entrar de novo.')) return;
+    if (!(await ImperadorUI.ask('Encerrar todas as sessões deste usuário? Ele precisará entrar de novo.'))) return;
     try { const data = await api('/api/sessions/end', { userId }); applyServer(data); A().showToast(esc(data.message), 'emerald'); rerender(); }
     catch (e) { A().showToast(esc(e.message), 'danger'); }
   }
@@ -2714,7 +2775,7 @@ const ImperadorAdmin = (() => {
     } catch (e) { A().showToast(esc(e.message), 'danger'); }
   }
   async function deleteUser(id) {
-    if (!confirm('Excluir este usuário? As vendas dele continuam no histórico.')) return;
+    if (!(await ImperadorUI.ask('Excluir este usuário? As vendas dele continuam no histórico.'))) return;
     try {
       const data = await api('/api/users/delete', { id });
       applyServer(data);
@@ -2749,7 +2810,7 @@ const ImperadorAdmin = (() => {
     openUser, userRole, userPerm, saveUser, deleteUser,
     tvPromoAdd, tvPromoToggle, tvPromoDel, tvSaveConfig, tvCall, openSellItem, siPreview,
     invSet, invSave, invFinish, invCsv, invPrint, reportCsv,
-    chatOpen, chatSend, chatClose, readNote, openNoteFile, safetyApplyAll,
+    chatOpen, chatSend, chatClose, readNote, openNoteFile, safetyApplyAll, musAdmSearch, musAdmAdd,
     restockToggle, openPO, poSet, poFillContact, poRow, poRowAdd, poRowDel, savePO, poFromSupplier, poFromSelection, sendPO, poMark, printPO, receiptFromPO, openRole, rolePerm, saveRole, deleteRole, openDevice, endSessions
   };
 })();

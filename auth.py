@@ -62,7 +62,7 @@ PERFIS = {
     "financeiro": {"label": "Financeiro", "permissions": _perm(
         dashboard="view", recebimento="view", aprovacoes="use", estoque="view", produtos="view",
         vendas="view", comissoes="view", financeiro="edit")},
-    "tv": {"label": "TV / Monitor", "permissions": _perm(tv="view")},
+    "tv": {"label": "TV do salão", "permissions": _perm(tv="view")},
 }
 
 _lock = threading.Lock()

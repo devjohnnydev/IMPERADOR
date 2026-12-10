@@ -935,3 +935,8 @@ body.salon-mode > *:not(#tvMusic):not(#modalContainer) { display: none !importan
 .tvs-tk-cat { padding: 0 1.2vw 0 2.4vw; color: #c9a24e; font-family: 'Cormorant Garamond', Georgia, serif; font-size: clamp(1.1rem, 1.6vw, 1.9rem); font-style: italic; }
 @keyframes tvsTicker { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 @media (max-width: 900px) { #tvMusic.tvs { grid-template-rows: auto 1fr auto; } .tvs .tvm-screen { height: auto; } }
+/* TV do salão: botão de tela cheia (aparece ao mexer o mouse ou tocar) */
+.tvs-full { position: absolute; top: 2.2vh; left: 1.6vw; z-index: 5; display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border: 1px solid rgba(236,228,214,.3); border-radius: 2px; background: rgba(15,14,12,.78); color: #ece4d6; font: 500 .8rem 'Jost', sans-serif; letter-spacing: .14em; text-transform: uppercase; cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .3s; }
+.tvs-full.show { opacity: 1; pointer-events: auto; }
+.tvs-full:hover { border-color: #c9a24e; color: #e2c47e; }
+.mus-rule { margin: 0 0 6px; font-size: .8rem; }

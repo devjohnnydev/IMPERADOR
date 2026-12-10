@@ -376,8 +376,8 @@ const ImperadorApp = (() => {
     if (reRender) renderAll();
   }
 
-  function resetDemoData() {
-    if (!confirm('Deseja restaurar todos os dados originais de demonstração do Imperador Lounge Bar?')) return;
+  async function resetDemoData() {
+    if (!(await ImperadorUI.ask('Deseja restaurar todos os dados originais de demonstração do Imperador Lounge Bar?'))) return;
     state = JSON.parse(JSON.stringify(window.INITIAL_IMPERADOR_STATE));
     ui.cart = [];
     saveState(true);
@@ -1835,8 +1835,8 @@ const ImperadorApp = (() => {
     }
   }
 
-  function deleteOrder(orderId) {
-    if (!confirm(`Tem certeza que deseja excluir o pedido ${orderId}?`)) return;
+  async function deleteOrder(orderId) {
+    if (!(await ImperadorUI.ask(`Tem certeza que deseja excluir o pedido ${orderId}?`))) return;
     state.orders = state.orders.filter(o => o.id !== orderId);
     saveState(true);
     showToast('Pedido removido.', 'danger');
@@ -2159,8 +2159,8 @@ const ImperadorApp = (() => {
     showToast(`📦 Compra de <strong>${formatBRL(totalCost)}</strong> registrada e abatida no cálculo de lucro!`, 'emerald');
   }
 
-  function deletePurchase(id) {
-    if (!confirm('Deseja remover este registro de compra?')) return;
+  async function deletePurchase(id) {
+    if (!(await ImperadorUI.ask('Deseja remover este registro de compra?'))) return;
     state.purchases = state.purchases.filter(p => p.id !== id);
     saveState(true);
     showToast('Compra removida.', 'danger');
@@ -2346,8 +2346,8 @@ const ImperadorApp = (() => {
     }
   }
 
-  function deleteEmployee(empId) {
-    if (!confirm('Remover funcionário da folha?')) return;
+  async function deleteEmployee(empId) {
+    if (!(await ImperadorUI.ask('Remover funcionário da folha?'))) return;
     state.employees = state.employees.filter(e => e.id !== empId);
     saveState(true);
     showToast('Funcionário removido.', 'danger');
@@ -2498,8 +2498,8 @@ const ImperadorApp = (() => {
     }
   }
 
-  function deleteExpense(id) {
-    if (!confirm('Deseja excluir este gasto fixo?')) return;
+  async function deleteExpense(id) {
+    if (!(await ImperadorUI.ask('Deseja excluir este gasto fixo?'))) return;
     state.fixedExpenses = state.fixedExpenses.filter(e => e.id !== id);
     saveState(true);
   }
@@ -3086,8 +3086,8 @@ const ImperadorApp = (() => {
     showToast('✅ Configurações de autopostagem do Instagram salvas!', 'emerald');
   }
 
-  function deleteSocialPost(postId) {
-    if (!confirm('Remover esta postagem do mural do site?')) return;
+  async function deleteSocialPost(postId) {
+    if (!(await ImperadorUI.ask('Remover esta postagem do mural do site?'))) return;
     state.socialPosts = (state.socialPosts || []).filter(p => p.id !== postId);
     saveState(true);
     showToast('Postagem removida.', 'danger');
@@ -3207,8 +3207,8 @@ const ImperadorApp = (() => {
     window.open(igUrl, '_blank');
   }
 
-  function deleteCatalogItem(id) {
-    if (!confirm('Deseja remover este produto do cardápio?')) return;
+  async function deleteCatalogItem(id) {
+    if (!(await ImperadorUI.ask('Deseja remover este produto do cardápio?'))) return;
     state.menuItems = state.menuItems.filter(i => i.id !== id);
     saveState(true);
     showToast('Produto removido do cardápio.', 'danger');

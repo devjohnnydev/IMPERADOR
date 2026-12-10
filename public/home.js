@@ -1114,8 +1114,8 @@ const ImperadorHome = (() => {
     A().saveState(true);
   }
 
-  function removeItem(listName, id) {
-    if (!confirm('Remover este item da Home?')) return;
+  async function removeItem(listName, id) {
+    if (!(await ImperadorUI.ask('Remover este item da Home?'))) return;
     S().home[listName] = S().home[listName].filter(x => x.id !== id);
     A().saveState(true);
   }

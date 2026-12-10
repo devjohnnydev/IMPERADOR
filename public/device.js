@@ -116,8 +116,8 @@ const ImperadorDevice = (() => {
     } catch (e) { A().showToast(esc(e.message), 'danger'); }
   }
 
-  function unlink() {
-    if (!confirm('Desvincular este tablet? Ele deixará de aparecer no IAM.')) return;
+  async function unlink() {
+    if (!(await ImperadorUI.ask('Desvincular este tablet? Ele deixará de aparecer no IAM.'))) return;
     dev = null; cfg = null; persist();
     ImperadorAdmin.closeModal();
     apply();

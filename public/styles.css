@@ -1712,4 +1712,47 @@ html, body {
   object-fit: cover;
 }
 
-
+/* ==========================================================================
+   Diálogo do sistema (ImperadorUI): vidro fosco, no lugar do confirm do navegador
+   ========================================================================== */
+body.iui-lock { overflow: hidden; }
+.iui-root { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; padding: 20px; }
+.iui-backdrop { position: absolute; inset: 0; background: radial-gradient(120% 90% at 50% 40%, rgba(15,14,12,.35), rgba(5,5,6,.72));
+  -webkit-backdrop-filter: blur(10px) saturate(120%); backdrop-filter: blur(10px) saturate(120%); opacity: 0; transition: opacity .18s ease; }
+.iui-card { position: relative; width: min(440px, 100%); padding: 28px 26px 22px; border-radius: 22px; text-align: center; color: #f3ede2;
+  font-family: 'Inter', 'Jost', system-ui, sans-serif;
+  background: linear-gradient(155deg, rgba(255,255,255,.14), rgba(255,255,255,.04) 42%, rgba(201,162,78,.07));
+  border: 1px solid rgba(255,255,255,.18); border-top-color: rgba(255,255,255,.32);
+  -webkit-backdrop-filter: blur(26px) saturate(160%); backdrop-filter: blur(26px) saturate(160%);
+  box-shadow: 0 30px 80px -20px rgba(0,0,0,.75), 0 0 0 1px rgba(0,0,0,.25), inset 0 1px 0 rgba(255,255,255,.12);
+  transform: translateY(14px) scale(.96); opacity: 0; transition: transform .22s cubic-bezier(.2,.9,.3,1.2), opacity .18s ease; }
+.iui-card::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: radial-gradient(80% 60% at 50% 0%, rgba(226,196,126,.16), transparent 70%); }
+.iui-card.danger::before { background: radial-gradient(80% 60% at 50% 0%, rgba(248,113,113,.16), transparent 70%); }
+.iui-root.in .iui-backdrop { opacity: 1; }
+.iui-root.in .iui-card { transform: none; opacity: 1; }
+.iui-root.out .iui-backdrop { opacity: 0; }
+.iui-root.out .iui-card { transform: translateY(8px) scale(.98); opacity: 0; }
+.iui-icon { width: 54px; height: 54px; margin: 0 auto 14px; display: grid; place-items: center; border-radius: 16px; color: #e2c47e;
+  background: linear-gradient(145deg, rgba(226,196,126,.22), rgba(226,196,126,.06)); border: 1px solid rgba(226,196,126,.35); }
+.iui-card.danger .iui-icon { color: #fca5a5; background: linear-gradient(145deg, rgba(248,113,113,.24), rgba(248,113,113,.06)); border-color: rgba(248,113,113,.4); }
+.iui-card h3 { margin: 0; font-size: 1.12rem; font-weight: 700; line-height: 1.35; letter-spacing: -.01em; }
+.iui-card p { margin: 10px 0 0; color: rgba(243,237,226,.72); font-size: .92rem; line-height: 1.55; }
+.iui-input { display: block; width: 100%; margin-top: 16px; padding: 12px 14px; border-radius: 14px; resize: vertical; min-height: 72px;
+  color: #fff; font: inherit; font-size: .95rem; background: rgba(0,0,0,.28); border: 1px solid rgba(255,255,255,.16); outline: none; box-sizing: border-box; }
+.iui-input:focus { border-color: rgba(226,196,126,.7); box-shadow: 0 0 0 3px rgba(226,196,126,.15); }
+.iui-input.err { border-color: rgba(248,113,113,.8); box-shadow: 0 0 0 3px rgba(248,113,113,.18); }
+.iui-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 22px; }
+.iui-btn { padding: 12px 16px; border-radius: 13px; font: inherit; font-size: .92rem; font-weight: 600; cursor: pointer;
+  transition: transform .12s ease, background .15s ease, border-color .15s ease, box-shadow .15s ease; }
+.iui-btn:active { transform: scale(.97); }
+.iui-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(226,196,126,.35); }
+.iui-btn.ghost { color: #f3ede2; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.16); }
+.iui-btn.ghost:hover { background: rgba(255,255,255,.12); }
+.iui-btn.primary { color: #1a1408; border: 1px solid rgba(255,255,255,.35); background: linear-gradient(180deg, #f1d58f, #c9a24e); box-shadow: 0 8px 22px -8px rgba(201,162,78,.7); }
+.iui-btn.primary:hover { filter: brightness(1.06); }
+.iui-btn.danger { color: #fff; border: 1px solid rgba(255,255,255,.22); background: linear-gradient(180deg, #ef6b6b, #c93c3c); box-shadow: 0 8px 22px -8px rgba(220,60,60,.75); }
+.iui-btn.danger:hover { filter: brightness(1.07); }
+.iui-btn.danger:focus-visible { box-shadow: 0 0 0 3px rgba(248,113,113,.4); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .iui-card { background: rgba(28,26,23,.97); } }
+@media (prefers-reduced-motion: reduce) { .iui-card, .iui-backdrop { transition: none; } }

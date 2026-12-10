@@ -1,14 +1,16 @@
 # -*- coding: utf-8 -*-
 """
-Fila de músicas do Modo TV (clipes do YouTube pedidos pelos clientes).
+Fila de músicas da TV do salão (clipes do YouTube pedidos pelos clientes).
 
 - O cliente busca a música (ou cola o link do YouTube) pelo cardápio da mesa, informa
   o nome e a mesa; o pedido entra na fila.
 - A TV toca a fila, mostrando o nome de quem pediu. Os clientes curtem as músicas
   da fila: as mais curtidas sobem.
-- A equipe pode pular, remover, limpar a fila ou desligar os pedidos (Painel > Modo TV).
+- A equipe pode pular, tocar agora, passar na frente, remover, bloquear, montar a sequência da casa
+  (toca quando a fila acaba) e desligar os pedidos (Painel > TV do salão).
+- Cada cliente espera alguns minutos (padrão 5) entre um pedido e outro.
 
-Os dados ficam em estado["tv"]["music"] (salvo no banco junto com o Modo TV).
+Os dados ficam em estado["tv"]["music"] (salvo no banco junto com a TV do salão).
 """
 import json
 import random
@@ -29,7 +31,7 @@ class ErroMusica(Exception):
 PALAVRAS_PADRAO = ("porra, caralho, puta, puto, putaria, foda, foder, fodase, buceta, boceta, piroca, xoxota, "
                    "arrombado, arrombada, cacete, merda, desgraça, vagabunda, safada, novinha, cu")
 PADRAO = {"enabled": True, "maxPerPerson": 2, "maxMinutes": 8, "requireApproval": False, "blockedWords": PALAVRAS_PADRAO,
-          "autoplay": True}
+          "autoplay": True, "cooldownMinutes": 5}
 ID_VIDEO = re.compile(r"^[A-Za-z0-9_-]{11}$")
 ID_CLIENTE = re.compile(r"^[A-Za-z0-9_-]{8,40}$")
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"
@@ -56,6 +58,9 @@ def config(estado: Dict) -> Dict:
     m.setdefault("pending", [])
     m.setdefault("blocked", [])
     m.setdefault("library", [])
+    m.setdefault("playlist", [])
+    m.setdefault("playlistPos", 0)
+    m.setdefault("lastByClient", {})
     return m
 
 
@@ -178,7 +183,8 @@ def info_video(video_id: str) -> Dict:
 # Fila
 # ---------------------------------------------------------------------------
 def _ordenar(m: Dict) -> None:
-    m["queue"].sort(key=lambda x: (-len(x.get("likedBy") or []), x.get("at", "")))
+    # "Passar na frente" (prio) vale mais que curtidas; depois, as mais curtidas; depois, quem pediu antes
+    m["queue"].sort(key=lambda x: (-int(x.get("prio") or 0), -len(x.get("likedBy") or []), x.get("at", "")))
 
 
 def _limpo(x: Optional[Dict]) -> Optional[Dict]:
@@ -204,6 +210,8 @@ def publico(estado: Dict) -> Dict:
         "pendingIds": [x.get("id") for x in (m.get("pending") or [])][:60],
         "autoplay": bool(m.get("autoplay", PADRAO["autoplay"])),
         "libraryCount": len(m.get("library") or []),
+        "playlistCount": len(m.get("playlist") or []),
+        "cooldownMinutes": int(m.get("cooldownMinutes", PADRAO["cooldownMinutes"]) or 0),
         "serverMs": int(time.time() * 1000),
     }
 
@@ -221,6 +229,15 @@ def pedir(estado: Dict, p: Dict, video: Dict) -> Dict:
     if video["videoId"] in (m.get("blocked") or []) or palavra_proibida(
             f"{video.get('title', '')} {video.get('author', '')}", m.get("blockedWords", PALAVRAS_PADRAO)):
         raise ErroMusica("Essa música não está liberada aqui. Escolha outra, por favor.")
+    # Intervalo entre pedidos do mesmo cliente (pelo aparelho e pelo nome + mesa)
+    espera = max(0, int(m.get("cooldownMinutes", PADRAO["cooldownMinutes"]) or 0)) * 60
+    agora_s = time.time()
+    chaves = [cid, "n:" + _sem_acento(nome) + "|" + _sem_acento(_txt(p.get("table"), 30))]
+    ultimo = max([float(m["lastByClient"].get(k) or 0) for k in chaves] or [0])
+    if espera and agora_s - ultimo < espera:
+        falta = int(espera - (agora_s - ultimo))
+        quando = f"{falta // 60 + (1 if falta % 60 else 0)} min" if falta >= 60 else f"{falta} s"
+        raise ErroMusica(f"Você já pediu uma música agora há pouco. Aguarde {quando} para pedir outra.")
     meus = [x for x in m["queue"] + m["pending"] if x.get("cid") == cid]
     limite = max(1, int(m.get("maxPerPerson") or 2))
     if len(meus) >= limite:
@@ -239,6 +256,9 @@ def pedir(estado: Dict, p: Dict, video: Dict) -> Dict:
         "seconds": seg, "name": nome, "table": _txt(p.get("table"), 30), "cid": cid,
         "likedBy": [], "at": _agora(),
     }
+    m["lastByClient"] = {k: v for k, v in m["lastByClient"].items() if agora_s - float(v or 0) < 86400}
+    for k in chaves:
+        m["lastByClient"][k] = agora_s
     if m.get("requireApproval"):
         m["pending"].append(item)
         return {"id": item["id"], "position": 0, "pending": True, "title": item["title"]}
@@ -266,7 +286,7 @@ def curtir(estado: Dict, p: Dict) -> bool:
 
 
 # ---------------------------------------------------------------------------
-# Ações da TV e da equipe (Painel > Modo TV)
+# Ações da TV e da equipe (Painel > TV do salão)
 # ---------------------------------------------------------------------------
 def _guardar(m: Dict, item: Dict) -> None:
     """Guarda a música pedida para tocar de novo quando a fila acabar."""
@@ -297,6 +317,19 @@ def _da_casa(m: Dict) -> Optional[Dict]:
             "table": "", "cid": "", "likedBy": [], "at": _agora(), "house": True}
 
 
+def _da_sequencia(m: Dict) -> Optional[Dict]:
+    """Fila vazia: toca a sequência montada pelo administrador, em ordem e repetindo."""
+    lista = [x for x in m["playlist"] if x.get("videoId") not in m["blocked"]]
+    if not lista:
+        return None
+    pos = int(m.get("playlistPos") or 0) % len(lista)
+    x = lista[pos]
+    m["playlistPos"] = pos + 1
+    return {"id": "CASA-" + secrets.token_hex(4).upper(), "videoId": x["videoId"], "title": x.get("title") or "Clipe",
+            "author": x.get("author") or "", "seconds": x.get("seconds") or 0, "name": "Seleção da casa",
+            "table": "", "cid": "", "likedBy": [], "at": _agora(), "house": True}
+
+
 def acao_proxima(estado: Dict, p: Dict, user: Dict) -> str:
     """A TV terminou (ou pulou) a música atual: começa a próxima da fila.
     Com várias TVs no mesmo link, só a primeira que avisar avança (as outras mandam o mesmo currentId)."""
@@ -308,7 +341,7 @@ def acao_proxima(estado: Dict, p: Dict, user: Dict) -> str:
     if atual:
         m["history"] = ([dict(atual, endedAt=_agora())] + m["history"])[:30]
     _ordenar(m)
-    proximo = m["queue"].pop(0) if m["queue"] else _da_casa(m)
+    proximo = m["queue"].pop(0) if m["queue"] else (_da_sequencia(m) or _da_casa(m))
     if proximo:
         proximo = dict(proximo, startedAt=_agora(), startedMs=int(time.time() * 1000))
         _guardar(m, proximo)
@@ -341,6 +374,87 @@ def acao_remover(estado: Dict, p: Dict, user: Dict) -> str:
     m["queue"] = [x for x in m["queue"] if x.get("id") != alvo["id"]]
     m["pending"] = [x for x in m["pending"] if x.get("id") != alvo["id"]]
     return "Música recusada e bloqueada." if bloquear else "Música tirada da fila."
+
+
+def acao_frente(estado: Dict, p: Dict, user: Dict) -> str:
+    """Passa a música na frente de toda a fila (fica em 1º, acima das curtidas)."""
+    m = config(estado)
+    alvo = next((x for x in m["queue"] if x.get("id") == p.get("id")), None)
+    if not alvo:
+        return "Música não está mais na fila."
+    alvo["prio"] = max([int(x.get("prio") or 0) for x in m["queue"]] + [0]) + 1
+    _ordenar(m)
+    return f"“{alvo.get('title')}” passou na frente: é a próxima."
+
+
+def acao_tocar_agora(estado: Dict, p: Dict, user: Dict) -> str:
+    """Corta a atual e toca esta música já."""
+    m = config(estado)
+    alvo = next((x for x in m["queue"] if x.get("id") == p.get("id")), None)
+    if not alvo:
+        return "Música não está mais na fila."
+    alvo["prio"] = max([int(x.get("prio") or 0) for x in m["queue"]] + [0]) + 1
+    _ordenar(m)
+    atual = m.get("now")
+    return acao_proxima(estado, {"currentId": atual.get("id") if atual else ""}, user)
+
+
+def _video_do_painel(p: Dict) -> Dict:
+    vid = id_do_link(p.get("videoId") or p.get("url") or "")
+    if not vid:
+        raise ErroMusica("Escolha uma música da busca ou cole o link do YouTube.")
+    return {"videoId": vid, "title": _txt(p.get("title"), 120) or "Clipe do YouTube",
+            "author": _txt(p.get("author"), 60), "seconds": max(0, int(_num_seg(p.get("seconds"))))}
+
+
+def _num_seg(v) -> float:
+    try:
+        return float(v or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def acao_adicionar(estado: Dict, p: Dict, user: Dict) -> str:
+    """O painel coloca uma música direto na fila (sem limite de cliente)."""
+    m = config(estado)
+    v = _video_do_painel(p)
+    if any(x.get("videoId") == v["videoId"] for x in m["queue"] + ([m["now"]] if m.get("now") else [])):
+        return "Essa música já está na fila."
+    item = dict(v, id="MUS-" + secrets.token_hex(4).upper(), name=_txt(p.get("name"), 30) or "Seleção da casa",
+                table="", cid="", likedBy=[], at=_agora())
+    if p.get("front"):
+        item["prio"] = max([int(x.get("prio") or 0) for x in m["queue"]] + [0]) + 1
+    m["queue"].append(item)
+    _ordenar(m)
+    return f"“{item['title']}” entrou na fila."
+
+
+def acao_sequencia(estado: Dict, p: Dict, user: Dict) -> str:
+    """Sequência da casa: op = add | del | up | down | clear."""
+    m = config(estado)
+    op = p.get("op")
+    lista = m["playlist"]
+    if op == "add":
+        v = _video_do_painel(p)
+        if any(x.get("videoId") == v["videoId"] for x in lista):
+            return "Essa música já está na sequência."
+        if len(lista) >= 200:
+            raise ErroMusica("A sequência já tem 200 músicas.")
+        lista.append(dict(v, id="SEQ-" + secrets.token_hex(4).upper()))
+        return f"“{v['title']}” entrou na sequência da casa."
+    if op == "clear":
+        m["playlist"], m["playlistPos"] = [], 0
+        return "Sequência da casa apagada."
+    i = next((k for k, x in enumerate(lista) if x.get("id") == p.get("id")), None)
+    if i is None:
+        return "Música não encontrada na sequência."
+    if op == "del":
+        lista.pop(i)
+        return "Música tirada da sequência."
+    j = i - 1 if op == "up" else i + 1
+    if 0 <= j < len(lista):
+        lista[i], lista[j] = lista[j], lista[i]
+    return "Ordem da sequência atualizada."
 
 
 def acao_aprovar(estado: Dict, p: Dict, user: Dict) -> str:
@@ -384,6 +498,11 @@ def acao_config(estado: Dict, p: Dict, user: Dict) -> str:
             pass
     if "autoplay" in p:
         m["autoplay"] = bool(p.get("autoplay"))
+    if "cooldownMinutes" in p:
+        try:
+            m["cooldownMinutes"] = max(0, min(60, int(p.get("cooldownMinutes"))))
+        except (TypeError, ValueError):
+            pass
     if "requireApproval" in p:
         m["requireApproval"] = bool(p.get("requireApproval"))
         if not m["requireApproval"] and m["pending"]:  # desligou a aprovação: pendentes entram na fila

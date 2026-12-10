@@ -103,6 +103,7 @@ const ImperadorMusica = (() => {
           <input id="musQ" type="search" value="${esc(lastQuery)}" placeholder="Música, artista ou link" autocomplete="off" />
           <button type="submit">Buscar</button>
         </form>
+        ${music && music.cooldownMinutes ? `<p class="mus-hint mus-rule">Cada pessoa pode pedir 1 música a cada ${music.cooldownMinutes} min.</p>` : ''}
         <div id="musMsg">${msgHtml()}</div>
         <div id="musResults">${resultsHtml()}</div>`}
         <div id="musQueue">${queueHtml()}</div>
@@ -295,6 +296,7 @@ const ImperadorMusica = (() => {
         </div>
         <div class="tvs-lower" id="tvsLower"></div>
         <button class="tvm-sound" id="tvmSound" hidden>${I('bell', 18)} Toque para ligar o som</button>
+        <button class="tvs-full" id="tvsFull" onclick="ImperadorMusica.fullscreen()" aria-label="Tela cheia">${I('monitor', 18)} <span>Tela cheia</span></button>
       </div>
       <div class="tvs-side">
         <div class="tvs-brand"><img src="/img/logo-imperador-sm.webp" alt="" /><div><strong id="tvsName"></strong><small id="tvsIg"></small></div></div>
@@ -304,6 +306,7 @@ const ImperadorMusica = (() => {
       <div id="tvsCall"></div>`;
     document.body.appendChild(dock);
     keepAwake();
+    setTimeout(() => { showFullBtn(); }, 300);
     if (!SALON_KEY) { salonError = 'Abra o link da TV do salão copiado no painel (TV do salão).'; }
     if (salonError) { salonPaintError(); return; }
     loadYT().then(() => {
@@ -365,6 +368,35 @@ const ImperadorMusica = (() => {
     }
     const b = document.getElementById('tvmSound');
     if (b) b.hidden = !needsSound && !(player.isMuted && player.isMuted());
+  }
+
+  // ---- Tela cheia: botão (aparece ao mexer o mouse/tocar), tecla F, e o primeiro toque na TV
+  function isFull() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  function fullscreen(force) {
+    const el = document.documentElement;
+    if (isFull() && !force) { (document.exitFullscreen || document.webkitExitFullscreen || (() => {})).call(document); return; }
+    if (isFull()) return;
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (req) { try { const r = req.call(el, { navigationUI: 'hide' }); if (r && r.catch) r.catch(() => {}); } catch (e) { /* sem suporte */ } }
+  }
+  let fullTimer = null;
+  function showFullBtn() {
+    const b = document.getElementById('tvsFull');
+    if (!b) return;
+    b.querySelector('span').textContent = isFull() ? 'Sair da tela cheia' : 'Tela cheia';
+    b.classList.add('show');
+    clearTimeout(fullTimer);
+    fullTimer = setTimeout(() => b.classList.remove('show'), 4000);
+  }
+  if (IS_SALON) {
+    document.addEventListener('mousemove', showFullBtn);
+    document.addEventListener('keydown', (e) => { if (e.key === 'f' || e.key === 'F') fullscreen(); });
+    document.addEventListener('fullscreenchange', showFullBtn);
+    // Primeiro toque na TV: liga o som e já entra em tela cheia
+    document.addEventListener('pointerdown', (e) => {
+      if (e.target && e.target.closest && e.target.closest('#tvsFull')) return;
+      fullscreen(true); showFullBtn();
+    }, true);
   }
 
   document.addEventListener('pointerdown', () => {
@@ -464,6 +496,6 @@ const ImperadorMusica = (() => {
     fetchMusic();
   }
 
-  return { open, close, search, request, like, enabled, fetchMusic };
+  return { open, close, search, request, like, enabled, fetchMusic, fullscreen: () => fullscreen() };
 })();
 window.ImperadorMusica = ImperadorMusica;

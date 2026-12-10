@@ -242,6 +242,19 @@ class ImperadorPythonHandler(BaseHTTPRequestHandler):
             self._responder_json(200, {"ok": True, **musica.tv_salao(estado)})
             return
 
+        if rota == "/api/music/info":
+            if not _limite_ok(self._ip(), "musica-busca", 20):
+                self._responder_json(429, {"ok": False, "error": "Aguarde um instante."})
+                return
+            try:
+                vid = musica.id_do_link(query.get("url", [""])[0])
+                if not vid:
+                    raise musica.ErroMusica("Link do YouTube inválido.")
+                self._responder_json(200, {"ok": True, "video": musica.info_video(vid)})
+            except musica.ErroMusica as exc:
+                self._responder_json(400, {"ok": False, "error": str(exc)})
+            return
+
         if rota == "/api/music/search":
             if not _limite_ok(self._ip(), "musica-busca", 20):
                 self._responder_json(429, {"ok": False, "error": "Muitas buscas seguidas. Aguarde um instante."})
