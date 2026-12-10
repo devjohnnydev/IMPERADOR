@@ -12,13 +12,38 @@ Leitura de notas por foto, 100% local (sem serviço externo).
 4. Caixa/fardo (CX24, FD12, 24X600ML, 15X269ML) vira unidades no estoque e custo por unidade.
 """
 import io
+import os
 import re
 import threading
+import time
 import unicodedata
 from typing import Dict, List, Optional, Tuple
 
 _motor = None
 _motor_lock = threading.Lock()
+_uma_leitura = threading.Semaphore(1)  # uma foto por vez: o OCR já usa todos os núcleos liberados
+
+
+def _nucleos() -> int:
+    """Núcleos que o contêiner pode usar de verdade. No Railway/Docker o os.cpu_count() mostra os da máquina
+    física (dezenas), e o OCR com dezenas de threads numa cota de 1–2 vCPUs fica lentíssimo."""
+    if os.environ.get("OCR_THREADS"):
+        return max(1, int(os.environ["OCR_THREADS"]))
+    cota = None
+    try:  # cgroup v2
+        q, per = open("/sys/fs/cgroup/cpu.max").read().split()[:2]
+        if q != "max":
+            cota = int(q) / int(per)
+    except Exception:
+        try:  # cgroup v1
+            q = int(open("/sys/fs/cgroup/cpu/cpu.cfs_quota_us").read())
+            per = int(open("/sys/fs/cgroup/cpu/cpu.cfs_period_us").read())
+            if q > 0:
+                cota = q / per
+        except Exception:
+            pass
+    n = int(cota) if cota else (os.cpu_count() or 2)
+    return max(1, min(4, n))
 
 MONEY = r"\d{1,3}(?:[.\s]\d{3})*[,.]\s?\d{2}"
 SEP_X = r"[xX×*»>✕》wW]"
@@ -39,10 +64,22 @@ def _engine():
     with _motor_lock:
         if _motor is None:
             try:
+                import rapidocr_onnxruntime.utils as ru
                 from rapidocr_onnxruntime import RapidOCR
             except ImportError:
                 raise ErroOCR("O leitor de fotos não está instalado no servidor (rapidocr_onnxruntime).")
-            _motor = RapidOCR()
+            n = _nucleos()
+            original = ru.SessionOptions
+
+            def opcoes():
+                o = original()
+                o.intra_op_num_threads = n
+                o.inter_op_num_threads = 1
+                return o
+            ru.SessionOptions = opcoes
+            t = time.time()
+            _motor = RapidOCR(use_angle_cls=False)
+            print(f"[nota] leitor local pronto em {time.time() - t:.1f}s ({n} núcleo(s))", flush=True)
         return _motor
 
 
@@ -55,8 +92,8 @@ def _preparar(dados: bytes):
     except Exception:
         raise ErroOCR("Não consegui abrir a imagem. Envie uma foto JPG ou PNG.")
     lado = max(img.size)
-    if lado > 2000:
-        f = 2000 / lado
+    if lado > 1800:
+        f = 1800 / lado
         img = img.resize((int(img.width * f), int(img.height * f)), Image.LANCZOS)
     elif lado < 1400:
         f = 1400 / lado
@@ -96,9 +133,25 @@ def _juntar_linhas(caixas) -> List[str]:
     return [" ".join(x["t"] for x in sorted(ln, key=lambda x: x["rx"])) for ln in linhas]
 
 
+def aquecer() -> None:
+    """Carrega os modelos ao iniciar o servidor, para a primeira leitura não esperar."""
+    try:
+        _engine()
+    except Exception as exc:  # sem a biblioteca: a leitura por foto avisa na hora
+        print(f"[nota] leitor local indisponível: {exc}", flush=True)
+
+
 def linhas_da_foto(dados: bytes) -> List[str]:
     img = _preparar(dados)
-    resultado, _ = _engine()(img)
+    motor = _engine()
+    if not _uma_leitura.acquire(timeout=60):
+        raise ErroOCR("Outra nota está sendo lida agora. Tente de novo em alguns segundos.")
+    try:
+        t = time.time()
+        resultado, _ = motor(img)
+        print(f"[nota] foto lida em {time.time() - t:.1f}s ({img.shape[1]}x{img.shape[0]})", flush=True)
+    finally:
+        _uma_leitura.release()
     if not resultado:
         raise ErroOCR("Não encontrei texto na foto. Tire a foto de frente, com boa luz e a nota inteira.")
     return _juntar_linhas(resultado)

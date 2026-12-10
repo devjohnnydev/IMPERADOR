@@ -992,8 +992,15 @@ const ImperadorAdmin = (() => {
     } catch (e) { A().showToast('Não consegui abrir esse arquivo.', 'danger'); return; }
     noteReading = true; refreshReader();
     try {
-      const r = await fetch('/api/nota/ler', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-      const d = await r.json();
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 120000);
+      let r;
+      try {
+        r = await fetch('/api/nota/ler', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctl.signal });
+      } catch (err) {
+        throw new Error(err && err.name === 'AbortError' ? 'A leitura passou de 2 minutos e foi cancelada. Tente uma foto mais próxima da nota ou preencha à mão.' : 'Sem conexão com o servidor. Tente de novo.');
+      } finally { clearTimeout(timer); }
+      const d = await r.json().catch(() => ({ ok: false, error: r.status === 502 || r.status === 504 ? 'O servidor demorou demais para ler a nota. Tente de novo em instantes.' : 'Não foi possível ler a nota.' }));
       if (!d.ok) throw new Error(d.error || 'Não foi possível ler a nota.');
       const nf = d.note;
       ['supplier', 'supplierDoc', 'number', 'series', 'issueDate'].forEach(k => { if (nf[k]) draft[k] = nf[k]; });

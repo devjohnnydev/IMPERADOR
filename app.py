@@ -684,6 +684,8 @@ def iniciar_servidor() -> None:
 
     if os.environ.get("NO_BROWSER") != "1" and not storage.USANDO_POSTGRES and not os.environ.get("RAILWAY_ENVIRONMENT"):
         threading.Timer(1.0, lambda: webbrowser.open(url_local)).start()
+    import nota_ocr
+    threading.Thread(target=nota_ocr.aquecer, daemon=True).start()  # carrega o leitor de notas
     try:
         servidor.serve_forever()
     except KeyboardInterrupt:
