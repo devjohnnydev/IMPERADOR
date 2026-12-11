@@ -212,14 +212,71 @@ def publico(estado: Dict) -> Dict:
         "libraryCount": len(m.get("library") or []),
         "playlistCount": len(m.get("playlist") or []),
         "cooldownMinutes": int(m.get("cooldownMinutes", PADRAO["cooldownMinutes"]) or 0),
+        "geoRequired": geo_ativo(m), "geoRadius": _geo_cfg(m)["radius"],
         "serverMs": int(time.time() * 1000),
     }
+
+
+# ---------------------------------------------------------------------------
+# Só quem está no bar pede música: localização do celular dentro do raio do Imperador
+# ---------------------------------------------------------------------------
+def _geo_cfg(m: Dict) -> Dict:
+    g = m.get("geo") if isinstance(m.get("geo"), dict) else {}
+    return {"enabled": bool(g.get("enabled")), "lat": g.get("lat"), "lng": g.get("lng"),
+            "radius": int(g.get("radius") or 100), "setAt": g.get("setAt"), "setBy": g.get("setBy")}
+
+
+def geo_ativo(m: Dict) -> bool:
+    g = _geo_cfg(m)
+    return g["enabled"] and isinstance(g["lat"], (int, float)) and isinstance(g["lng"], (int, float))
+
+
+def distancia_m(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
+    import math
+    r = 6371000.0
+    f1, f2 = math.radians(lat1), math.radians(lat2)
+    df, dl = math.radians(lat2 - lat1), math.radians(lng2 - lng1)
+    a = math.sin(df / 2) ** 2 + math.cos(f1) * math.cos(f2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.asin(math.sqrt(a))
+
+
+def _tablet_do_bar(estado: Dict, p: Dict) -> bool:
+    """Tablet da mesa aprovado no IAM: está fisicamente no bar, não precisa de localização."""
+    did, chave = str(p.get("deviceId") or ""), str(p.get("deviceKey") or "")
+    if not did or not chave:
+        return False
+    for d in ((estado.get("iam") or {}).get("devices") or []):
+        if d.get("id") == did:
+            return d.get("key") == chave and d.get("status") == "ativo" and not d.get("blocked")
+    return False
+
+
+def verificar_local(estado: Dict, m: Dict, p: Dict) -> None:
+    if not geo_ativo(m) or _tablet_do_bar(estado, p):
+        return
+    g = _geo_cfg(m)
+    loc = p.get("geo") if isinstance(p.get("geo"), dict) else None
+    try:
+        lat, lng = float(loc["lat"]), float(loc["lng"])
+        prec = max(0.0, float(loc.get("acc") or 0))
+    except (TypeError, ValueError, KeyError):
+        raise ErroMusica("GEO: Para pedir música, permita a localização. Só quem está no Imperador pode pedir.")
+    if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+        raise ErroMusica("GEO: Localização inválida. Tente de novo.")
+    if prec > 200:
+        raise ErroMusica(f"GEO: Sua localização está imprecisa (±{int(prec)} m). Ligue a localização precisa / GPS do celular e tente de novo.")
+    dist = distancia_m(lat, lng, float(g["lat"]), float(g["lng"]))
+    # desconta parte da margem de erro do GPS (dentro do bar o sinal costuma oscilar), no máximo 50 m
+    if dist - min(prec, 50.0) > g["radius"]:
+        longe = f"{dist / 1000:.1f} km".replace(".", ",") if dist >= 1000 else f"{int(dist)} m"
+        raise ErroMusica(f"Você está a {longe} do Imperador. Os pedidos de música são só para quem está no bar (até {g['radius']} m).")
 
 
 def pedir(estado: Dict, p: Dict, video: Dict) -> Dict:
     m = config(estado)
     if not m.get("enabled"):
         raise ErroMusica("Os pedidos de música estão pausados no momento.")
+    verificar_local(estado, m, p)
     cid = str(p.get("clientId") or "")
     if not ID_CLIENTE.match(cid):
         raise ErroMusica("Recarregue a página e tente de novo.")
@@ -274,6 +331,7 @@ def curtir(estado: Dict, p: Dict) -> bool:
     if not ID_CLIENTE.match(cid):
         raise ErroMusica("Recarregue a página e tente de novo.")
     alvo = next((x for x in m["queue"] + ([m["now"]] if m.get("now") else []) if x.get("id") == p.get("id")), None)
+    verificar_local(estado, m, p)
     if not alvo:
         raise ErroMusica("Essa música já saiu da fila.")
     lista = alvo.setdefault("likedBy", [])
@@ -509,6 +567,26 @@ def acao_config(estado: Dict, p: Dict, user: Dict) -> str:
             m["queue"] += m["pending"]
             m["pending"] = []
             _ordenar(m)
+    if "geoEnabled" in p or "geoLat" in p:
+        g = dict(m.get("geo") or {})
+        if "geoLat" in p and "geoLng" in p:
+            try:
+                lat, lng = float(p.get("geoLat")), float(p.get("geoLng"))
+                if not (-90 <= lat <= 90 and -180 <= lng <= 180) or (lat == 0 and lng == 0):
+                    raise ValueError
+                g.update({"lat": round(lat, 6), "lng": round(lng, 6), "setAt": _agora(), "setBy": user.get("name")})
+            except (TypeError, ValueError):
+                raise ErroMusica("Localização do bar inválida.")
+        if "geoRadius" in p:
+            try:
+                g["radius"] = max(30, min(1000, int(p.get("geoRadius"))))
+            except (TypeError, ValueError):
+                pass
+        if "geoEnabled" in p:
+            g["enabled"] = bool(p.get("geoEnabled"))
+            if g["enabled"] and not isinstance(g.get("lat"), (int, float)):
+                raise ErroMusica("Marque primeiro a localização do bar (use o celular dentro do Imperador).")
+        m["geo"] = g
     if "blockedWords" in p:
         m["blockedWords"] = ", ".join(w.strip() for w in str(p.get("blockedWords") or "").replace("\n", ",").split(",") if w.strip())[:2000]
     return "Regras de música salvas." if m["enabled"] else "Pedidos de música pausados."

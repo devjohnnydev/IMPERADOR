@@ -104,12 +104,48 @@ const ImperadorMusica = (() => {
           <button type="submit">Buscar</button>
         </form>
         ${music && music.cooldownMinutes ? `<p class="mus-hint mus-rule">Cada pessoa pode pedir 1 música a cada ${music.cooldownMinutes} min.</p>` : ''}
+        ${music && music.geoRequired && !tabletDoBar() ? `<p class="mus-hint mus-rule mus-geo">${I('map-pin', 14)} Pedidos só para quem está no Imperador: ao pedir, o celular vai perguntar a sua localização. Toque em <b>Permitir</b>.</p>` : ''}
         <div id="musMsg">${msgHtml()}</div>
         <div id="musResults">${resultsHtml()}</div>`}
         <div id="musQueue">${queueHtml()}</div>
       </section>`;
   }
   function msgHtml() { return msg ? `<p class="mus-msg ${msg.kind || ''}">${esc(msg.text)}</p>` : ''; }
+  // ---- Localização: só quem está no bar pede música -------------------------
+  function tabletDoBar() {
+    try { const d = JSON.parse(localStorage.getItem('IMPERADOR_DEVICE_V1') || 'null'); return d && d.deviceId && d.key ? d : null; } catch (e) { return null; }
+  }
+  let lastFix = null;
+  function localizacao() {
+    if (lastFix && Date.now() - lastFix.t < 120000) return Promise.resolve(lastFix.geo);
+    return new Promise((resolve, reject) => {
+      if (!navigator.geolocation) { reject(new Error('Este navegador não informa a localização. Peça a música pelo tablet da mesa.')); return; }
+      if (!window.isSecureContext) { reject(new Error('A localização só funciona no endereço seguro (https) do site.')); return; }
+      navigator.geolocation.getCurrentPosition((pos) => {
+        const geo = { lat: pos.coords.latitude, lng: pos.coords.longitude, acc: Math.round(pos.coords.accuracy || 0) };
+        lastFix = { geo, t: Date.now() };
+        resolve(geo);
+      }, (err) => {
+        reject(new Error(err && err.code === 1
+          ? 'Você não permitiu a localização. Para pedir música, libere a localização deste site no navegador (ícone de cadeado na barra de endereço) e tente de novo.'
+          : 'Não consegui pegar a sua localização. Ligue a localização do celular e tente de novo.'));
+      }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
+    });
+  }
+  async function provaDeLocal() {
+    const extra = {};
+    const dev = tabletDoBar();
+    if (dev) { extra.deviceId = dev.deviceId; extra.deviceKey = dev.key; }
+    if (music && music.geoRequired && !dev) extra.geo = await localizacao();
+    return extra;
+  }
+  function erroMusica(d) {
+    const t = String((d && d.error) || 'Não foi possível pedir agora.');
+    if (t.startsWith('GEO:')) { lastFix = null; return t.slice(4).trim(); }
+    if (/Você está a /.test(t)) lastFix = null;
+    return t;
+  }
+
   function setMsg(text, kind) { msg = text ? { text, kind } : null; const el = document.getElementById('musMsg'); if (el) el.innerHTML = msgHtml(); }
 
   function resultsHtml() {
@@ -172,14 +208,16 @@ const ImperadorMusica = (() => {
     const table = ((document.getElementById('musTable') || {}).value || '').trim();
     if (name.length < 2) { setMsg('Diga seu nome para aparecer na TV.', 'err'); const n = document.getElementById('musName'); if (n) n.focus(); return; }
     try { localStorage.setItem(NAME_KEY, name); } catch (e) { /* ignora */ }
-    setMsg('Enviando…');
     try {
+      if (music && music.geoRequired && !tabletDoBar()) setMsg('Confirmando que você está no Imperador…');
+      const local = await provaDeLocal();
+      setMsg('Enviando…');
       const r = await fetch('/api/music/request', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(Object.assign({ clientId: clientId(), name, table }, video)),
+        body: JSON.stringify(Object.assign({ clientId: clientId(), name, table }, video, local)),
       });
       const d = await r.json();
-      if (!d.ok) throw new Error(d.error || 'Não foi possível pedir agora.');
+      if (!d.ok) throw new Error(erroMusica(d));
       save(MINE_KEY, load(MINE_KEY, []).concat(d.id).slice(-30));
       music = d.music;
       results = []; lastQuery = '';
@@ -193,12 +231,15 @@ const ImperadorMusica = (() => {
   async function like(id) {
     const liked = load(LIKES_KEY, []);
     if (liked.includes(id)) return;
+    let local;
+    try { local = await provaDeLocal(); } catch (e) { setMsg(e.message, 'err'); return; }
     save(LIKES_KEY, liked.concat(id).slice(-200));
     renderQueue();
     try {
-      const r = await fetch('/api/music/like', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clientId: clientId(), id }) });
+      const r = await fetch('/api/music/like', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ clientId: clientId(), id }, local)) });
       const d = await r.json();
       if (d.music) music = d.music;
+      if (!d.ok) { save(LIKES_KEY, load(LIKES_KEY, []).filter(x => x !== id)); setMsg(erroMusica(d), 'err'); }
     } catch (e) { /* ignora */ }
     renderQueue();
   }

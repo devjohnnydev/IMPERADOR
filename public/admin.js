@@ -713,13 +713,42 @@ const ImperadorAdmin = (() => {
             <label class="adm-field"><span>Duração máxima (minutos)</span><input id="musMin" type="number" min="2" max="20" value="${Number(m.maxMinutes) || 8}" /></label>
             <label class="adm-field"><span>Espera entre pedidos (minutos)</span><input id="musCool" type="number" min="0" max="60" value="${m.cooldownMinutes == null ? 5 : Number(m.cooldownMinutes)}" /><small>O mesmo cliente só pede outra depois desse tempo. 0 = sem espera.</small></label>
           </div>
+          ${musGeoBox(m)}
           <label class="adm-field"><span>Palavras proibidas no nome da música (separadas por vírgula)</span>
             <textarea id="musWords" rows="3">${esc(m.blockedWords || '')}</textarea>
             <small>Pedidos com essas palavras no título são recusados na hora. A letra do clipe não é verificada: para isso, use Bloquear ou a aprovação.</small></label>
-          <button class="adm-btn adm-btn-primary" style="margin-top:12px" onclick="ImperadorAdmin.act('musica_config',{enabled:document.getElementById('musOn').checked,requireApproval:document.getElementById('musAprov').checked,autoplay:document.getElementById('musAuto').checked,maxPerPerson:+document.getElementById('musMax').value,maxMinutes:+document.getElementById('musMin').value,cooldownMinutes:+document.getElementById('musCool').value,blockedWords:document.getElementById('musWords').value},{close:false})">${I('save', 16)} Salvar regras</button>
+          <button class="adm-btn adm-btn-primary" style="margin-top:12px" onclick="ImperadorAdmin.act('musica_config',{enabled:document.getElementById('musOn').checked,requireApproval:document.getElementById('musAprov').checked,autoplay:document.getElementById('musAuto').checked,maxPerPerson:+document.getElementById('musMax').value,maxMinutes:+document.getElementById('musMin').value,cooldownMinutes:+document.getElementById('musCool').value,geoEnabled:document.getElementById('musGeoOn').checked,geoRadius:+document.getElementById('musGeoR').value,blockedWords:document.getElementById('musWords').value},{close:false})">${I('save', 16)} Salvar regras</button>
           ${(m.blocked || []).length ? `<p class="adm-muted-p" style="margin-top:12px">${(m.blocked || []).length} música(s) bloqueada(s). <button class="adm-link-btn" onclick="ImperadorUI.ask('Liberar todas as músicas bloqueadas?').then(function(ok){if(ok){ImperadorAdmin.act('musica_desbloquear',{all:true},{close:false})}})">Liberar todas</button></p>` : ''}` : ''}
       </div>`;
   }
+  // Só quem está no bar pede música: local do Imperador + raio
+  function musGeoBox(m) {
+    const g = m.geo || {};
+    const has = typeof g.lat === 'number' && typeof g.lng === 'number';
+    return `<div class="adm-section-title"><h4>${I('map-pin', 16)} Só quem está no bar pode pedir</h4></div>
+      <label class="adm-check"><input type="checkbox" id="musGeoOn" ${g.enabled && has ? 'checked' : ''} ${has ? '' : 'disabled'} /> <span><strong>Exigir localização</strong>: o celular do cliente precisa estar dentro do raio do Imperador para pedir ou curtir músicas. Os tablets das mesas aprovados no painel não precisam.</span></label>
+      <div class="adm-form-row">
+        <label class="adm-field"><span>Raio permitido (metros)</span><input id="musGeoR" type="number" min="30" max="1000" value="${Number(g.radius) || 100}" /><small>100 m cobre o salão e a calçada. Use mais se o GPS dentro do bar for fraco.</small></label>
+      </div>
+      <div class="adm-note">${I('map-pin', 16)} <span>${has
+        ? `<strong>Local do bar marcado</strong>: <a href="https://www.google.com/maps?q=${g.lat},${g.lng}" target="_blank" rel="noopener">${g.lat.toFixed(5)}, ${g.lng.toFixed(5)}</a>${g.setBy ? ` · por ${esc(g.setBy)}` : ''}${g.setAt ? ` em ${fmtDate(String(g.setAt).slice(0, 16))}` : ''}`
+        : '<strong>Local do bar ainda não marcado.</strong> Abra o painel num celular <b>dentro do Imperador</b> e toque no botão ao lado.'}</span>
+        <button class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ImperadorAdmin.musGeoHere()">${I('map-pin', 14)} ${has ? 'Marcar de novo' : 'Usar minha localização'}</button></div>`;
+  }
+  function musGeoHere() {
+    if (!navigator.geolocation) { A().showToast('Este aparelho não informa a localização.', 'danger'); return; }
+    A().showToast('Pegando a localização deste aparelho…', 'emerald');
+    navigator.geolocation.getCurrentPosition((pos) => {
+      const acc = Math.round(pos.coords.accuracy || 0);
+      const salvar = () => act('musica_config', { geoLat: pos.coords.latitude, geoLng: pos.coords.longitude }, { close: false });
+      if (acc > 60) {
+        ImperadorUI.ask(`A localização veio imprecisa (±${acc} m). Salvar mesmo assim? O ideal é marcar com o GPS ligado, dentro do bar.`).then(ok => { if (ok) salvar(); });
+      } else salvar();
+    }, (err) => {
+      A().showToast(err && err.code === 1 ? 'Permita a localização para este site no navegador e tente de novo.' : 'Não consegui pegar a localização. Ligue o GPS e tente de novo.', 'danger');
+    }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+  }
+
   // Busca de músicas pelo painel (para a fila ou para a sequência da casa)
   const musAdm = { q: '', results: [], busy: false, error: '' };
   function musAdmRefresh() { rerender(); setTimeout(() => { const el = document.getElementById('musAdmQ'); if (el && musAdm.focus) { el.focus(); musAdm.focus = false; } }, 0); }
@@ -3230,7 +3259,7 @@ Corona 24x600ml 3 un x 235,00 = 705,00
     openUser, userRole, userPerm, saveUser, deleteUser,
     tvPromoAdd, tvPromoToggle, tvPromoDel, tvSaveConfig, tvCall, openSellItem, siPreview,
     invSet, invSave, invFinish, invCsv, invPrint, reportCsv,
-    chatOpen, chatSend, chatClose, readNote, readNoteText, noteTextToggle, noteManual, openNoteFile, safetyApplyAll, musAdmSearch, musAdmAdd,
+    chatOpen, chatSend, chatClose, readNote, readNoteText, noteTextToggle, noteManual, openNoteFile, safetyApplyAll, musAdmSearch, musAdmAdd, musGeoHere,
     folhaPagar, folhaEstornar, folhaVale, folhaValeExcluir, despesaPagar, despesaEstornar, caixaSangria, caixaFechar, caixaFecharOk, caixaDetalhe, reopenPay, radioVal, themeToggle,
     restockToggle, openPO, poSet, poFillContact, poRow, poRowAdd, poRowDel, savePO, poFromSupplier, poFromSelection, sendPO, poMark, printPO, receiptFromPO, openRole, rolePerm, saveRole, deleteRole, openDevice, endSessions
   };
