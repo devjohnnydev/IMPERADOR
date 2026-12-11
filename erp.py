@@ -1266,6 +1266,34 @@ def acao_tv_chamar(estado: Dict, p: Dict, user: Dict) -> str:
     return f"{nome} chamado(a) na TV para {local}."
 
 
+def acao_tv_aniversario(estado: Dict, p: Dict, user: Dict) -> str:
+    """Aniversariante na TV: tela de festa por 1 minuto e o nome fica na lateral pelo tempo escolhido."""
+    tv = estado.setdefault("tv", {})
+    agora = datetime.now()
+    lista = [b for b in (tv.get("birthdays") or []) if isinstance(b, dict) and str(b.get("until") or "") > agora.isoformat(timespec="seconds")]
+    op = p.get("op") or "add"
+    if op in ("replay", "del"):
+        alvo = next((b for b in lista if b.get("id") == p.get("id")), None)
+        if not alvo:
+            tv["birthdays"] = lista
+            raise ErroNegocio("Esse aniversário já saiu da TV.")
+        if op == "del":
+            tv["birthdays"] = [b for b in lista if b is not alvo]
+            return f"Aniversário de {alvo['name']} tirado da TV."
+        alvo["at"] = _agora()
+        tv["birthdays"] = lista
+        return f"Festa de {alvo['name']} na TV de novo!"
+    nome = _txt(p.get("name"), 40)
+    if len(nome) < 2:
+        raise ErroNegocio("Informe o nome do(a) aniversariante.")
+    horas = max(1, min(8, int(_num(p.get("hours")) or 3)))
+    from datetime import timedelta
+    b = {"id": _id("ANIV"), "name": nome, "table": _txt(p.get("table"), 30), "message": _txt(p.get("message"), 120),
+         "at": _agora(), "until": (agora + timedelta(hours=horas)).isoformat(timespec="seconds"), "by": user["name"]}
+    tv["birthdays"] = (lista + [b])[-6:]
+    return f"Parabéns para {nome} na TV! 🎉"
+
+
 # ---------------------------------------------------------------------------
 # Comissão: igual para todos ou individual por vendedor
 # ---------------------------------------------------------------------------
@@ -1531,6 +1559,7 @@ ACOES: Dict[str, Tuple[str, str, Callable]] = {
     "inv_cancelar": ("estoque", "edit", acao_inv_cancelar),
     "tv_config": ("tv", "edit", acao_tv_config),
     "tv_chamar": ("tv", "use", acao_tv_chamar),
+    "tv_aniversario": ("tv", "use", acao_tv_aniversario),
     "musica_proxima": ("tv", "view", musica.acao_proxima),
     "musica_remover": ("tv", "use", musica.acao_remover),
     "musica_limpar": ("tv", "use", musica.acao_limpar),

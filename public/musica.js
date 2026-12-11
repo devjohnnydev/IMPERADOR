@@ -345,7 +345,8 @@ const ImperadorMusica = (() => {
         <div class="tvm-info" id="tvmInfo"></div>
       </div>
       <div class="tvs-ticker" id="tvsTicker" hidden></div>
-      <div id="tvsCall"></div>`;
+      <div id="tvsCall"></div>
+      <div id="tvsBday"></div>`;
     document.body.appendChild(dock);
     keepAwake();
     setTimeout(() => { showFullBtn(); }, 300);
@@ -494,6 +495,7 @@ const ImperadorMusica = (() => {
     };
     salonPaint(pop);
     paintTicker();
+    paintBirthday();
   }
 
   function salonPaint(pop) {
@@ -508,7 +510,10 @@ const ImperadorMusica = (() => {
       <span class="tvs-by"><span>${now.house ? 'Peça a sua pelo cardápio da mesa' : `pedida por <b>${esc(now.name)}</b>${now.table ? ` · ${esc(now.table)}` : ''}`}</span>
         <span class="tvm-likes ${pop(now)}">${I('heart', 16)} ${now.likes || 0}</span></span>` : '';
     const promos = (salon && salon.promos) || [];
+    const bdays = (salon && salon.birthdays) || [];
     document.getElementById('tvmInfo').innerHTML = `
+      ${bdays.length ? `<div class="tvs-bday">${I('cake', 22)}<div><span class="tvm-kicker">${bdays.length > 1 ? 'Aniversariantes' : 'Aniversariante'} de hoje</span>
+        <strong>${bdays.map(b => esc(b.name)).join(' · ')}</strong><small>Parabéns! O Imperador celebra com você.</small></div></div>` : ''}
       <div class="tvm-next">
         <h3>A seguir ${music.queue.length ? `<small>${music.queue.length}</small>` : ''}</h3>
         ${music.queue.length ? `<ol>${music.queue.slice(0, 7).map((x, i) => `<li>
@@ -523,6 +528,54 @@ const ImperadorMusica = (() => {
     const call = salon && salon.call;
     if (c) c.innerHTML = call ? `<div class="tv-call"><div class="tv-call-box"><span class="tv-call-icon">${I('megaphone', 46)}</span>
       <h2>${esc(call.name)}</h2><p>por favor, compareça: <strong>${esc(call.place)}</strong></p>${call.message ? `<small>${esc(call.message)}</small>` : ''}</div></div>` : '';
+  }
+
+  // Aniversário: tela de festa com confete e balões (1 minuto), com um toque de sino
+  let bdayKey = '';
+  function paintBirthday() {
+    const box = document.getElementById('tvsBday');
+    if (!box) return;
+    const party = ((salon && salon.birthdays) || []).filter(b => b.party).pop();
+    const key = party ? party.id + '|' + party.at : '';
+    if (key === bdayKey) return;            // não reinicia a animação a cada atualização
+    bdayKey = key;
+    if (!party) { box.innerHTML = ''; return; }
+    const cores = ['#c9a24e', '#f3d27a', '#e8486b', '#4fc3f7', '#9be15d', '#b388ff', '#ffffff', '#ff9f43'];
+    const rnd = (a, b) => a + Math.random() * (b - a);
+    const confete = Array.from({ length: 90 }, (_, i) => `<i style="left:${rnd(0, 100).toFixed(1)}%;background:${cores[i % cores.length]};width:${rnd(6, 13).toFixed(0)}px;height:${rnd(10, 22).toFixed(0)}px;animation-duration:${rnd(4.5, 9).toFixed(1)}s;animation-delay:-${rnd(0, 9).toFixed(1)}s;--rot:${rnd(-540, 540).toFixed(0)}deg;--sway:${rnd(-80, 80).toFixed(0)}px"></i>`).join('');
+    const baloes = Array.from({ length: 9 }, (_, i) => `<b style="left:${(i * 11 + rnd(0, 6)).toFixed(1)}%;--c:${cores[(i * 3) % cores.length]};animation-duration:${rnd(9, 15).toFixed(1)}s;animation-delay:-${rnd(0, 12).toFixed(1)}s"></b>`).join('');
+    box.innerHTML = `<div class="tvb-party">
+      <div class="tvb-balloons">${baloes}</div>
+      <div class="tvb-confetti">${confete}</div>
+      <div class="tvb-box">
+        <span class="tvb-cake">${I('cake', 64)}</span>
+        <span class="tvb-kicker">Hoje é dia de festa no Imperador</span>
+        <h2>Feliz aniversário</h2>
+        <strong class="tvb-name">${esc(party.name)}</strong>
+        ${party.table ? `<p class="tvb-table">${esc(party.table)}</p>` : ''}
+        <p class="tvb-msg">${party.message ? esc(party.message) : 'Muitas felicidades! Hoje a casa brinda com você.'}</p>
+      </div></div>`;
+    chime();
+  }
+  function chime() {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ctx = chime.ctx || (chime.ctx = new AC());
+      if (ctx.state === 'suspended') ctx.resume();
+      // primeira frase do "Parabéns a você" em sininhos (melodia de domínio público)
+      const notas = [[392, 0, .3], [392, .35, .15], [440, .5, .5], [392, 1, .5], [523, 1.5, .5], [494, 2, .9]];
+      const t0 = ctx.currentTime + 0.05;
+      notas.forEach(([f, t, d]) => {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = 'triangle'; o.frequency.value = f * 2;
+        g.gain.setValueAtTime(0.0001, t0 + t);
+        g.gain.exponentialRampToValueAtTime(0.18, t0 + t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + t + d + 0.6);
+        o.connect(g); g.connect(ctx.destination);
+        o.start(t0 + t); o.stop(t0 + t + d + 0.7);
+      });
+    } catch (e) { /* sem som */ }
   }
 
   // Faixa com os preços do cardápio (só o que está disponível hoje)

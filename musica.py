@@ -626,9 +626,26 @@ def tv_salao(estado: Dict) -> Dict:
         "instagram": s.get("instagram") or "",
         "promos": [x.get("text") for x in (tv.get("promos") or []) if x.get("active") is not False and x.get("text")][:10],
         "call": call,
+        "birthdays": _aniversarios(tv),
         "music": publico(estado),
         "prices": _precos(estado) if tv.get("showPrices", True) is not False else [],
     }
+
+
+def _aniversarios(tv: Dict) -> List[Dict]:
+    """Aniversariantes ainda no ar; "party" = foi enviado agora há pouco (tela de festa na TV)."""
+    agora = datetime.now()
+    saida = []
+    for b in tv.get("birthdays") or []:
+        if not isinstance(b, dict) or str(b.get("until") or "") <= agora.isoformat(timespec="seconds"):
+            continue
+        try:
+            idade = (agora - datetime.fromisoformat(str(b.get("at")))).total_seconds()
+        except ValueError:
+            idade = 999
+        saida.append({"id": b.get("id"), "name": b.get("name"), "table": b.get("table") or "",
+                      "message": b.get("message") or "", "at": b.get("at"), "party": -120 < idade < 60})
+    return saida[-6:]
 
 
 def _precos(estado: Dict) -> List[Dict]:

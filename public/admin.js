@@ -620,6 +620,7 @@ const ImperadorAdmin = (() => {
           ${call ? `<div class="adm-note">${I('info', 16)} <span style="flex:1">Última chamada: <strong>${esc(call.name)}</strong> → ${esc(call.place)} às ${String(call.at).slice(11, 16)} (por ${esc(call.by)}).</span>
             <button class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ImperadorAdmin.act('tv_chamar',{name:${jsq(call.name)},place:${jsq(call.place)},message:${jsq(call.message || '')}},{close:false})">${I('refresh', 14)} Repetir</button></div>` : ''}
         </div>` : ''}
+        ${use ? tvBirthdayCard(tv) : ''}
         <div class="adm-card"><div class="adm-card-head"><h3>${I('sparkles', 18)} Promoções na TV</h3></div>
           <p class="adm-muted-p">Os textos ativos aparecem na lateral da TV, um de cada vez.</p>
           <div id="tvPromos">${tvPromoRows(edit)}</div>
@@ -798,6 +799,34 @@ const ImperadorAdmin = (() => {
   function tvPromoDel(i) { tvPromosDraft.splice(i, 1); document.getElementById('tvPromos').innerHTML = tvPromoRows(true); }
   function tvSaveConfig() {
     act('tv_config', { promos: tvPromosDraft, showPrices: checked('tvPrices') }, { close: false });
+  }
+  // Aniversariante na TV
+  function tvBirthdayCard(tv) {
+    const agora = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const nowIso = `${agora.getFullYear()}-${pad(agora.getMonth() + 1)}-${pad(agora.getDate())}T${pad(agora.getHours())}:${pad(agora.getMinutes())}:${pad(agora.getSeconds())}`;
+    const ativos = (tv.birthdays || []).filter(b => String(b.until || '') > nowIso);
+    return `<div class="adm-card adm-bday-card"><div class="adm-card-head"><h3>${I('gift', 18)} Aniversário na TV</h3></div>
+      <p class="adm-muted-p">A TV mostra uma tela de festa com confete por 1 minuto. Depois o nome fica na lateral da TV pelo tempo escolhido.</p>
+      <div class="adm-form">
+        <label class="adm-field"><span>Nome do(a) aniversariante</span><input id="bdName" maxlength="40" placeholder="Ex.: Juliana" onkeydown="if(event.key==='Enter'){event.preventDefault();ImperadorAdmin.tvBirthday()}" /></label>
+        <div class="adm-form-row">
+          <label class="adm-field"><span>Mesa (opcional)</span><input id="bdTable" maxlength="30" placeholder="Ex.: Mesa 7" /></label>
+          <label class="adm-field"><span>Fica na TV por</span><select id="bdHours" class="adm-select">${[1, 2, 3, 4, 6].map(h => `<option value="${h}" ${h === 3 ? 'selected' : ''}>${h} hora${h > 1 ? 's' : ''}</option>`).join('')}</select></label>
+        </div>
+        <label class="adm-field"><span>Mensagem (opcional)</span><input id="bdMsg" maxlength="120" placeholder="Ex.: Muitas felicidades! Hoje a casa brinda com você." /></label>
+        <button class="adm-btn adm-btn-primary adm-btn-block" onclick="ImperadorAdmin.tvBirthday()">${I('gift', 16)} Mostrar na TV</button>
+      </div>
+      ${ativos.length ? `<div class="adm-section-title"><h4>Na TV agora</h4></div><ul class="adm-bday-list">${ativos.map(b => `<li>
+        <span>${I('gift', 16)}</span><div><strong>${esc(b.name)}</strong><small>${b.table ? esc(b.table) + ' · ' : ''}até ${String(b.until).slice(11, 16)} · por ${esc(b.by || '')}</small></div>
+        <button class="adm-btn adm-btn-ghost adm-btn-sm" title="Mostrar a festa de novo na TV" onclick="ImperadorAdmin.act('tv_aniversario',{op:'replay',id:${jsq(b.id)}},{close:false})">${I('refresh', 14)} Festa de novo</button>
+        <button class="adm-btn adm-btn-ghost adm-btn-sm" title="Tirar da TV" onclick="ImperadorAdmin.act('tv_aniversario',{op:'del',id:${jsq(b.id)}},{close:false})">${I('trash', 14)}</button></li>`).join('')}</ul>` : ''}
+    </div>`;
+  }
+  function tvBirthday() {
+    const name = val('bdName').trim();
+    if (name.length < 2) { A().showToast('Informe o nome do(a) aniversariante.', 'danger'); return; }
+    act('tv_aniversario', { name, table: val('bdTable'), message: val('bdMsg'), hours: +val('bdHours') || 3 }, { close: false });
   }
   function tvCall() {
     const name = val('tvName').trim();
@@ -3257,7 +3286,7 @@ Corona 24x600ml 3 un x 235,00 = 705,00
     openPdv, pdvFilter, pdvAdd, pdvQty, pdvSet, pdvFinish, viewOrder, cancelOrder, openPay,
     sellerDetail, openExpense, openEmployee, saveEmployee,
     openUser, userRole, userPerm, saveUser, deleteUser,
-    tvPromoAdd, tvPromoToggle, tvPromoDel, tvSaveConfig, tvCall, openSellItem, siPreview,
+    tvPromoAdd, tvPromoToggle, tvPromoDel, tvSaveConfig, tvCall, tvBirthday, openSellItem, siPreview,
     invSet, invSave, invFinish, invCsv, invPrint, reportCsv,
     chatOpen, chatSend, chatClose, readNote, readNoteText, noteTextToggle, noteManual, openNoteFile, safetyApplyAll, musAdmSearch, musAdmAdd, musGeoHere,
     folhaPagar, folhaEstornar, folhaVale, folhaValeExcluir, despesaPagar, despesaEstornar, caixaSangria, caixaFechar, caixaFecharOk, caixaDetalhe, reopenPay, radioVal, themeToggle,

@@ -645,8 +645,8 @@ body.tv-mode .ch-widget, body.tv-mode .dev-gear { display: none; }
 .adm-promo-list li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: rgba(var(--adm-fg-rgb),.04); border: 1px solid var(--adm-border); }
 .adm-promo-list li span { flex: 1; font-size: .9rem; }
 .adm-promo-list li.off span { opacity: .45; text-decoration: line-through; }
-.adm-inline-add { display: flex; gap: 8px; }
-.adm-inline-add input { flex: 1; background: rgba(var(--adm-fg-rgb),.045); border: 1px solid var(--adm-border); color: var(--adm-text); border-radius: 11px; padding: 10px 12px; font: inherit; outline: 0; }
+.adm-inline-add { display: flex; gap: 8px; flex-wrap: wrap; }
+.adm-inline-add input { flex: 1 1 180px; min-width: 0; background: rgba(var(--adm-fg-rgb),.045); border: 1px solid var(--adm-border); color: var(--adm-text); border-radius: 11px; padding: 10px 12px; font: inherit; outline: 0; }
 .adm-switch { position: relative; display: inline-block; width: 40px; height: 22px; flex-shrink: 0; cursor: pointer; }
 .adm-switch input { position: absolute; opacity: 0; width: 0; height: 0; }
 .adm-switch span { position: absolute; inset: 0; border-radius: 99px; background: rgba(var(--adm-fg-rgb),.12); transition: .2s; }
@@ -798,3 +798,10 @@ td.adm-nowrap .adm-icon-btn { display: inline-grid; vertical-align: middle; marg
 .adm-table-edit tr.row-manual td:first-child { box-shadow: inset 3px 0 0 var(--adm-warn); }
 .adm-table-edit tr.row-manual .adm-notetext { color: var(--adm-warn); font-weight: 600; }
 .adm-nf-reader-btns .adm-btn.active { border-color: var(--adm-accent); color: var(--adm-accent); }
+
+/* Aniversário na TV */
+.adm-bday-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.adm-bday-list li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid rgba(var(--adm-fg-rgb),.08); }
+.adm-bday-list li > span { color: #c9a24e; display: grid; }
+.adm-bday-list li div { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.adm-bday-list small { color: var(--adm-muted); }

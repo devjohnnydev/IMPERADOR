@@ -968,3 +968,36 @@ body.salon-mode > *:not(#tvMusic):not(#modalContainer) { display: none !importan
 #tvMusic.tvs.is-full.peek .tvs-side, #tvMusic.tvs.is-full .tvs-side:hover { transform: none; }
 #tvMusic.tvs.is-full:not(.peek) { cursor: none; }
 @media (prefers-reduced-motion: reduce) { #tvMusic.tvs.is-full .tvs-side { transition: none; } }
+
+/* TV do salão: aniversariante (selo na lateral + tela de festa) */
+.tvs-bday { display: flex; gap: 1vw; align-items: center; margin-bottom: 2vh; padding: 1.6vh 1vw; border: 1px solid rgba(201,162,78,.55); background: linear-gradient(135deg, rgba(201,162,78,.2), rgba(232,72,107,.12)); color: #f3d27a; animation: tvbGlow 2.6s ease-in-out infinite; }
+.tvs-bday svg { flex: none; }
+.tvs-bday div { display: flex; flex-direction: column; gap: .3vh; min-width: 0; }
+.tvs-bday strong { font-size: clamp(1.1rem, 1.6vw, 2rem); color: #fff; line-height: 1.15; }
+.tvs-bday small { color: var(--hm-text-2, #cfc6b4); font-size: clamp(.75rem, .9vw, 1rem); }
+@keyframes tvbGlow { 0%, 100% { box-shadow: 0 0 0 rgba(201,162,78,0); } 50% { box-shadow: 0 0 2.2vw rgba(201,162,78,.35); } }
+
+#tvsBday .tvb-party { position: fixed; inset: 0; z-index: 25; display: grid; place-items: center; overflow: hidden;
+  background: radial-gradient(ellipse at center, rgba(60,32,70,.82) 0%, rgba(8,6,12,.94) 70%); animation: tvbIn .7s ease-out both; }
+@keyframes tvbIn { from { opacity: 0; } to { opacity: 1; } }
+.tvb-box { position: relative; z-index: 3; text-align: center; padding: 5vh 6vw; color: #fff; animation: tvbPop 1s cubic-bezier(.2,1.4,.4,1) .2s both; }
+@keyframes tvbPop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.tvb-cake { display: inline-block; color: #f3d27a; animation: tvbBounce 1.6s ease-in-out infinite; filter: drop-shadow(0 0 1.2vw rgba(243,210,122,.6)); }
+.tvb-cake svg { width: clamp(56px, 7vw, 120px); height: auto; }
+@keyframes tvbBounce { 0%, 100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-1.4vh) rotate(4deg); } }
+.tvb-kicker { display: block; margin-top: 1.5vh; font-family: 'Cinzel', Georgia, serif; letter-spacing: .3em; text-transform: uppercase; font-size: clamp(.8rem, 1.1vw, 1.3rem); color: #c9a24e; }
+.tvb-box h2 { margin: 1.2vh 0 0; font-family: 'Cormorant Garamond', Georgia, serif; font-style: italic; font-weight: 500; font-size: clamp(2.2rem, 5vw, 6rem); line-height: 1; color: #f3d27a; }
+.tvb-name { display: block; margin: 1.5vh 0 0; font-family: 'Cinzel', Georgia, serif; font-weight: 700; letter-spacing: .04em; font-size: clamp(3rem, 9vw, 11rem); line-height: 1.05;
+  background: linear-gradient(90deg, #c9a24e, #fff3c4, #e8b84e, #fff3c4, #c9a24e); background-size: 200% auto; -webkit-background-clip: text; background-clip: text; color: transparent; animation: tvbShine 3.5s linear infinite; text-shadow: 0 0 3vw rgba(243,210,122,.25); }
+@keyframes tvbShine { to { background-position: 200% center; } }
+.tvb-table { margin: 1vh 0 0; font-family: 'Cinzel', Georgia, serif; letter-spacing: .15em; text-transform: uppercase; font-size: clamp(1rem, 1.6vw, 2rem); color: #fff; opacity: .85; }
+.tvb-msg { max-width: 60vw; margin: 2.4vh auto 0; font-family: 'Cormorant Garamond', Georgia, serif; font-size: clamp(1.3rem, 2.2vw, 2.8rem); color: #efe6d2; }
+.tvb-confetti, .tvb-balloons { position: absolute; inset: 0; pointer-events: none; }
+.tvb-confetti { z-index: 2; }
+.tvb-confetti i { position: absolute; top: -5vh; border-radius: 2px; opacity: .95; animation: tvbFall linear infinite; }
+@keyframes tvbFall { 0% { transform: translate3d(0,-5vh,0) rotate(0); } 100% { transform: translate3d(var(--sway),110vh,0) rotate(var(--rot)); } }
+.tvb-balloons b { position: absolute; bottom: -22vh; width: 6vw; min-width: 60px; aspect-ratio: 4 / 5; border-radius: 50% 50% 48% 48%;
+  background: radial-gradient(circle at 32% 30%, rgba(255,255,255,.75), var(--c) 30%, color-mix(in srgb, var(--c) 70%, #000) 100%); opacity: .85; animation: tvbRise ease-in-out infinite; }
+.tvb-balloons b::after { content: ''; position: absolute; left: 50%; top: 100%; width: 1px; height: 12vh; background: rgba(255,255,255,.35); }
+@keyframes tvbRise { 0% { transform: translate(0, 0) rotate(-3deg); } 50% { transform: translate(2vw, -65vh) rotate(4deg); } 100% { transform: translate(-1vw, -135vh) rotate(-3deg); } }
+@media (prefers-reduced-motion: reduce) { .tvb-confetti, .tvb-balloons { display: none; } .tvb-name { animation: none; } }
