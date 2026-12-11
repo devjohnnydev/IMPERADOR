@@ -393,8 +393,7 @@ const ImperadorAdmin = (() => {
       <div class="adm-shell">
         <aside class="adm-side" id="admSide">
           <div class="adm-side-brand">
-            <span class="adm-logo">${I('crown', 20)}</span>
-            <div><strong>${esc((S().settings || {}).brandName || 'Imperador')}</strong><small>Gestão do bar</small></div>
+            <div class="adm-brand-logo"><img src="/img/logo-imperador-sm.webp" alt="${esc((S().settings || {}).brandName || 'Imperador Lounge Bar')}" /><small>Gestão do bar</small></div>
             <button class="adm-side-close" onclick="document.getElementById('admSide').classList.remove('open')" aria-label="Fechar menu">${I('x', 18)}</button>
           </div>
           <nav class="adm-nav">

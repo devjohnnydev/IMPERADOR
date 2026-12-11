@@ -805,3 +805,17 @@ td.adm-nowrap .adm-icon-btn { display: inline-grid; vertical-align: middle; marg
 .adm-bday-list li > span { color: #c9a24e; display: grid; }
 .adm-bday-list li div { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .adm-bday-list small { color: var(--adm-muted); }
+
+/* Logo no menu lateral e marca-d'água no centro da área de trabalho */
+.adm-brand-logo { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.adm-brand-logo img { display: block; width: 150px; max-width: 100%; height: auto; filter: drop-shadow(0 2px 6px rgba(0,0,0,.25)); }
+.adm-brand-logo small { padding-left: 4px; letter-spacing: .12em; text-transform: uppercase; font-size: .68rem; }
+.adm-main { position: relative; }
+.adm-main::after {
+  content: ''; position: fixed; top: 0; bottom: 0; left: 264px; right: 0; z-index: 30; pointer-events: none;
+  background: url('/img/logo-imperador.webp') center 55% / min(52%, 640px) auto no-repeat;
+  opacity: .06;
+}
+html[data-theme="light"] .adm-main::after { opacity: .07; }
+@media (max-width: 900px) { .adm-main::after { left: 0; background-size: min(75%, 420px) auto; } }
+@media print { .adm-main::after { display: none; } }
