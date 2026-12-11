@@ -944,3 +944,27 @@ body.salon-mode > *:not(#tvMusic):not(#modalContainer) { display: none !importan
 .tvs-full.show { opacity: 1; pointer-events: auto; }
 .tvs-full:hover { border-color: #c9a24e; color: var(--hm-gold-2); }
 .mus-rule { margin: 0 0 6px; font-size: .8rem; }
+
+/* TV do salão: painel lateral com a mesma letra do logo (Cinzel) */
+.tvs-side, .tvs-side strong, .tvs-side small, .tvs-side p, .tvs-side h3, .tvs-side li { font-family: 'Cinzel', 'Trajan Pro', 'Cormorant Garamond', Georgia, serif; }
+.tvs-brand strong { font-weight: 600; letter-spacing: .04em; }
+.tvs-brand small { letter-spacing: .02em; text-transform: none; }
+.tvs .tvm-next h3 { font-weight: 600; letter-spacing: .18em; }
+.tvs .tvm-next strong { font-weight: 600; letter-spacing: .02em; }
+.tvs .tvm-next small, .tvs .tvm-cta, .tvs-promo p { letter-spacing: .02em; }
+.tvs .tvm-cta { font-weight: 500; }
+
+/* Camada invisível sobre o vídeo: o iframe do YouTube não deixa a página ver o mouse */
+.tvs-hit { position: absolute; inset: 0; z-index: 1; }
+
+/* Tela cheia: vídeo ocupa tudo e a lista aparece ao mexer o mouse */
+#tvMusic.tvs.is-full { grid-template-columns: 1fr; }
+#tvMusic.tvs.is-full .tvs-side {
+  position: absolute; top: 0; right: 0; bottom: 0; z-index: 6; width: clamp(300px, 26vw, 520px);
+  background: rgba(10, 9, 8, .9); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  box-shadow: -24px 0 60px rgba(0, 0, 0, .55); transform: translateX(102%); transition: transform .45s cubic-bezier(.2, .8, .2, 1);
+}
+#tvMusic.tvs.is-full:has(.tvs-ticker:not([hidden])) .tvs-side { bottom: clamp(44px, 6.4vh, 76px); }
+#tvMusic.tvs.is-full.peek .tvs-side, #tvMusic.tvs.is-full .tvs-side:hover { transform: none; }
+#tvMusic.tvs.is-full:not(.peek) { cursor: none; }
+@media (prefers-reduced-motion: reduce) { #tvMusic.tvs.is-full .tvs-side { transition: none; } }

@@ -288,6 +288,7 @@ const ImperadorMusica = (() => {
     dock.className = 'tvs';
     dock.innerHTML = `
       <div class="tvm-screen"><div id="tvmPlayer"></div>
+        <div class="tvs-hit" aria-hidden="true"></div>
         <img class="tvs-mark" src="/img/logo-imperador-sm.webp" alt="" />
         <div class="tvm-idle" id="tvmIdle">
           <img class="tvs-idle-logo" src="/img/logo-imperador.webp" alt="" />
@@ -388,8 +389,31 @@ const ImperadorMusica = (() => {
     clearTimeout(fullTimer);
     fullTimer = setTimeout(() => b.classList.remove('show'), 4000);
   }
+  // Em tela cheia a lista lateral se esconde; ao mexer o mouse (ou tocar) ela volta por alguns segundos
+  let peekTimer = null;
+  function peekSide() {
+    const tv = document.getElementById('tvMusic');
+    if (!tv || !tv.classList.contains('is-full')) return;
+    tv.classList.add('peek');
+    clearTimeout(peekTimer);
+    peekTimer = setTimeout(function esconder() {
+      const side = tv.querySelector('.tvs-side');
+      if (side && side.matches(':hover')) { peekTimer = setTimeout(esconder, 1500); return; }
+      tv.classList.remove('peek');
+    }, 5000);
+  }
+  function syncFullClass() {
+    const tv = document.getElementById('tvMusic');
+    if (!tv) return;
+    tv.classList.toggle('is-full', isFull());
+    if (!isFull()) tv.classList.remove('peek');
+  }
   if (IS_SALON) {
     document.addEventListener('mousemove', showFullBtn);
+    document.addEventListener('mousemove', peekSide);
+    document.addEventListener('pointerdown', peekSide);
+    document.addEventListener('fullscreenchange', syncFullClass);
+    document.addEventListener('webkitfullscreenchange', syncFullClass);
     document.addEventListener('keydown', (e) => { if (e.key === 'f' || e.key === 'F') fullscreen(); });
     document.addEventListener('fullscreenchange', showFullBtn);
     // Primeiro toque na TV: liga o som e já entra em tela cheia
