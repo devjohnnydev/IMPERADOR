@@ -69,7 +69,19 @@ def chave_tv(estado: Dict) -> str:
     tv = estado.setdefault("tv", {})
     if not re.fullmatch(r"[A-Za-z0-9_-]{16,64}", str(tv.get("salonKey") or "")):
         tv["salonKey"] = secrets.token_urlsafe(18)
+    chave_curta(estado)
     return tv["salonKey"]
+
+
+ALFABETO_CURTO = "abcdefghjkmnpqrstuvwxyz23456789"   # sem 0/o, 1/l/i: fácil de digitar no controle da TV
+
+
+def chave_curta(estado: Dict) -> str:
+    """Código curto do link da TV (/tv/xxxxxx), que leva ao link completo."""
+    tv = estado.setdefault("tv", {})
+    if not re.fullmatch(r"[a-z2-9]{6}", str(tv.get("salonShort") or "")):
+        tv["salonShort"] = "".join(secrets.choice(ALFABETO_CURTO) for _ in range(6))
+    return tv["salonShort"]
 
 
 def _sem_acento(s: str) -> str:
@@ -604,6 +616,7 @@ def acao_biblioteca(estado: Dict, p: Dict, user: Dict) -> str:
 
 def acao_link_novo(estado: Dict, p: Dict, user: Dict) -> str:
     estado.setdefault("tv", {})["salonKey"] = ""
+    estado["tv"]["salonShort"] = ""
     chave_tv(estado)
     return "Novo link da TV do salão criado. O link antigo parou de funcionar."
 

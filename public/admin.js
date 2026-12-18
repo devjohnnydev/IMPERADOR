@@ -641,7 +641,8 @@ const ImperadorAdmin = (() => {
     const q = m.queue || [];
     const pend = m.pending || [];
     const likes = (x) => (x.likedBy || []).length;
-    const link = tv.salonKey ? `${location.origin}/?view=tv&chave=${encodeURIComponent(tv.salonKey)}` : '';
+    const longLink = tv.salonKey ? `${location.origin}/?view=tv&chave=${encodeURIComponent(tv.salonKey)}` : '';
+    const link = tv.salonShort ? `${location.origin}/tv/${tv.salonShort}` : longLink;
     const btn = (cls, title, icon, action, txt = '') => `<button class="adm-btn adm-btn-sm ${cls}" title="${title}" onclick="${action}">${I(icon, 14)}${txt ? ' ' + txt : ''}</button>`;
     const seq = m.playlist || [];
     const row = (x, kind, idx) => `<li class="adm-music-${kind}">
@@ -659,11 +660,13 @@ const ImperadorAdmin = (() => {
     return `
       <div class="adm-card adm-salon"><div class="adm-card-head"><h3>${I('monitor', 18)} TV do salão (para os clientes)</h3></div>
         <p class="adm-muted-p">Abra este link no navegador da TV do salão. Ele mostra <strong>só</strong> o clipe, a fila com o nome de quem pediu, as promoções, os preços do cardápio e o logo. <strong>Nenhuma venda, faturamento ou dado interno aparece.</strong> Não precisa de login.</p>
-        ${link ? `<div class="adm-salon-link"><input readonly value="${esc(link)}" onclick="this.select()" />
+        ${link ? `${tv.salonShort ? `<div class="adm-salon-short"><small>Digite na TV:</small><strong>${esc(location.host)}/tv/<b>${esc(tv.salonShort)}</b></strong></div>` : ''}
+          <div class="adm-salon-link"><input readonly value="${esc(link)}" onclick="this.select()" />
           <button class="adm-btn adm-btn-primary" onclick="navigator.clipboard&&navigator.clipboard.writeText(${jsq(link)});ImperadorApp._internal.showToast('Link da TV copiado.','emerald')">${I('copy', 15)} Copiar</button>
           <a class="adm-btn adm-btn-ghost" href="${esc(link)}" target="_blank" rel="noopener">${I('external', 15)} Abrir</a></div>
           ${edit ? `<button class="adm-link-btn" onclick="ImperadorUI.ask('Criar um link novo? O link atual para de funcionar na TV.').then(function(ok){if(ok){ImperadorAdmin.act('tv_link_novo',{},{close:false})}})">Gerar link novo (se o link vazou)</button>` : ''}`
           : `<p class="adm-muted-p">Recarregue a página para gerar o link.</p>`}
+        ${tv.salonShort && longLink ? `<details class="adm-salon-long"><summary>Link completo</summary><input readonly value="${esc(longLink)}" onclick="this.select()" /></details>` : ''}
         <div class="adm-note">${I('info', 16)} <span><strong>Várias TVs:</strong> abra o mesmo link em quantas TVs quiser. Todas tocam o mesmo clipe, no mesmo ponto, e a fila anda junto. Na TV, toque na tela (ou aperte F no teclado) para <strong>tela cheia</strong>. Quem entra com o perfil <strong>TV do salão</strong> cai direto nela.</span></div>
       </div>
 

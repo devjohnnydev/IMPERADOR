@@ -167,7 +167,7 @@ def garantir_erp(estado: Dict) -> bool:
         alterou = True
     if _migrar_categorias_visiveis(estado):
         alterou = True
-    if isinstance(estado.get("tv"), dict) and not estado["tv"].get("salonKey"):
+    if isinstance(estado.get("tv"), dict) and not (estado["tv"].get("salonKey") and estado["tv"].get("salonShort")):
         musica.chave_tv(estado)
         alterou = True
     return alterou

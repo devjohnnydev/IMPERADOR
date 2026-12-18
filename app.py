@@ -233,6 +233,35 @@ class ImperadorPythonHandler(BaseHTTPRequestHandler):
             return
 
         # ---- TV do salão: link com chave, sem login e sem dados internos ----
+        # ---- Link curto da TV do salão: /tv/abc234 -> link completo ----------
+        if re.fullmatch(r"/tv/?[A-Za-z0-9]{0,12}/?", rota):
+            codigo = rota.strip("/")[2:].strip("/").lower()
+            estado = carregar_estado()
+            tv = estado.get("tv") or {}
+            if codigo and tv.get("salonShort") and codigo == tv.get("salonShort") and tv.get("salonKey") \
+                    and _limite_ok(self._ip(), "tv-curto", 30):
+                self.send_response(302)
+                self.send_header("Location", "/?view=tv&chave=" + tv["salonKey"])
+                self.send_header("Cache-Control", "no-store")
+                self._headers_seguranca()
+                self.end_headers()
+                return
+            if codigo:
+                _limite_ok(self._ip(), "tv-curto", 30)   # conta tentativas erradas também
+                time.sleep(0.4)
+            corpo = ("<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width'>"
+                     "<title>TV do salão</title><body style='margin:0;min-height:100vh;display:grid;place-items:center;"
+                     "background:#0b0a10;color:#efe6d2;font:22px system-ui;text-align:center'><div>"
+                     "<img src='/img/logo-imperador-sm.webp' alt='' style='width:260px'><p>Link da TV inválido.</p>"
+                     "<p style='opacity:.7;font-size:18px'>Veja o link certo no painel: <b>TV do salão</b>.</p></div>").encode()
+            self.send_response(404)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(corpo)))
+            self._headers_seguranca()
+            self.end_headers()
+            self.wfile.write(corpo)
+            return
+
         if rota == "/api/tv/salao":
             estado = carregar_estado()
             chave = query.get("chave", [""])[0]
