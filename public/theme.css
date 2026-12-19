@@ -73,7 +73,6 @@ html[data-theme="light"] body.tablet-mode {
 }
 
 /* Sempre escuros: TV do salão e capas com foto */
-html[data-theme="light"] .tvs,
 html[data-theme="light"] .hm-hero,
 html[data-theme="light"] .hm-nav:not(.scrolled):not(.solid) {
   --hm-fg-rgb: 236, 228, 214;

@@ -828,3 +828,5 @@ html[data-theme="light"] .adm-main::after { opacity: .07; }
 .adm-salon-long { margin-top: 8px; font-size: .82rem; color: var(--adm-muted); }
 .adm-salon-long summary { cursor: pointer; }
 .adm-salon-long input { width: 100%; margin-top: 6px; background: rgba(var(--adm-fg-rgb),.045); border: 1px solid var(--adm-border); color: var(--adm-text); border-radius: 10px; padding: 8px 10px; font: inherit; font-size: .8rem; }
+.adm-salon-cod { max-width: 420px; }
+.adm-salon-cod input { flex: 0 1 150px; font-size: 1.5rem; font-weight: 650; letter-spacing: .3em; text-align: center; }

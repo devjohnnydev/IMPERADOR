@@ -165,10 +165,10 @@ class ImperadorPythonHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(corpo)
 
-    def _headers_seguranca(self) -> None:
+    def _headers_seguranca(self, referrer: str = "same-origin") -> None:
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "SAMEORIGIN")
-        self.send_header("Referrer-Policy", "same-origin")
+        self.send_header("Referrer-Policy", referrer)
 
     def _token(self) -> str:
         cab = self.headers.get("Authorization", "")
@@ -234,7 +234,7 @@ class ImperadorPythonHandler(BaseHTTPRequestHandler):
 
         # ---- TV do salão: link com chave, sem login e sem dados internos ----
         # ---- Link curto da TV do salão: /tv/abc234 -> link completo ----------
-        if re.fullmatch(r"/tv/?[A-Za-z0-9]{0,12}/?", rota):
+        if re.fullmatch(r"/tv(/[A-Za-z0-9]{0,12})?/?", rota):
             codigo = rota.strip("/")[2:].strip("/").lower()
             estado = carregar_estado()
             tv = estado.get("tv") or {}
@@ -249,17 +249,13 @@ class ImperadorPythonHandler(BaseHTTPRequestHandler):
             if codigo:
                 _limite_ok(self._ip(), "tv-curto", 30)   # conta tentativas erradas também
                 time.sleep(0.4)
-            corpo = ("<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width'>"
-                     "<title>TV do salão</title><body style='margin:0;min-height:100vh;display:grid;place-items:center;"
-                     "background:#0b0a10;color:#efe6d2;font:22px system-ui;text-align:center'><div>"
-                     "<img src='/img/logo-imperador-sm.webp' alt='' style='width:260px'><p>Link da TV inválido.</p>"
-                     "<p style='opacity:.7;font-size:18px'>Veja o link certo no painel: <b>TV do salão</b>.</p></div>").encode()
-            self.send_response(404)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(corpo)))
-            self._headers_seguranca()
-            self.end_headers()
-            self.wfile.write(corpo)
+            # /tv sem código (ou código antigo): a própria página da TV conecta pelos 4 números
+
+        if rota == "/api/tv/parear":
+            if not _limite_ok(self._ip(), "tv-parear-ver", 120):
+                self._responder_json(429, {"ok": False, "error": "Aguarde um instante."})
+                return
+            self._responder_json(200, {"ok": True, **musica.parear_ver(carregar_estado(), query.get("token", [""])[0])})
             return
 
         if rota == "/api/tv/salao":
@@ -330,6 +326,11 @@ class ImperadorPythonHandler(BaseHTTPRequestHandler):
 
         # Arquivos estáticos de public/
         relativo = "/index.html" if rota in ("/", "") else rota
+        # A TV do salão tem página própria, leve e em ES5 (fonte em tv-src/): abre também em Smart TV antiga
+        pagina_tv = (rota in ("/", "", "/index.html") and query.get("view", [""])[0] == "tv") \
+            or bool(re.fullmatch(r"/tv(/[A-Za-z0-9]{0,12})?/?", rota))
+        if pagina_tv:
+            relativo = "/salao/index.html"
         alvo = (PUBLIC_DIR / os.path.normpath(relativo.lstrip("/\\"))).resolve()
         try:
             alvo.relative_to(PUBLIC_DIR.resolve())
@@ -351,7 +352,8 @@ class ImperadorPythonHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(conteudo)))
         if alvo.suffix in (".js", ".css", ".html"):
             self.send_header("Cache-Control", "no-cache")
-        self._headers_seguranca()
+        # "origin": o YouTube exige saber o site; a chave da TV, que está no endereço, não vai junto
+        self._headers_seguranca("origin" if pagina_tv else "same-origin")
         self.end_headers()
         self.wfile.write(conteudo)
 
@@ -436,6 +438,32 @@ class ImperadorPythonHandler(BaseHTTPRequestHandler):
                 if qtd:
                     salvar_estado_completo(estado)
             self._responder_json(200, {"ok": True, "added": qtd})
+            return
+
+        # ---- TV do salão: pede os 4 números para conectar sem digitar o link ----
+        if rota == "/api/tv/parear":
+            if not _limite_ok(self._ip(), "tv-parear", 10):
+                self._responder_json(429, {"ok": False, "error": "Aguarde um instante."})
+                return
+            try:
+                self._responder_json(200, {"ok": True, **musica.parear_novo()})
+            except musica.ErroMusica as exc:
+                self._responder_json(400, {"ok": False, "error": str(exc)})
+            return
+
+        # ---- TV do salão: erros da tela, para diagnóstico (ficam só no log do servidor) ----
+        if rota == "/api/tv/log":
+            if not _limite_ok(self._ip(), "tv-log", 12):
+                self._responder_json(429, {"ok": False, "error": "Aguarde um instante."})
+                return
+            chave_tv = (carregar_estado().get("tv") or {}).get("salonKey")
+            if not chave_tv or payload.get("chave") != chave_tv:
+                self._responder_json(403, {"ok": False, "error": "Link da TV inválido."})
+                return
+            campos = [re.sub(r"[\x00-\x1f\x7f]+", " ", str(payload.get(c) or "").replace(chave_tv, "***"))[:n]
+                      for c, n in (("tipo", 20), ("modo", 12), ("tela", 80), ("msg", 400))]
+            print("[TV] " + " | ".join(campos), flush=True)
+            self._responder_json(200, {"ok": True})
             return
 
         # ---- TV do salão: avança a fila quando o clipe termina --------------

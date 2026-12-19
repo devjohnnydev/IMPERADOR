@@ -1,0 +1,571 @@
+/* ==========================================================================
+   IMPERADOR — TV DO SALÃO   /?view=tv&chave=...   (fonte; o navegador recebe public/salao/tv.js)
+   Várias TVs podem abrir o mesmo link: todas tocam o mesmo clipe, no mesmo ponto
+   (pelo horário de início salvo no servidor), e a fila anda junto.
+   O Babel resolve a SINTAXE. APIs ausentes não: aqui não use fetch, Promise, URLSearchParams,
+   Array.from, includes, padStart, NodeList.forEach, nem pointer events sem alternativa.
+   ========================================================================== */
+(() => {
+  const ICONES = __ICONES__;
+  const Boot = window.TVBoot;
+  let CHAVE = Boot.chave;
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const I = (n, t) => (ICONES[n] || '').replace(/__T__/g, t);
+
+  // Modo pelo que o navegador realmente suporta, nunca pelo nome da TV
+  const sup = (p, v) => !!(window.CSS && CSS.supports && CSS.supports(p, v));
+  const MODERNO = sup('inset', '0px') && sup('width', 'clamp(1px, 2px, 3px)') && typeof window.PointerEvent === 'function';
+  document.documentElement.className = MODERNO ? 'moderno' : 'legado';
+
+  // ------------------------------------------------------------------ Servidor
+  function pedir(metodo, url, corpo, ok, falhou) {
+    const x = new XMLHttpRequest();
+    let fim = false;
+    const erro = () => { if (!fim) { fim = true; falhou(); } };
+    x.open(metodo, url, true);
+    x.timeout = 12000;
+    if (corpo) x.setRequestHeader('Content-Type', 'application/json');
+    x.onload = () => {
+      if (fim) return;
+      let d = null;
+      try { d = JSON.parse(x.responseText); } catch (e) { /* resposta que não é do sistema */ }
+      if (!d || x.status >= 500 || x.status === 429) { erro(); return; }
+      fim = true;
+      ok(d);
+    };
+    x.onerror = erro; x.ontimeout = erro; x.onabort = erro;
+    x.send(corpo ? JSON.stringify(corpo) : null);
+  }
+
+  let salon = null, music = null;
+  let clockSkew = 0;          // diferença entre o relógio do servidor e o da TV (ms)
+  let falhas = 0;
+  let guardada = false;       // a chave que funcionou fica guardada nesta TV: da próxima vez basta abrir /tv
+  let advancing = false;
+
+  function aplicar(d, t0) {
+    salon = d;
+    music = d.music;
+    if (music && music.serverMs) {
+      const skew = music.serverMs - (t0 + Date.now()) / 2;
+      clockSkew = clockSkew ? clockSkew * 0.7 + skew * 0.3 : skew;
+    }
+  }
+  // Em que segundo do clipe as TVs devem estar agora
+  function elapsed(now) {
+    if (!now || !now.startedMs) return 0;
+    return Math.max(0, (Date.now() + clockSkew - now.startedMs) / 1000);
+  }
+
+  // Um pedido por vez; sem conexão, espera cada vez mais (até 20 s)
+  let tickTimer = null, buscando = false;
+  function agendar() {
+    clearTimeout(tickTimer);
+    tickTimer = setTimeout(tick, falhas ? Math.min(20000, 4000 * falhas) : 4000);
+  }
+  function tick() {
+    if (buscando) return;
+    if (!CHAVE) { conectar(); return; }
+    buscando = true;
+    const t0 = Date.now();
+    pedir('GET', '/api/tv/salao?chave=' + encodeURIComponent(CHAVE) + '&_=' + t0, null, (d) => {
+      buscando = false;
+      falhas = 0; avisoConexao();
+      if (!d.ok) {
+        // Link trocado no painel: esquece a chave antiga e mostra os 4 números para conectar de novo
+        CHAVE = ''; Boot.usar('');
+        pararVideo();
+        conectar();
+        return;
+      }
+      if (!guardada) { guardada = true; Boot.usar(CHAVE); }
+      agendar();
+      aplicar(d, t0);
+      seguir();
+    }, () => {
+      // sem conexão: continua tocando o que está na tela
+      buscando = false;
+      falhas++; avisoConexao(); agendar();
+      if (falhas > 1) Boot.falha('Sem resposta do sistema. Confira a internet da TV. Tentando de novo…');
+    });
+  }
+  function seguir() {
+    if (!music) return;
+    if (!player && !carregandoYT) iniciarPlayer();
+    const now = music.now;
+    if (!now && (music.queue.length || (music.autoplay && music.libraryCount))) { pintar(); advance(''); return; }
+    // Clipe que já deveria ter acabado (ex.: TVs desligadas): segue a fila
+    if (now && now.seconds && elapsed(now) > now.seconds + 8) { pintar(); advance(now.id); return; }
+    // Sem vídeo nesta TV e sem duração conhecida: vale o limite do painel
+    if (now && semVideo && !now.seconds && elapsed(now) > (music.maxMinutes || 8) * 60) { advance(now.id); return; }
+    if (semVideo && playerReady && now && now.id !== idFalho) { semVideo = false; playingId = ''; }
+    syncPlayer();
+    pintar();
+  }
+  function advance(currentId) {
+    if (advancing) return;
+    advancing = true;
+    const t0 = Date.now();
+    pedir('POST', '/api/tv/salao/proxima', { chave: CHAVE, currentId: currentId }, (d) => {
+      advancing = false;
+      if (!d.ok) return;
+      aplicar(d, t0); syncPlayer(); pintar();
+    }, () => { advancing = false; /* tenta de novo no próximo ciclo */ });
+  }
+
+  // ------------------------------------------------------------------ Tela
+  const tv = document.createElement('div');
+  tv.id = 'tvMusic';
+  tv.className = 'tvs';
+  tv.innerHTML = `
+    <div class="tvs-main">
+      <div class="tvm-screen"><div class="tvm-player" id="tvmCaixa"></div>
+        <div class="tvs-hit"></div>
+        <div class="tvs-capa" id="tvsCapa" hidden></div>
+        <img class="tvs-mark" src="/img/logo-imperador-sm.webp" alt="">
+        <div class="tvm-idle" id="tvmIdle">
+          <img class="tvs-idle-logo" src="/img/logo-imperador.webp" alt="">
+          <strong>Peça sua música</strong>
+          <small>No cardápio da mesa, toque em <b>Pedir música</b>. A sua aparece aqui com o seu nome.</small>
+        </div>
+        <div class="tvs-lower" id="tvsLower"></div>
+        <button class="tvm-sound" id="tvmSound" hidden>${I('bell', 22)} <span>Aperte OK para ligar o som</span></button>
+      </div>
+      <div class="tvs-side">
+        <div class="tvs-brand"><img src="/img/logo-imperador-sm.webp" alt=""><div><strong id="tvsName"></strong><small id="tvsIg"></small></div></div>
+        <div class="tvm-info" id="tvmInfo"></div>
+      </div>
+      <div class="tvs-bar" id="tvsBar">
+        <button id="btFull">${I('monitor', 24)} <span id="btFullTxt">Tela cheia</span></button>
+        <button id="btSom">${I('bell', 24)} <span>Ligar o som</span></button>
+        <button id="btLista">${I('layers', 24)} <span>Lista</span></button>
+        <button id="btRec">${I('refresh', 24)} <span>Recarregar</span></button>
+      </div>
+      <div class="tvs-off" id="tvsOff" hidden>Sem conexão. Tentando de novo…</div>
+    </div>
+    <div class="tvs-ticker" id="tvsTicker" hidden></div>
+    <div id="tvsCall"></div>
+    <div id="tvsBday"></div>
+    <div class="tvs-par" id="tvsPar" hidden><img src="/img/logo-imperador-sm.webp" alt="">
+      <p>Para conectar esta TV, abra o <b>painel</b> no celular ou computador,<br>entre em <b>TV do salão</b> e digite:</p>
+      <strong id="tvsParCod">· · · ·</strong>
+      <p class="tvs-par-msg" id="tvsParMsg">Gerando o código…</p>
+      <p class="tvs-par-site">Endereço do sistema: <span id="tvsParSite"></span></p></div>`;
+  document.body.appendChild(tv);
+
+  // Conectar sem digitar link: a TV mostra 4 números e a equipe confirma no painel
+  let conectando = false, parTimer = null;
+  function conectar() {
+    if (conectando) return;
+    conectando = true;
+    // Sai do link antigo: ao recarregar, vale a chave que esta TV guardar
+    if (location.search) { try { history.replaceState(null, '', '/tv'); } catch (e) { /* ignora */ } }
+    clearTimeout(tickTimer);
+    $('tvsPar').hidden = false;
+    $('tvsParSite').textContent = location.host;
+    novoCodigo();
+  }
+  function novoCodigo() {
+    clearTimeout(parTimer);
+    pedir('POST', '/api/tv/parear', {}, (d) => {
+      Boot.pronta();
+      if (!d.ok) { $('tvsParMsg').textContent = d.error; parTimer = setTimeout(novoCodigo, 30000); return; }
+      $('tvsParCod').textContent = d.codigo;
+      $('tvsParMsg').textContent = 'Esperando a confirmação no painel…';
+      esperarCodigo(d.token);
+    }, () => {
+      Boot.pronta();
+      $('tvsParMsg').textContent = 'Sem resposta do sistema. Confira a internet da TV. Tentando de novo…';
+      parTimer = setTimeout(novoCodigo, 8000);
+    });
+  }
+  function esperarCodigo(token) {
+    parTimer = setTimeout(() => {
+      pedir('GET', '/api/tv/parear?token=' + encodeURIComponent(token) + '&_=' + Date.now(), null, (d) => {
+        if (d.status === 'ok' && d.chave) {
+          CHAVE = d.chave; Boot.usar(CHAVE); guardada = true;
+          conectando = false; $('tvsPar').hidden = true;
+          tick();
+        } else if (d.status === 'expirou') novoCodigo();
+        else esperarCodigo(token);
+      }, () => esperarCodigo(token));
+    }, 3000);
+  }
+
+  function avisoConexao() { $('tvsOff').hidden = falhas < 3; }
+  function pararVideo() {
+    if (playerReady && playingId) { try { player.stopVideo(); } catch (e) { /* ignora */ } playingId = ''; }
+  }
+
+  // ------------------------------------------------------------------ Player do YouTube
+  let player = null, playerReady = false, carregandoYT = false;
+  let idFalho = '';           // item em que o clipe falhou (no próximo, tenta de novo)
+  let semVideo = false;       // esta TV não consegue tocar o clipe: mostra a capa
+  let jaTocou = false, errosSeguidos = 0;
+  let playingId = '';         // id do item da fila que está no player
+  let needsSound = false;
+  let tentouSom = false;
+  let ultimoId = '';
+  let repetidas = 0;          // novas tentativas do mesmo clipe depois de uma falha passageira
+  let doInicio = '';          // clipe que não abriu no meio: toca do começo, sem acompanhar o ponto da fila
+  let carga = 0;              // conta as cargas, para um temporizador antigo não mexer na nova
+  let ytTimer = null;
+
+  function falhouVideo(motivo) {
+    if (semVideo) return;
+    semVideo = true;
+    idFalho = playingId;
+    Boot.registrar('video', motivo);
+    if (music) pintar();
+    setTimeout(() => {        // tenta de novo mais tarde, sem recarregar a página
+      if (!semVideo) return;
+      semVideo = false; errosSeguidos = 0; playingId = '';
+      if (!playerReady) { try { if (player) player.destroy(); } catch (e) { /* ignora */ } player = null; carregandoYT = false; }
+      seguir();
+    }, 5 * 60 * 1000);
+  }
+  function iniciarPlayer() {
+    carregandoYT = true;
+    clearTimeout(ytTimer);
+    ytTimer = setTimeout(() => { if (!playerReady) falhouVideo('o player do YouTube não abriu em 30 s'); }, 30000);
+    if (window.YT && window.YT.Player) { criarPlayer(); return; }
+    window.onYouTubeIframeAPIReady = criarPlayer;
+    const s = document.createElement('script');
+    s.src = 'https://www.youtube.com/iframe_api';
+    s.onerror = () => falhouVideo('o YouTube não carregou');
+    document.getElementsByTagName('head')[0].appendChild(s);
+  }
+  function criarPlayer() {
+    $('tvmCaixa').innerHTML = '<div id="tvmPlayer"></div>';
+    player = new YT.Player('tvmPlayer', {
+      width: '100%', height: '100%',
+      playerVars: { autoplay: 1, controls: 0, rel: 0, modestbranding: 1, iv_load_policy: 3, playsinline: 1, fs: 0, disablekb: 1, origin: location.protocol + '//' + location.host },
+      events: {
+        onReady: () => { playerReady = true; clearTimeout(ytTimer); syncPlayer(); },
+        onStateChange: (ev) => {
+          if (ev.data === YT.PlayerState.PLAYING) { jaTocou = true; errosSeguidos = 0; repetidas = 0; religarSom(); if (semVideo) { semVideo = false; pintar(); } }
+          if (ev.data === YT.PlayerState.ENDED) advance(playingId);
+        },
+        onError: (ev) => {
+          // 5 = falha do player, muitas vezes passageira: tenta o mesmo clipe de novo antes de desistir
+          if (ev.data === 5 && repetidas < 3) {
+            const c = carga;
+            repetidas++;
+            setTimeout(() => { if (carga === c && estado() !== 1) tocarDoInicio(); }, 1500 * repetidas);
+            return;
+          }
+          errosSeguidos++;
+          // 2/100/101/150 = problema do clipe: passa para o próximo, como sempre.
+          // Outros códigos, ou vários seguidos, = problema desta TV: não pula a fila dos clientes.
+          const doClipe = ev.data === 2 || ev.data === 100 || ev.data === 101 || ev.data === 150;
+          if (doClipe && errosSeguidos <= 5) advance(playingId);
+          else falhouVideo('erro ' + ev.data + ' do player');
+        },
+      },
+    });
+  }
+  function estado() { try { return player.getPlayerState(); } catch (e) { return -9; } }
+  // Às vezes o YouTube não abre o clipe no meio (TV ligada com a música já andando).
+  // Melhor tocar do começo do que ficar sem vídeo.
+  function tocarDoInicio() {
+    doInicio = playingId;
+    playingId = '';
+    syncPlayer();
+  }
+  function syncPlayer() {
+    if (!playerReady || !music || semVideo) return;
+    const now = music.now;
+    if (!now) {
+      if (playingId) { try { player.stopVideo(); } catch (e) { /* ignora */ } playingId = ''; }
+      return;
+    }
+    const pos = elapsed(now);
+    if (now.id !== playingId) {
+      const id = playingId = now.id;
+      if (id !== ultimoId) { ultimoId = id; repetidas = 0; }
+      player.loadVideoById({ videoId: now.videoId, startSeconds: pos > 2 && doInicio !== id ? pos : 0 });
+      const c = ++carga;
+      setTimeout(checarSom, MODERNO ? 2500 : 6000);
+      setTimeout(() => {      // parado sem avisar erro
+        const st = estado();
+        if (carga === c && doInicio !== id && (st === -1 || st === 3) && !(player.getCurrentTime() > pos + 1)) tocarDoInicio();
+      }, MODERNO ? 12000 : 25000);
+      setTimeout(() => { if (!jaTocou && playingId === id && carga === c) falhouVideo('o clipe não começou em 40 s (estado ' + estado() + ')'); }, 40000);
+      return;
+    }
+    try {
+      // Mantém as TVs juntas: se esta se atrasou ou adiantou, pula para o ponto certo.
+      // TV antiga demora mais para carregar o trecho: tolera mais, senão fica pulando sem parar.
+      const st = estado();
+      if (st === 1 && doInicio !== now.id && now.startedMs && Math.abs(player.getCurrentTime() - pos) > (MODERNO ? 4 : 12)) player.seekTo(pos, true);
+      if (st === 2) player.playVideo();
+      // Limite de duração definido no painel
+      if (player.getCurrentTime() > (music.maxMinutes || 8) * 60) advance(playingId);
+    } catch (e) { /* ignora */ }
+  }
+  function checarSom() {
+    if (!playerReady || semVideo || !playingId) return;
+    const st = estado();
+    if (st !== 1 && st !== 3) {
+      // O navegador bloqueou o som: toca sem som e pede um OK
+      player.mute(); player.playVideo();
+      needsSound = true;
+    }
+    $('tvmSound').hidden = !needsSound && !(player.isMuted && player.isMuted());
+  }
+  // O clipe começou mudo (navegador bloqueou ou a internet demorou): tenta voltar o som sozinho, uma vez.
+  // Se o navegador não deixar, ele pausa o vídeo; aí continua mudo, com o aviso para apertar OK.
+  function religarSom() {
+    if (!needsSound || tentouSom) return;
+    tentouSom = true;
+    setTimeout(() => {
+      if (!needsSound || estado() !== 1) { tentouSom = false; return; }
+      player.unMute(); player.setVolume(100);
+      setTimeout(() => {
+        if (!needsSound) return;
+        if (estado() === 1 || estado() === 3) { needsSound = false; $('tvmSound').hidden = true; }
+        else { player.mute(); player.playVideo(); }
+      }, 1500);
+    }, 1000);
+  }
+  function ligarSom() {
+    if (!playerReady) return;
+    try { player.unMute(); player.setVolume(100); if (estado() !== 1) player.playVideo(); } catch (e) { /* ignora */ }
+    needsSound = false;
+    $('tvmSound').hidden = true;
+  }
+
+  // ------------------------------------------------------------------ Pintura
+  const pintado = {};
+  // Só mexe na tela quando o conteúdo muda (a TV não redesenha tudo a cada 4 s)
+  function html(id, h) { if (pintado[id] !== h) { pintado[id] = h; $(id).innerHTML = h; } }
+  let lastLikes = {};
+  function pintar() {
+    if (!music) return;
+    Boot.pronta();
+    const now = music.now;
+    const novos = {};
+    const pop = (x) => { const was = lastLikes[x.id]; novos[x.id] = x.likes; return was != null && x.likes > was ? 'pop' : ''; };
+    $('tvmIdle').hidden = !!now;
+    $('tvsName').textContent = salon.brandName || '';
+    $('tvsIg').textContent = salon.instagram || '';
+    html('tvsLower', now ? `
+      <span class="tvm-kicker">${now.house ? 'Seleção da casa' : 'Tocando agora'}</span>
+      <strong>${esc(now.title)}</strong>
+      <span class="tvs-by"><span>${now.house ? 'Peça a sua pelo cardápio da mesa' : `pedida por <b>${esc(now.name)}</b>${now.table ? ` · ${esc(now.table)}` : ''}`}</span>
+        <span class="tvm-likes ${pop(now)}">${I('heart', 18)} ${now.likes || 0}</span></span>` : '');
+    $('tvsCapa').hidden = !(semVideo && now);
+    if (semVideo && now) html('tvsCapa', `<img src="https://i.ytimg.com/vi/${encodeURIComponent(now.videoId)}/hqdefault.jpg" alt=""><p>O clipe não abriu nesta TV. A fila continua normalmente.</p>`);
+    const promos = salon.promos || [];
+    const bdays = salon.birthdays || [];
+    html('tvmInfo', `
+      ${bdays.length ? `<div class="tvs-bday">${I('cake', 30)}<div><span class="tvm-kicker">${bdays.length > 1 ? 'Aniversariantes' : 'Aniversariante'} de hoje</span>
+        <strong>${bdays.map(b => esc(b.name)).join(' · ')}</strong><small>Parabéns! O Imperador celebra com você.</small></div></div>` : ''}
+      <div class="tvm-next">
+        <h3>A seguir ${music.queue.length ? `<small>${music.queue.length}</small>` : ''}</h3>
+        ${music.queue.length ? `<ol>${music.queue.slice(0, 7).map((x, i) => `<li>
+          <span class="tvm-pos">${i + 1}</span>
+          <div><strong>${esc(x.title)}</strong><small>${esc(x.name)}${x.table ? ` · ${esc(x.table)}` : ''}</small></div>
+          <span class="tvm-likes ${pop(x)}">${I('heart', 16)} ${x.likes || 0}</span></li>`).join('')}</ol>`
+          : `<p class="tvm-empty">${music.enabled ? 'A fila está vazia. A próxima pode ser a sua.' : 'Pedidos de música pausados no momento.'}</p>`}
+      </div>
+      <div class="tvs-pe">
+      ${promos.length ? `<div class="tvs-promo"><span class="tvm-kicker">Hoje no Imperador</span><p>${esc(promos[Math.floor(Date.now() / 12000) % promos.length])}</p></div>` : ''}
+      <p class="tvm-cta">${I('sparkles', 18)} <span>Peça e curta músicas pelo cardápio da mesa</span></p></div>`);
+    lastLikes = novos;
+    const call = salon.call;
+    html('tvsCall', call ? `<div class="tvs-over tv-call"><div class="tvs-centro"><div class="tv-call-box"><span class="tv-call-icon">${I('megaphone', 64)}</span>
+      <h2>${esc(call.name)}</h2><p>por favor, compareça: <strong>${esc(call.place)}</strong></p>${call.message ? `<small>${esc(call.message)}</small>` : ''}</div></div></div>` : '');
+    pintarPrecos();
+    pintarFesta();
+  }
+
+  // Aniversário: tela de festa com confete e balões (1 minuto), com um toque de sino
+  let bdayKey = '';
+  function pintarFesta() {
+    const party = (salon.birthdays || []).filter(b => b.party).pop();
+    const key = party ? party.id + '|' + party.at : '';
+    if (key === bdayKey) return;            // não reinicia a animação a cada atualização
+    bdayKey = key;
+    if (!party) { $('tvsBday').innerHTML = ''; return; }
+    const cores = ['#c9a24e', '#f3d27a', '#e8486b', '#4fc3f7', '#9be15d', '#b388ff', '#ffffff', '#ff9f43'];
+    const rnd = (a, b) => (a + Math.random() * (b - a)).toFixed(1);
+    const nc = MODERNO ? 90 : 26, nb = MODERNO ? 9 : 5;
+    let confete = '', baloes = '';
+    for (let i = 0; i < nc; i++) confete += `<i style="left:${rnd(0, 100)}%;background:${cores[i % 8]};width:${rnd(6, 13)}px;height:${rnd(10, 22)}px;animation-duration:${rnd(4.5, 9)}s;animation-delay:-${rnd(0, 9)}s"></i>`;
+    for (let i = 0; i < nb; i++) baloes += `<b style="left:${(i * 100 / nb + Math.random() * 6).toFixed(1)}%;background-color:${cores[(i * 3) % 8]};animation-duration:${rnd(9, 15)}s;animation-delay:-${rnd(0, 12)}s"></b>`;
+    $('tvsBday').innerHTML = `<div class="tvs-over tvb-party">
+      <div class="tvb-balloons">${baloes}</div>
+      <div class="tvb-confetti">${confete}</div>
+      <div class="tvs-centro"><div class="tvb-box">
+        <span class="tvb-cake">${I('cake', 110)}</span>
+        <span class="tvb-kicker">Hoje é dia de festa no Imperador</span>
+        <h2>Feliz aniversário</h2>
+        <strong class="tvb-name${party.name.length > 14 ? ' longo' : ''}">${esc(party.name)}</strong>
+        ${party.table ? `<p class="tvb-table">${esc(party.table)}</p>` : ''}
+        <p class="tvb-msg">${party.message ? esc(party.message) : 'Muitas felicidades! Hoje a casa brinda com você.'}</p>
+      </div></div></div>`;
+    sininho();
+  }
+  let audio = null;
+  function sininho() {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ctx = audio || (audio = new AC());
+      if (ctx.state === 'suspended') ctx.resume();
+      // primeira frase do "Parabéns a você" em sininhos (melodia de domínio público)
+      const t0 = ctx.currentTime + 0.05;
+      [[392, 0, .3], [392, .35, .15], [440, .5, .5], [392, 1, .5], [523, 1.5, .5], [494, 2, .9]].forEach(n => {
+        const o = ctx.createOscillator(), g = ctx.createGain(), t = t0 + n[1];
+        o.type = 'triangle'; o.frequency.value = n[0] * 2;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.18, t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + n[2] + 0.6);
+        o.connect(g); g.connect(ctx.destination);
+        o.start(t); o.stop(t + n[2] + 0.7);
+      });
+    } catch (e) { /* sem som */ }
+  }
+
+  // Faixa com os preços do cardápio (só o que está disponível hoje)
+  let tickerSig = '', paginaTimer = null;
+  function pintarPrecos() {
+    const el = $('tvsTicker');
+    const itens = salon.prices || [];
+    const sig = JSON.stringify(itens);
+    if (sig === tickerSig) return;      // não reinicia a animação à toa
+    tickerSig = sig;
+    clearInterval(paginaTimer);
+    el.hidden = !itens.length;
+    if (!itens.length) { el.innerHTML = ''; return; }
+    const brl = (v) => 'R$ ' + Number(v).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    const item = (x) => `<span class="tvs-tk-item">${esc(x.name)} <b>${brl(x.price)}</b></span>`;
+    const cat = (x) => (x.cat ? `<span class="tvs-tk-cat">${esc(x.cat)}</span>` : '');
+    if (MODERNO) {
+      let atual = '';
+      const parts = itens.map(x => { const h = x.cat !== atual ? cat(x) : ''; atual = x.cat; return h + item(x); }).join('');
+      el.innerHTML = `<span class="tvs-tk-label">Cardápio</span><div class="tvs-tk-track"><div class="tvs-tk-run" style="animation-duration:${Math.max(30, itens.length * 4.5)}s">${parts}${parts}</div></div>`;
+      return;
+    }
+    // TV antiga: em vez de uma faixa enorme correndo sem parar (pesa na memória), troca de página
+    el.innerHTML = '<span class="tvs-tk-label">Cardápio</span><div class="tvs-tk-track"><div class="tvs-tk-page" id="tvsPagina"></div></div>';
+    let i = 0;
+    const pagina = () => {
+      const p = $('tvsPagina'), largura = p.parentNode.clientWidth;
+      if (i >= itens.length) i = 0;
+      const c = itens[i].cat;
+      let h = cat(itens[i]), n = 0;
+      while (i < itens.length && itens[i].cat === c) {
+        p.innerHTML = h + item(itens[i]);
+        if (n && p.offsetWidth > largura) break;
+        h += item(itens[i]); i++; n++;
+      }
+      p.innerHTML = h;
+    };
+    pagina();
+    paginaTimer = setInterval(pagina, 7000);
+  }
+
+  // ------------------------------------------------------------------ Tela cheia, lista e controle remoto
+  function isFull() { return !!(document.fullscreenElement || document.webkitFullscreenElement || document.webkitIsFullScreen); }
+  function fullscreen(sair) {
+    const el = document.documentElement;
+    if (isFull()) {
+      const f = document.exitFullscreen || document.webkitExitFullscreen || document.webkitCancelFullScreen;
+      if (sair && f) f.call(document);
+      return;
+    }
+    const req = el.requestFullscreen || el.webkitRequestFullscreen || el.webkitRequestFullScreen;
+    if (!req) return;
+    try { const r = req.call(el); if (r && r['catch']) r['catch'](() => {}); } catch (e) { /* sem suporte */ }
+  }
+  const cls = (n, v) => { if (v) tv.classList.add(n); else tv.classList.remove(n); };
+  // Tela cheia: a lista se esconde e volta ao mexer o ponteiro; o botão Lista fixa ou esconde
+  let peekTimer = null, listaFixa = false;
+  function aoMudarTela() {
+    listaFixa = false;
+    cls('is-full', isFull()); cls('peek', false); cls('sem-lista', false);
+    $('btFullTxt').textContent = isFull() ? 'Sair da tela cheia' : 'Tela cheia';
+  }
+  function espiarLista() {
+    if (!isFull() || listaFixa) return;
+    cls('peek', true);
+    clearTimeout(peekTimer);
+    peekTimer = setTimeout(() => { if (!listaFixa) cls('peek', false); }, 5000);
+  }
+  function alternarLista() {
+    clearTimeout(peekTimer);
+    if (isFull()) { listaFixa = !listaFixa; cls('peek', listaFixa); }
+    else cls('sem-lista', !tv.classList.contains('sem-lista'));
+  }
+
+  const botoes = [$('btFull'), $('btSom'), $('btLista'), $('btRec')];
+  let barTimer = null;
+  const barAberta = () => tv.classList.contains('com-barra');
+  function fecharBarra() {
+    clearTimeout(barTimer);
+    cls('com-barra', false);
+    if (botoes.indexOf(document.activeElement) >= 0) document.activeElement.blur();
+  }
+  function abrirBarra(ms) {
+    cls('com-barra', true);
+    clearTimeout(barTimer);
+    barTimer = setTimeout(fecharBarra, ms);
+  }
+  botoes[0].onclick = () => fullscreen(true);
+  botoes[1].onclick = ligarSom;
+  botoes[2].onclick = alternarLista;
+  botoes[3].onclick = () => location.reload();
+  $('tvmSound').onclick = ligarSom;
+
+  const VOLTAR = { 27: 1, 8: 1, 461: 1, 10009: 1 };   // Esc, Backspace, LG webOS, Samsung Tizen
+  document.addEventListener('keydown', (e) => {
+    const k = e.keyCode || e.which;
+    const foco = botoes.indexOf(document.activeElement);
+    if (k >= 37 && k <= 40) {
+      const passo = k === 37 || k === 38 ? -1 : 1;
+      abrirBarra(8000);
+      botoes[foco < 0 ? 0 : (foco + passo + botoes.length) % botoes.length].focus();
+      e.preventDefault();
+    } else if (k === 13) {
+      if (foco >= 0) { abrirBarra(8000); return; }   // o botão focado recebe o clique
+      ligarSom(); fullscreen(); abrirBarra(4000);
+    } else if (VOLTAR[k]) {
+      if (barAberta()) { fecharBarra(); e.preventDefault(); }
+      else if (listaFixa) { alternarLista(); e.preventDefault(); }
+      // senão, deixa a TV fazer o normal dela (sair da tela cheia / voltar)
+    } else if (k === 70) fullscreen(true);
+  });
+  // Primeiro toque/clique na tela: liga o som e entra em tela cheia ("click" existe em todo navegador)
+  document.addEventListener('click', (e) => {
+    const t = e.target;
+    if (t && t.closest && t.closest('button')) return;
+    ligarSom(); fullscreen(); abrirBarra(4000); espiarLista();
+  });
+  document.addEventListener('mousemove', () => { abrirBarra(4000); espiarLista(); });
+  document.addEventListener('fullscreenchange', aoMudarTela);
+  document.addEventListener('webkitfullscreenchange', aoMudarTela);
+
+  // Não deixa a tela apagar (onde houver suporte)
+  let wake = null;
+  function acordada() {
+    if (!navigator.wakeLock || wake || document.hidden) return;
+    try {
+      navigator.wakeLock.request('screen').then(w => { wake = w; w.addEventListener('release', () => { wake = null; }); }, () => {});
+    } catch (e) { /* sem suporte */ }
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { acordada(); tick(); } });
+
+  // Fontes do logo: carregam depois, sem segurar a tela se a internet estiver lenta
+  const f = document.createElement('link');
+  f.rel = 'stylesheet';
+  f.href = 'https://fonts.googleapis.com/css?family=Cinzel:500,600,700|Cormorant+Garamond:500,500i|Jost:400,500';
+  document.getElementsByTagName('head')[0].appendChild(f);
+
+  Boot.rodou = true;
+  acordada();
+  $('tvBootMsg').textContent = 'Conectando ao Imperador…';
+  tick();
+})();

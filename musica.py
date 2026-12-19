@@ -16,6 +16,7 @@ import json
 import random
 import re
 import secrets
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -82,6 +83,56 @@ def chave_curta(estado: Dict) -> str:
     if not re.fullmatch(r"[a-z2-9]{6}", str(tv.get("salonShort") or "")):
         tv["salonShort"] = "".join(secrets.choice(ALFABETO_CURTO) for _ in range(6))
     return tv["salonShort"]
+
+
+# ---------------------------------------------------------------------------
+# Conectar uma TV sem digitar link: a TV abre /tv, mostra 4 números e alguém da equipe confirma no painel.
+# Fica só na memória (vale 15 min): se o servidor reiniciar, a TV pede outro código sozinha.
+# ---------------------------------------------------------------------------
+_PAREAR: Dict[str, Dict] = {}
+_PAREAR_LOCK = threading.Lock()
+PAREAR_SEGUNDOS = 15 * 60
+
+
+def _parear_limpar() -> None:
+    agora = time.time()
+    for c in [c for c, x in _PAREAR.items() if agora - x["at"] > PAREAR_SEGUNDOS]:
+        _PAREAR.pop(c, None)
+
+
+def parear_novo() -> Dict:
+    with _PAREAR_LOCK:
+        _parear_limpar()
+        if len(_PAREAR) >= 300:
+            raise ErroMusica("Muitas TVs tentando conectar. Aguarde alguns minutos.")
+        while True:
+            codigo = f"{secrets.randbelow(9000) + 1000}"
+            if codigo not in _PAREAR:
+                break
+        token = secrets.token_urlsafe(24)
+        _PAREAR[codigo] = {"token": token, "at": time.time(), "liberado": False}
+        return {"codigo": codigo, "token": token}
+
+
+def parear_ver(estado: Dict, token: str) -> Dict:
+    """A TV pergunta se já foi liberada. Só quem tem o token secreto daquele código recebe a chave."""
+    with _PAREAR_LOCK:
+        _parear_limpar()
+        x = next((x for x in _PAREAR.values() if token and secrets.compare_digest(x["token"].encode(), token.encode())), None)
+        if not x:
+            return {"status": "expirou"}
+        return {"status": "ok", "chave": chave_tv(estado)} if x["liberado"] else {"status": "espera"}
+
+
+def acao_parear(estado: Dict, p: Dict, user: Dict) -> str:
+    codigo = re.sub(r"\D", "", str(p.get("codigo") or ""))
+    with _PAREAR_LOCK:
+        _parear_limpar()
+        x = _PAREAR.get(codigo)
+        if not x:
+            raise ErroMusica("Código não encontrado. Confira os 4 números que estão na TV agora.")
+        x["liberado"] = True
+    return "TV conectada! Ela abre sozinha em alguns segundos."
 
 
 def _sem_acento(s: str) -> str:

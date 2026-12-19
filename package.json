@@ -4,7 +4,12 @@
   "description": "Sistema Completo Imperador Lounge Bar - Cardápio Digital, Autoatendimento Tablet com PIX QR Code e ERP Administrativo Completo (Vendas, Compras, Estoque, Funcionários, Gastos Fixos e Lucro)",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "build:tv": "node tv-src/build.js"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.29.21",
+    "@babel/preset-env": "^7.29.20",
+    "acorn": "^8.19.2"
   }
 }
-

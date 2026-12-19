@@ -1559,6 +1559,7 @@ ACOES: Dict[str, Tuple[str, str, Callable]] = {
     "inv_cancelar": ("estoque", "edit", acao_inv_cancelar),
     "tv_config": ("tv", "edit", acao_tv_config),
     "tv_chamar": ("tv", "use", acao_tv_chamar),
+    "tv_conectar": ("tv", "use", musica.acao_parear),
     "tv_aniversario": ("tv", "use", acao_tv_aniversario),
     "musica_proxima": ("tv", "view", musica.acao_proxima),
     "musica_remover": ("tv", "use", musica.acao_remover),

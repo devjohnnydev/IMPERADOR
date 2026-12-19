@@ -660,7 +660,12 @@ const ImperadorAdmin = (() => {
     return `
       <div class="adm-card adm-salon"><div class="adm-card-head"><h3>${I('monitor', 18)} TV do salão (para os clientes)</h3></div>
         <p class="adm-muted-p">Abra este link no navegador da TV do salão. Ele mostra <strong>só</strong> o clipe, a fila com o nome de quem pediu, as promoções, os preços do cardápio e o logo. <strong>Nenhuma venda, faturamento ou dado interno aparece.</strong> Não precisa de login.</p>
-        ${link ? `${tv.salonShort ? `<div class="adm-salon-short"><small>Digite na TV:</small><strong>${esc(location.host)}/tv/<b>${esc(tv.salonShort)}</b></strong></div>` : ''}
+        <div class="adm-salon-short"><small>1. No navegador da TV, digite:</small><strong>${esc(location.host)}/<b>tv</b></strong>
+          ${use ? `<small style="margin-top:10px">2. Digite aqui os 4 números que aparecerem na TV:</small>
+          <div class="adm-inline-add adm-salon-cod"><input id="tvCodigo" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="0000" aria-label="Código que está na TV" onkeydown="if(event.key==='Enter'){event.preventDefault();ImperadorAdmin.tvConectar()}" />
+            <button class="adm-btn adm-btn-primary" onclick="ImperadorAdmin.tvConectar()">${I('monitor', 16)} Conectar TV</button></div>` : ''}
+          <span class="adm-muted-p">A TV fica conectada: da próxima vez, é só abrir o mesmo endereço.</span></div>
+        ${link ? `<p class="adm-muted-p">Se preferir, use o link direto, que não pede código:</p>
           <div class="adm-salon-link"><input readonly value="${esc(link)}" onclick="this.select()" />
           <button class="adm-btn adm-btn-primary" onclick="navigator.clipboard&&navigator.clipboard.writeText(${jsq(link)});ImperadorApp._internal.showToast('Link da TV copiado.','emerald')">${I('copy', 15)} Copiar</button>
           <a class="adm-btn adm-btn-ghost" href="${esc(link)}" target="_blank" rel="noopener">${I('external', 15)} Abrir</a></div>
@@ -824,6 +829,11 @@ const ImperadorAdmin = (() => {
         <button class="adm-btn adm-btn-ghost adm-btn-sm" title="Mostrar a festa de novo na TV" onclick="ImperadorAdmin.act('tv_aniversario',{op:'replay',id:${jsq(b.id)}},{close:false})">${I('refresh', 14)} Festa de novo</button>
         <button class="adm-btn adm-btn-ghost adm-btn-sm" title="Tirar da TV" onclick="ImperadorAdmin.act('tv_aniversario',{op:'del',id:${jsq(b.id)}},{close:false})">${I('trash', 14)}</button></li>`).join('')}</ul>` : ''}
     </div>`;
+  }
+  function tvConectar() {
+    const codigo = val('tvCodigo').replace(/\D/g, '');
+    if (codigo.length !== 4) { A().showToast('Digite os 4 números que estão na TV.', 'danger'); return; }
+    act('tv_conectar', { codigo }, { close: false });
   }
   function tvBirthday() {
     const name = val('bdName').trim();
@@ -3288,7 +3298,7 @@ Corona 24x600ml 3 un x 235,00 = 705,00
     openPdv, pdvFilter, pdvAdd, pdvQty, pdvSet, pdvFinish, viewOrder, cancelOrder, openPay,
     sellerDetail, openExpense, openEmployee, saveEmployee,
     openUser, userRole, userPerm, saveUser, deleteUser,
-    tvPromoAdd, tvPromoToggle, tvPromoDel, tvSaveConfig, tvCall, tvBirthday, openSellItem, siPreview,
+    tvPromoAdd, tvPromoToggle, tvPromoDel, tvSaveConfig, tvCall, tvBirthday, tvConectar, openSellItem, siPreview,
     invSet, invSave, invFinish, invCsv, invPrint, reportCsv,
     chatOpen, chatSend, chatClose, readNote, readNoteText, noteTextToggle, noteManual, openNoteFile, safetyApplyAll, musAdmSearch, musAdmAdd, musGeoHere,
     folhaPagar, folhaEstornar, folhaVale, folhaValeExcluir, despesaPagar, despesaEstornar, caixaSangria, caixaFechar, caixaFecharOk, caixaDetalhe, reopenPay, radioVal, themeToggle,

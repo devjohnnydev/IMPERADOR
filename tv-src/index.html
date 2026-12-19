@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<!-- O YouTube precisa saber o site de origem, mas nunca o endereço completo (a chave da TV está nele) -->
+<meta name="referrer" content="origin">
+<title>TV do salão · Imperador Lounge Bar</title>
+<link rel="icon" type="image/png" href="/img/icon-32.png">
+<style>
+html,body{margin:0;height:100%;background:#0f0e0c;color:#ece4d6;font-family:Arial,sans-serif;overflow:hidden}
+#tvBoot{position:fixed;top:0;left:0;right:0;bottom:0;text-align:center;padding-top:16vh;background:#0f0e0c;z-index:100}
+#tvBoot img{width:34vw;max-width:560px;min-width:200px}
+#tvBoot p{font-size:24px;margin:4vh 5vw 0}
+#tvBootDiag{display:none;margin:3vh auto 0;max-width:80vw;font-size:18px;line-height:1.5;color:#a39a8b;word-wrap:break-word}
+</style>
+<script>
+/* Início à prova de tela branca. Escrito direto em ES5: roda mesmo se o arquivo principal falhar. */
+(function () {
+  var erros = [], enviados = 0, pronta = false;
+  var m = /[?&]chave=([^&#]*)/.exec(location.search);
+  var chave = ''; try { chave = m ? decodeURIComponent(m[1]) : ''; } catch (e) {}
+  /* Sem chave no endereço (/tv): usa a que esta TV guardou quando foi conectada */
+  if (!chave) { try { chave = localStorage.getItem('IMPERADOR_TV') || ''; } catch (e) {} }
+  function limpa(t) { t = String(t); return (chave ? t.split(chave).join('***') : t).slice(0, 400); }
+  function navegador() {
+    var u = navigator.userAgent;
+    var c = /Chrom(?:e|ium)\/(\d+)/.exec(u), t = /Tizen[ \/]([\d.]+)/.exec(u), w = /Web0S/.test(u);
+    return (t ? 'Tizen ' + t[1] + ' · ' : w ? 'webOS · ' : '') + (c ? 'Chromium ' + c[1] : 'outro navegador') + ' · ' + window.innerWidth + 'x' + window.innerHeight;
+  }
+  function registrar(tipo, msg) {
+    msg = limpa(msg);
+    erros.push(tipo + ': ' + msg); if (erros.length > 8) erros.shift();
+    if (enviados++ >= 8 || !chave) return;
+    try {
+      var x = new XMLHttpRequest();
+      x.open('POST', '/api/tv/log', true);
+      x.setRequestHeader('Content-Type', 'application/json');
+      x.send(JSON.stringify({ chave: chave, tipo: tipo, msg: msg, modo: document.documentElement.className, tela: navegador() }));
+    } catch (e) {}
+  }
+  function falha(texto) {
+    var p = document.getElementById('tvBootMsg'), d = document.getElementById('tvBootDiag');
+    if (pronta || !p) return;
+    p.innerHTML = ''; p.appendChild(document.createTextNode(texto));
+    d.innerHTML = ''; d.style.display = 'block';
+    d.appendChild(document.createTextNode('Diagnóstico: ' + navegador() + (erros.length ? ' | ' + erros.join(' | ') : '')));
+  }
+  window.TVBoot = {
+    rodou: false, registrar: registrar, falha: falha, chave: chave,
+    usar: function (c) {
+      chave = window.TVBoot.chave = c;
+      try { if (c) localStorage.setItem('IMPERADOR_TV', c); else localStorage.removeItem('IMPERADOR_TV'); } catch (e) {}
+    },
+    pronta: function () { if (pronta) return; pronta = true; var b = document.getElementById('tvBoot'); if (b) b.parentNode.removeChild(b); }
+  };
+  window.onerror = function (msg, arq, lin) {
+    registrar('erro', msg + ' (' + String(arq || '').split('?')[0].split('/').pop() + ':' + lin + ')');
+    falha('A TV encontrou um problema ao abrir. Tentando de novo em instantes…');
+  };
+  setTimeout(function () { if (!pronta) { registrar('inicio', 'não abriu em 20 s'); falha('Está demorando mais que o normal. Confira a internet da TV.'); } }, 20000);
+  /* Só recarrega se o arquivo principal nem rodou; depois disso ele mesmo tenta de novo. */
+  setTimeout(function () { if (!pronta && !window.TVBoot.rodou) location.reload(); }, 60000);
+})();
+</script>
+<link rel="stylesheet" href="/salao/tv.css?v=__VERSAO__">
+</head>
+<body>
+<div id="tvBoot"><img src="/img/logo-imperador-sm.webp" alt=""><p id="tvBootMsg">Abrindo a TV do salão…</p><div id="tvBootDiag"></div></div>
+<noscript>Ative o JavaScript no navegador da TV para abrir a TV do salão.</noscript>
+<script src="/salao/tv.js?v=__VERSAO__" onerror="TVBoot.registrar('arquivo','tv.js não carregou');TVBoot.falha('Não consegui carregar a TV do salão. Tentando de novo em instantes…')"></script>
+</body>
+</html>
