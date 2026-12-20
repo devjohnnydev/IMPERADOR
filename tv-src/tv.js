@@ -94,7 +94,7 @@
     if (!music) return;
     if (!player && !carregandoYT) iniciarPlayer();
     const now = music.now;
-    if (!now && (music.queue.length || (music.autoplay && music.libraryCount))) { pintar(); advance(''); return; }
+    if (!now && (music.queue.length || (music.autoplay && music.libraryCount) || music.playlistCount || music.ritmo)) { pintar(); advance(''); return; }
     // Clipe que já deveria ter acabado (ex.: TVs desligadas): segue a fila
     if (now && now.seconds && elapsed(now) > now.seconds + 8) { pintar(); advance(now.id); return; }
     // Sem vídeo nesta TV e sem duração conhecida: vale o limite do painel
@@ -351,7 +351,7 @@
     $('tvsName').textContent = salon.brandName || '';
     $('tvsIg').textContent = salon.instagram || '';
     html('tvsLower', now ? `
-      <span class="tvm-kicker">${now.house ? 'Seleção da casa' : 'Tocando agora'}</span>
+      <span class="tvm-kicker">${now.ritmo ? `Continuando no ritmo${now.ritmo === 'mesmo estilo' ? '' : ': ' + esc(now.ritmo)}` : now.house ? 'Seleção da casa' : 'Tocando agora'}</span>
       <strong>${esc(now.title)}</strong>
       <span class="tvs-by"><span>${now.house ? 'Peça a sua pelo cardápio da mesa' : `pedida por <b>${esc(now.name)}</b>${now.table ? ` · ${esc(now.table)}` : ''}`}</span>
         <span class="tvm-likes ${pop(now)}">${I('heart', 18)} ${now.likes || 0}</span></span>` : '');
@@ -368,7 +368,7 @@
           <span class="tvm-pos">${i + 1}</span>
           <div><strong>${esc(x.title)}</strong><small>${esc(x.name)}${x.table ? ` · ${esc(x.table)}` : ''}</small></div>
           <span class="tvm-likes ${pop(x)}">${I('heart', 16)} ${x.likes || 0}</span></li>`).join('')}</ol>`
-          : `<p class="tvm-empty">${music.enabled ? 'A fila está vazia. A próxima pode ser a sua.' : 'Pedidos de música pausados no momento.'}</p>`}
+          : `<p class="tvm-empty">${music.enabled ? (music.ritmo && music.ritmo !== 'mesmo estilo' ? `Sem pedidos na fila: seguimos no ritmo ${esc(music.ritmo)}. A próxima pode ser a sua.` : 'A fila está vazia. A próxima pode ser a sua.') : 'Pedidos de música pausados no momento.'}</p>`}
       </div>
       <div class="tvs-pe">
       ${promos.length ? `<div class="tvs-promo"><span class="tvm-kicker">Hoje no Imperador</span><p>${esc(promos[Math.floor(Date.now() / 12000) % promos.length])}</p></div>` : ''}

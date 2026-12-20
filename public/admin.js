@@ -700,7 +700,7 @@ const ImperadorAdmin = (() => {
 
           <div class="adm-section-title"><h4>Sequência da casa <small class="adm-muted-p">${seq.length} música(s)</small></h4>
             ${seq.length ? `<button class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ImperadorUI.ask('Apagar toda a sequência da casa?').then(function(ok){if(ok){ImperadorAdmin.act('musica_sequencia',{op:'clear'},{close:false})}})">${I('trash', 14)} Apagar</button>` : ''}</div>
-          <p class="adm-muted-p">Quando ninguém pediu música, a TV toca esta lista em ordem e repete. Use a busca acima e toque em <strong>Sequência</strong> para montar.</p>
+          <p class="adm-muted-p">${m.followStyle !== false ? 'Enquanto ninguém pediu música (ou 8 horas depois do último pedido), a TV toca esta lista em ordem e repete. Depois de um pedido, ela continua no ritmo dele.' : 'Quando ninguém pediu música, a TV toca esta lista em ordem e repete.'} Use a busca acima e toque em <strong>Sequência</strong> para montar.</p>
           ${seq.length ? `<ol class="adm-music-list adm-mus-seq">${seq.map((x, i) => `<li>
             <span class="adm-mus-n">${i + 1}</span>
             <img src="https://i.ytimg.com/vi/${esc(x.videoId)}/default.jpg" alt="" loading="lazy" />
@@ -714,6 +714,7 @@ const ImperadorAdmin = (() => {
           ${use && (m.library || []).length ? `<button class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ImperadorUI.ask('Apagar todas as músicas guardadas?').then(function(ok){if(ok){ImperadorAdmin.act('musica_biblioteca',{all:true},{close:false})}})">${I('trash', 14)} Apagar</button>` : ''}</div>
         ${edit ? `<div class="adm-section-title"><h4>Regras</h4></div>
           <label class="adm-check"><input type="checkbox" id="musOn" ${on ? 'checked' : ''} /> Clientes podem pedir músicas</label>
+          <label class="adm-check"><input type="checkbox" id="musRitmo" ${m.followStyle !== false ? 'checked' : ''} /> <span><strong>Continuar no ritmo:</strong> sem pedidos na fila, a TV segue com clipes do mesmo estilo da última música pedida (sertanejo segue sertanejo, funk segue funk)${m.requireApproval ? '. Com a aprovação ligada, só usa músicas que já foram aprovadas' : ''}</span></label>
           <label class="adm-check"><input type="checkbox" id="musAuto" ${m.autoplay !== false ? 'checked' : ''} /> <span><strong>Sequência vazia:</strong> tocar as músicas já pedidas pelos clientes até alguém pedir outra</span></label>
           <label class="adm-check"><input type="checkbox" id="musAprov" ${m.requireApproval ? 'checked' : ''} /> <span><strong>Aprovar antes de tocar</strong>: os pedidos só entram na fila depois que alguém da equipe aprovar</span></label>
           <div class="adm-form-row">
@@ -725,7 +726,7 @@ const ImperadorAdmin = (() => {
           <label class="adm-field"><span>Palavras proibidas no nome da música (separadas por vírgula)</span>
             <textarea id="musWords" rows="3">${esc(m.blockedWords || '')}</textarea>
             <small>Pedidos com essas palavras no título são recusados na hora. A letra do clipe não é verificada: para isso, use Bloquear ou a aprovação.</small></label>
-          <button class="adm-btn adm-btn-primary" style="margin-top:12px" onclick="ImperadorAdmin.act('musica_config',{enabled:document.getElementById('musOn').checked,requireApproval:document.getElementById('musAprov').checked,autoplay:document.getElementById('musAuto').checked,maxPerPerson:+document.getElementById('musMax').value,maxMinutes:+document.getElementById('musMin').value,cooldownMinutes:+document.getElementById('musCool').value,geoEnabled:document.getElementById('musGeoOn').checked,geoRadius:+document.getElementById('musGeoR').value,blockedWords:document.getElementById('musWords').value},{close:false})">${I('save', 16)} Salvar regras</button>
+          <button class="adm-btn adm-btn-primary" style="margin-top:12px" onclick="ImperadorAdmin.act('musica_config',{enabled:document.getElementById('musOn').checked,requireApproval:document.getElementById('musAprov').checked,autoplay:document.getElementById('musAuto').checked,followStyle:document.getElementById('musRitmo').checked,maxPerPerson:+document.getElementById('musMax').value,maxMinutes:+document.getElementById('musMin').value,cooldownMinutes:+document.getElementById('musCool').value,geoEnabled:document.getElementById('musGeoOn').checked,geoRadius:+document.getElementById('musGeoR').value,blockedWords:document.getElementById('musWords').value},{close:false})">${I('save', 16)} Salvar regras</button>
           ${(m.blocked || []).length ? `<p class="adm-muted-p" style="margin-top:12px">${(m.blocked || []).length} música(s) bloqueada(s). <button class="adm-link-btn" onclick="ImperadorUI.ask('Liberar todas as músicas bloqueadas?').then(function(ok){if(ok){ImperadorAdmin.act('musica_desbloquear',{all:true},{close:false})}})">Liberar todas</button></p>` : ''}` : ''}
       </div>`;
   }

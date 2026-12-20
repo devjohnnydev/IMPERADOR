@@ -148,7 +148,7 @@
     if (!music) return;
     if (!player && !carregandoYT) iniciarPlayer();
     var now = music.now;
-    if (!now && (music.queue.length || music.autoplay && music.libraryCount)) {
+    if (!now && (music.queue.length || music.autoplay && music.libraryCount || music.playlistCount || music.ritmo)) {
       pintar();
       advance('');
       return;
@@ -472,7 +472,7 @@
     $('tvmIdle').hidden = !!now;
     $('tvsName').textContent = salon.brandName || '';
     $('tvsIg').textContent = salon.instagram || '';
-    html('tvsLower', now ? "\n      <span class=\"tvm-kicker\">".concat(now.house ? 'Seleção da casa' : 'Tocando agora', "</span>\n      <strong>").concat(esc(now.title), "</strong>\n      <span class=\"tvs-by\"><span>").concat(now.house ? 'Peça a sua pelo cardápio da mesa' : "pedida por <b>".concat(esc(now.name), "</b>").concat(now.table ? " \xB7 ".concat(esc(now.table)) : ''), "</span>\n        <span class=\"tvm-likes ").concat(pop(now), "\">").concat(I('heart', 18), " ").concat(now.likes || 0, "</span></span>") : '');
+    html('tvsLower', now ? "\n      <span class=\"tvm-kicker\">".concat(now.ritmo ? "Continuando no ritmo".concat(now.ritmo === 'mesmo estilo' ? '' : ': ' + esc(now.ritmo)) : now.house ? 'Seleção da casa' : 'Tocando agora', "</span>\n      <strong>").concat(esc(now.title), "</strong>\n      <span class=\"tvs-by\"><span>").concat(now.house ? 'Peça a sua pelo cardápio da mesa' : "pedida por <b>".concat(esc(now.name), "</b>").concat(now.table ? " \xB7 ".concat(esc(now.table)) : ''), "</span>\n        <span class=\"tvm-likes ").concat(pop(now), "\">").concat(I('heart', 18), " ").concat(now.likes || 0, "</span></span>") : '');
     $('tvsCapa').hidden = !(semVideo && now);
     if (semVideo && now) html('tvsCapa', "<img src=\"https://i.ytimg.com/vi/".concat(encodeURIComponent(now.videoId), "/hqdefault.jpg\" alt=\"\"><p>O clipe n\xE3o abriu nesta TV. A fila continua normalmente.</p>"));
     var promos = salon.promos || [];
@@ -481,7 +481,7 @@
       return esc(b.name);
     }).join(' · '), "</strong><small>Parab\xE9ns! O Imperador celebra com voc\xEA.</small></div></div>") : '', "\n      <div class=\"tvm-next\">\n        <h3>A seguir ").concat(music.queue.length ? "<small>".concat(music.queue.length, "</small>") : '', "</h3>\n        ").concat(music.queue.length ? "<ol>".concat(music.queue.slice(0, 7).map(function (x, i) {
       return "<li>\n          <span class=\"tvm-pos\">".concat(i + 1, "</span>\n          <div><strong>").concat(esc(x.title), "</strong><small>").concat(esc(x.name)).concat(x.table ? " \xB7 ".concat(esc(x.table)) : '', "</small></div>\n          <span class=\"tvm-likes ").concat(pop(x), "\">").concat(I('heart', 16), " ").concat(x.likes || 0, "</span></li>");
-    }).join(''), "</ol>") : "<p class=\"tvm-empty\">".concat(music.enabled ? 'A fila está vazia. A próxima pode ser a sua.' : 'Pedidos de música pausados no momento.', "</p>"), "\n      </div>\n      <div class=\"tvs-pe\">\n      ").concat(promos.length ? "<div class=\"tvs-promo\"><span class=\"tvm-kicker\">Hoje no Imperador</span><p>".concat(esc(promos[Math.floor(Date.now() / 12000) % promos.length]), "</p></div>") : '', "\n      <p class=\"tvm-cta\">").concat(I('sparkles', 18), " <span>Pe\xE7a e curta m\xFAsicas pelo card\xE1pio da mesa</span></p></div>"));
+    }).join(''), "</ol>") : "<p class=\"tvm-empty\">".concat(music.enabled ? music.ritmo && music.ritmo !== 'mesmo estilo' ? "Sem pedidos na fila: seguimos no ritmo ".concat(esc(music.ritmo), ". A pr\xF3xima pode ser a sua.") : 'A fila está vazia. A próxima pode ser a sua.' : 'Pedidos de música pausados no momento.', "</p>"), "\n      </div>\n      <div class=\"tvs-pe\">\n      ").concat(promos.length ? "<div class=\"tvs-promo\"><span class=\"tvm-kicker\">Hoje no Imperador</span><p>".concat(esc(promos[Math.floor(Date.now() / 12000) % promos.length]), "</p></div>") : '', "\n      <p class=\"tvm-cta\">").concat(I('sparkles', 18), " <span>Pe\xE7a e curta m\xFAsicas pelo card\xE1pio da mesa</span></p></div>"));
     lastLikes = novos;
     var call = salon.call;
     html('tvsCall', call ? "<div class=\"tvs-over tv-call\"><div class=\"tvs-centro\"><div class=\"tv-call-box\"><span class=\"tv-call-icon\">".concat(I('megaphone', 64), "</span>\n      <h2>").concat(esc(call.name), "</h2><p>por favor, compare\xE7a: <strong>").concat(esc(call.place), "</strong></p>").concat(call.message ? "<small>".concat(esc(call.message), "</small>") : '', "</div></div></div>") : '');

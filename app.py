@@ -473,6 +473,11 @@ class ImperadorPythonHandler(BaseHTTPRequestHandler):
                 return
             with _estado_lock:
                 estado = carregar_estado()
+            if payload.get("chave") and payload.get("chave") == (estado.get("tv") or {}).get("salonKey") \
+                    and not ((estado.get("tv") or {}).get("music") or {}).get("queue"):
+                musica.ritmo_preparar(estado)  # fora do lock: pode consultar o YouTube
+            with _estado_lock:
+                estado = carregar_estado()
                 if not payload.get("chave") or payload.get("chave") != (estado.get("tv") or {}).get("salonKey"):
                     self._responder_json(403, {"ok": False, "error": "Link da TV inválido."})
                     return
@@ -481,6 +486,7 @@ class ImperadorPythonHandler(BaseHTTPRequestHandler):
                 depois = ((estado.get("tv") or {}).get("music") or {}).get("now") or {}
                 if antes.get("id") != depois.get("id"):
                     salvar_estado_completo(estado)
+                    musica.ritmo_adiantar(estado)
             self._responder_json(200, {"ok": True, "message": msg, **musica.tv_salao(estado)})
             return
 

@@ -6,8 +6,9 @@ Fila de músicas da TV do salão (clipes do YouTube pedidos pelos clientes).
   o nome e a mesa; o pedido entra na fila.
 - A TV toca a fila, mostrando o nome de quem pediu. Os clientes curtem as músicas
   da fila: as mais curtidas sobem.
+- Fila vazia: continua no ritmo do último pedido (sertanejo segue sertanejo, funk segue funk).
 - A equipe pode pular, tocar agora, passar na frente, remover, bloquear, montar a sequência da casa
-  (toca quando a fila acaba) e desligar os pedidos (Painel > TV do salão).
+  (toca quando não há ritmo a seguir) e desligar os pedidos (Painel > TV do salão).
 - Cada cliente espera alguns minutos (padrão 5) entre um pedido e outro.
 
 Os dados ficam em estado["tv"]["music"] (salvo no banco junto com a TV do salão).
@@ -32,7 +33,7 @@ class ErroMusica(Exception):
 PALAVRAS_PADRAO = ("porra, caralho, puta, puto, putaria, foda, foder, fodase, buceta, boceta, piroca, xoxota, "
                    "arrombado, arrombada, cacete, merda, desgraça, vagabunda, safada, novinha, cu")
 PADRAO = {"enabled": True, "maxPerPerson": 2, "maxMinutes": 8, "requireApproval": False, "blockedWords": PALAVRAS_PADRAO,
-          "autoplay": True, "cooldownMinutes": 5}
+          "autoplay": True, "cooldownMinutes": 5, "followStyle": True}
 ID_VIDEO = re.compile(r"^[A-Za-z0-9_-]{11}$")
 ID_CLIENTE = re.compile(r"^[A-Za-z0-9_-]{8,40}$")
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"
@@ -256,12 +257,13 @@ def _limpo(x: Optional[Dict]) -> Optional[Dict]:
     return {"id": x.get("id"), "videoId": x.get("videoId"), "title": x.get("title"), "author": x.get("author"),
             "name": x.get("name"), "table": x.get("table"), "likes": len(x.get("likedBy") or []),
             "seconds": x.get("seconds") or 0, "at": x.get("at"), "startedAt": x.get("startedAt"),
-            "startedMs": x.get("startedMs") or 0, "house": bool(x.get("house"))}
+            "startedMs": x.get("startedMs") or 0, "house": bool(x.get("house")), "ritmo": x.get("ritmo") or ""}
 
 
 def publico(estado: Dict) -> Dict:
     tv = estado.get("tv") if isinstance(estado.get("tv"), dict) else {}
     m = tv.get("music") or {}
+    base = _ritmo_base(m)
     return {
         "enabled": bool(m.get("enabled", PADRAO["enabled"])),
         "maxPerPerson": int(m.get("maxPerPerson") or PADRAO["maxPerPerson"]),
@@ -274,6 +276,7 @@ def publico(estado: Dict) -> Dict:
         "autoplay": bool(m.get("autoplay", PADRAO["autoplay"])),
         "libraryCount": len(m.get("library") or []),
         "playlistCount": len(m.get("playlist") or []),
+        "ritmo": (_ritmo_genero(base) or "mesmo estilo") if base else "",
         "cooldownMinutes": int(m.get("cooldownMinutes", PADRAO["cooldownMinutes"]) or 0),
         "geoRequired": geo_ativo(m), "geoRadius": _geo_cfg(m)["radius"],
         "serverMs": int(time.time() * 1000),
@@ -451,6 +454,199 @@ def _da_sequencia(m: Dict) -> Optional[Dict]:
             "table": "", "cid": "", "likedBy": [], "at": _agora(), "house": True}
 
 
+# ---------------------------------------------------------------------------
+# Continuar no ritmo: a fila acabou, segue com clipes do mesmo estilo do último pedido.
+# Os parecidos vêm da "rádio" do próprio YouTube (a lista que ele monta a partir de um clipe).
+# As listas ficam só na memória; se o servidor reiniciar, são montadas de novo.
+# ---------------------------------------------------------------------------
+RITMO_HORAS = 8             # depois disso sem pedidos, volta para a sequência da casa
+_RITMO: Dict[str, Dict] = {}   # clipe pedido -> {"lista", "genero", "base": clipes já usados para buscar, "erro"}
+_RITMO_LOCK = threading.Lock()
+GENEROS = {
+    "Sertanejo": ("sertanejo|sertaneja|modao|jorge e mateus|henrique e juliano|ze neto e cristiano|matheus e kauan|bruno e marrone|"
+                  "marilia mendonca|maiara e maraisa|gusttavo lima|luan santana|zeze di camargo|chitaozinho|milionario e jose rico|"
+                  "joao mineiro e marciano|cesar menotti|fernando e sorocaba|victor e leo|joao bosco e vinicius|simone mendes|"
+                  "simone e simaria|hugo e guilherme|diego e victor hugo|ana castela|lauana prado|gustavo mioto|israel e rodolffo|"
+                  "edson e hudson|rionegro|eduardo costa|felipe e rodrigo|murilo huff|clayton e romario|guilherme e benuto|"
+                  "joao neto e frederico|michel telo|paula fernandes|trio parada dura"),
+    "Funk": "mc|mcs|mc s|kondzilla|gr6|love funk|baile funk|funkeiros|funk carioca|funk consciente|funk rave|mandelao|mtg",
+    "Pagode": ("pagode|samba|pericles|ferrugem|thiaguinho|sorriso maroto|menos e mais|grupo revelacao|pixote|turma do pagode|exaltasamba|"
+               "mumuzinho|dilsinho|raca negra|so pra contrariar|alexandre pires|zeca pagodinho|fundo de quintal|jorge aragao|"
+               "soweto|molejo|arlindo cruz|beth carvalho|suel|grupo clareou|di proposito|vou pro sereno"),
+    "Forró": ("forro|piseiro|vaquejada|wesley safadao|xand aviao|ze vaqueiro|joao gomes|baroes da pisadinha|"
+              "calcinha preta|limao com mel|mastruz com leite|rai saia rodada|mano walter|tarcisio do acordeon|avioes do forro|"
+              "rey vaqueiro|nattan|falamansa|dominguinhos|luiz gonzaga|magnificos|brasas do forro|cavaleiros do forro"),
+}
+_GENERO_RE = {g: re.compile(r"(?<![a-z0-9])(?:" + p + r")(?![a-z0-9])") for g, p in GENEROS.items()}
+
+
+def _generos(x: Dict) -> set:
+    t = re.sub(r"[^a-z0-9]+", " ", _sem_acento(f"{x.get('title', '')} {x.get('author', '')}").replace("&", " e "))
+    return {g for g, r in _GENERO_RE.items() if r.search(t)}
+
+
+def _nome_musica(x: Dict) -> str:
+    """Só o nome da música, para reconhecer outra versão dela (ao vivo, lyric, acústico)."""
+    sem = re.sub(r"[(\[{].*?([)\]}]|$)", " ", _sem_acento(x.get("title")))
+    autor = set(re.findall(r"[a-z0-9]+", _sem_acento(x.get("author"))))
+    partes = [[w for w in re.findall(r"[a-z0-9]+", p) if w not in autor] for p in re.split(r"\s[-|–]\s", sem)]
+    return next((" ".join(p) for p in partes if p), "")
+
+
+def _radio(video_id: str) -> List[Dict]:
+    """Clipes parecidos com este, na ordem em que o YouTube tocaria."""
+    html = _abrir(f"https://www.youtube.com/watch?v={video_id}&list=RD{video_id}", 4.0).decode("utf-8", "replace")
+    m = re.search(r"var ytInitialData = (\{.*?\});</script>", html, re.S)
+    achados: List[Dict] = []
+
+    def andar(o):
+        if isinstance(o, dict):
+            v = o.get("playlistPanelVideoRenderer")
+            if isinstance(v, dict) and ID_VIDEO.match(str(v.get("videoId", ""))):
+                achados.append({
+                    "videoId": v["videoId"], "title": _txt((v.get("title") or {}).get("simpleText"), 120),
+                    "author": _txt("".join(r.get("text", "") for r in (v.get("longBylineText") or {}).get("runs", [])), 60),
+                    "seconds": _segundos((v.get("lengthText") or {}).get("simpleText", "")),
+                })
+            for x in o.values():
+                andar(x)
+        elif isinstance(o, list):
+            for x in o:
+                andar(x)
+
+    andar(json.loads(m.group(1)) if m else {})
+    return achados
+
+
+def _ritmo_base(m: Dict) -> Optional[Dict]:
+    """O último pedido que tocou: é ele que manda no ritmo."""
+    if not m.get("followStyle", True):
+        return None
+    base = m.get("ritmo") if isinstance(m.get("ritmo"), dict) else None
+    if not base:
+        base = next((x for x in [m.get("now")] + (m.get("history") or []) if x and not x.get("house")), None)
+    if not base or not ID_VIDEO.match(str(base.get("videoId") or "")):
+        return None
+    try:
+        idade = (datetime.now() - datetime.fromisoformat(str(base.get("startedAt") or base.get("at")))).total_seconds()
+    except ValueError:
+        return None
+    return base if idade < RITMO_HORAS * 3600 else None
+
+
+def _ritmo_genero(base: Dict) -> str:
+    r = _RITMO.get(base["videoId"])
+    if r and r["genero"]:
+        return r["genero"]
+    g = _generos(base)
+    return next(iter(g)) if len(g) == 1 else ""
+
+
+def _ritmo_livres(m: Dict, lista: List[Dict], genero: str = "", repetir: bool = False) -> List[Dict]:
+    """Tira da lista o que não pode ou não deve tocar agora. repetir = só evita as últimas 10."""
+    n = 10 if repetir else 80
+    tocadas = set((m.get("ritmoTocadas") or [])[:n]) | {x.get("videoId") for x in (m.get("history") or [])[:n]}
+    if m.get("now"):
+        tocadas.add(m["now"].get("videoId"))
+    recentes = [m.get("now")] + (m.get("history") or [])[:min(n, 20)]
+    nomes = {_nome_musica(x) for x in recentes if x} - {""}
+    bloqueadas = set(m.get("blocked") or [])
+    palavras = m.get("blockedWords", PALAVRAS_PADRAO)
+    limite = int(m.get("maxMinutes") or PADRAO["maxMinutes"]) * 60
+    saida = []
+    for x in lista:
+        g = _generos(x)
+        if (x["videoId"] in tocadas or x["videoId"] in bloqueadas or _nome_musica(x) in nomes or not 60 <= int(x.get("seconds") or 0) <= limite
+                or (genero and g and genero not in g)
+                or palavra_proibida(f"{x.get('title', '')} {x.get('author', '')}", palavras)):
+            continue
+        saida.append(x)
+    return saida
+
+
+def ritmo_preparar(estado: Dict, minimo: int = 1) -> None:
+    """Busca os parecidos no YouTube. Demora cerca de 1 s: chamar sempre FORA do lock do estado."""
+    m = ((estado.get("tv") or {}).get("music") or {}) if isinstance(estado.get("tv"), dict) else {}
+    base = _ritmo_base(m)
+    if not base or m.get("requireApproval"):
+        return
+    with _RITMO_LOCK:
+        r = _RITMO.get(base["videoId"])
+        if not r:
+            while len(_RITMO) >= 40:
+                _RITMO.pop(next(iter(_RITMO)))
+            r = _RITMO[base["videoId"]] = {"lista": [], "genero": "", "base": set(), "erro": 0.0}
+        if time.time() - r["erro"] < 60:
+            return
+        livres = _ritmo_livres(m, r["lista"], r["genero"])
+        if len(livres) >= minimo:
+            return
+        for _ in range(3):
+            # Primeiro o próprio pedido; depois, outro clipe do mesmo estilo, para a lista não acabar
+            do_estilo = [x for x in r["lista"] if x["videoId"] not in r["base"] and (not r["genero"] or r["genero"] in _generos(x))]
+            origem = base if base["videoId"] not in r["base"] else (random.choice(do_estilo[:15]) if do_estilo else base)
+            r["base"].add(origem["videoId"])
+            novos: List[Dict] = []
+            try:
+                novos = _radio(origem["videoId"])
+            except Exception:
+                pass
+            if len(novos) < 3:      # a rádio não respondeu: procura pelo estilo ou pelo artista
+                g = r["genero"] or _ritmo_genero(base)
+                try:
+                    novos += buscar(f"{g} clipe oficial sucessos" if g else (base.get("author") or base.get("title") or ""),
+                                    int(m.get("maxMinutes") or 8))
+                except ErroMusica:
+                    pass
+            ja = {x["videoId"] for x in r["lista"]} | {base["videoId"]}
+            for x in novos:
+                if x["videoId"] not in ja:
+                    ja.add(x["videoId"])
+                    r["lista"] = r["lista"] + [x]
+            if not r["genero"]:
+                g = _generos(base)
+                conta = {k: sum(k in _generos(x) for x in r["lista"]) for k in (g or GENEROS)}
+                melhor = max(conta, key=conta.get)
+                if len(g) == 1 or conta[melhor] >= max(4, len(r["lista"]) * 0.3):
+                    r["genero"] = melhor
+            if not novos or _ritmo_livres(m, r["lista"], r["genero"]):
+                break
+        if not _ritmo_livres(m, r["lista"], r["genero"]):
+            r["erro"] = time.time()     # nada novo: espera 1 min antes de incomodar o YouTube de novo
+            r["base"].discard(base["videoId"])
+
+
+def ritmo_adiantar(estado: Dict) -> None:
+    """Deixa os próximos clipes prontos enquanto a música atual toca."""
+    threading.Thread(target=ritmo_preparar, args=(estado, 4), daemon=True).start()
+
+
+def _do_ritmo(m: Dict) -> Optional[Dict]:
+    """Fila vazia: continua no estilo do último pedido."""
+    base = _ritmo_base(m)
+    if not base:
+        return None
+    genero = _ritmo_genero(base)
+    r = _RITMO.get(base["videoId"])
+    # Com "aprovar antes de tocar" ligado, só entra o que a equipe já aprovou (músicas guardadas)
+    livres = _ritmo_livres(m, r["lista"], genero) if r and not m.get("requireApproval") else []
+    do_genero = [x for x in m["library"] if genero and genero in _generos(x)]
+    livres = livres or _ritmo_livres(m, do_genero, genero)
+    if not livres:      # acabaram as novidades: repete uma antiga do estilo, mas não troca de ritmo
+        livres = _ritmo_livres(m, (r["lista"] if r and not m.get("requireApproval") else []) + do_genero, genero, True)
+        random.shuffle(livres)
+    if not livres:
+        return None
+    anterior = (m["history"][0].get("author") if m["history"] else "") or ""
+    perto = livres[:8]
+    x = random.choice([v for v in perto if v.get("author") != anterior] or perto)
+    m["ritmoTocadas"] = ([x["videoId"]] + (m.get("ritmoTocadas") or []))[:80]
+    return {"id": "CASA-" + secrets.token_hex(4).upper(), "videoId": x["videoId"], "title": x.get("title") or "Clipe",
+            "author": x.get("author") or "", "seconds": x.get("seconds") or 0,
+            "name": f"No ritmo: {genero}" if genero else "No mesmo ritmo",
+            "table": "", "cid": "", "likedBy": [], "at": _agora(), "house": True, "ritmo": genero or "mesmo estilo"}
+
+
 def acao_proxima(estado: Dict, p: Dict, user: Dict) -> str:
     """A TV terminou (ou pulou) a música atual: começa a próxima da fila.
     Com várias TVs no mesmo link, só a primeira que avisar avança (as outras mandam o mesmo currentId)."""
@@ -462,10 +658,12 @@ def acao_proxima(estado: Dict, p: Dict, user: Dict) -> str:
     if atual:
         m["history"] = ([dict(atual, endedAt=_agora())] + m["history"])[:30]
     _ordenar(m)
-    proximo = m["queue"].pop(0) if m["queue"] else (_da_sequencia(m) or _da_casa(m))
+    proximo = m["queue"].pop(0) if m["queue"] else (_do_ritmo(m) or _da_sequencia(m) or _da_casa(m))
     if proximo:
         proximo = dict(proximo, startedAt=_agora(), startedMs=int(time.time() * 1000))
         _guardar(m, proximo)
+        if not proximo.get("house"):    # um pedido de cliente (ou da equipe) define o ritmo
+            m["ritmo"] = {k: proximo.get(k) for k in ("videoId", "title", "author", "startedAt")}
     m["now"] = proximo
     return f"Tocando: {m['now']['title']}" if m["now"] else "Fila de músicas vazia."
 
@@ -617,6 +815,8 @@ def acao_config(estado: Dict, p: Dict, user: Dict) -> str:
             m["maxMinutes"] = max(2, min(20, int(p.get("maxMinutes"))))
         except (TypeError, ValueError):
             pass
+    if "followStyle" in p:
+        m["followStyle"] = bool(p.get("followStyle"))
     if "autoplay" in p:
         m["autoplay"] = bool(p.get("autoplay"))
     if "cooldownMinutes" in p:
