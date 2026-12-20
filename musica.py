@@ -23,6 +23,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime
+from pathlib import Path
 from typing import Dict, List, Optional
 
 
@@ -924,7 +925,38 @@ def tv_salao(estado: Dict) -> Dict:
         "music": publico(estado),
         "prices": _precos(estado) if tv.get("showPrices", True) is not False else [],
         "ads": _propagandas(estado, tv),
+        "versao": versao_tv(),
     }
+
+
+# TVs abertas agora e a versão da página de cada uma (só na memória): o painel avisa se alguma está desatualizada
+_TVS: Dict[str, Dict] = {}
+_VERSAO_TV = {"mtime": 0.0, "v": ""}
+
+
+def versao_tv() -> str:
+    arq = Path(__file__).resolve().parent / "public" / "salao" / "index.html"
+    try:
+        mtime = arq.stat().st_mtime
+        if mtime != _VERSAO_TV["mtime"]:
+            achou = re.search(r"tv\.js\?v=([a-z0-9]+)", arq.read_text(encoding="utf-8"))
+            _VERSAO_TV.update(mtime=mtime, v=achou.group(1) if achou else "")
+    except OSError:
+        pass
+    return _VERSAO_TV["v"]
+
+
+def tv_vista(quem: str, versao: str) -> None:
+    agora = time.time()
+    for k in [k for k, x in list(_TVS.items()) if agora - x["at"] > 300]:
+        _TVS.pop(k, None)
+    if quem in _TVS or len(_TVS) < 100:
+        _TVS[quem] = {"at": agora, "v": _txt(versao, 12)}
+
+
+def tvs_ligadas() -> Dict:
+    vivas = [x for x in list(_TVS.values()) if time.time() - x["at"] < 45]
+    return {"total": len(vivas), "antigas": sum(x["v"] != versao_tv() for x in vivas)}
 
 
 def _propagandas(estado: Dict, tv: Dict) -> Dict:

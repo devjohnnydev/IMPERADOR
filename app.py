@@ -141,6 +141,8 @@ def resposta_estado(estado: dict, user) -> dict:
     if auth.pode(user, "usuarios") or auth.pode(user, "comissoes") or auth.pode(user, "vendas", "edit"):
         dados["users"] = auth.listar_usuarios()
         dados["roles"] = auth.perfis_publicos()
+    if auth.pode(user, "tv"):
+        dados["tvs"] = musica.tvs_ligadas()
     if auth.pode(user, "tv", "use"):
         nomes = {u["name"] for u in auth.listar_usuarios() if u.get("active")}
         nomes |= {e.get("name") for e in estado.get("employees", []) if e.get("name") and e.get("status") != "inativo"}
@@ -264,6 +266,7 @@ class ImperadorPythonHandler(BaseHTTPRequestHandler):
             if not chave or chave != (estado.get("tv") or {}).get("salonKey"):
                 self._responder_json(403, {"ok": False, "error": "Link da TV inválido. Peça o link novo no painel (TV do salão)."})
                 return
+            musica.tv_vista(self._ip() + (self.headers.get("User-Agent") or "")[:200], query.get("v", [""])[0])
             self._responder_json(200, {"ok": True, **musica.tv_salao(estado)})
             return
 

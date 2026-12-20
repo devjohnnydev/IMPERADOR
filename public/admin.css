@@ -860,3 +860,8 @@ html[data-theme="light"] .adm-main::after { opacity: .07; }
 .adm-ads-list li.off img, .adm-ads-list li.off > div { opacity: .45; }
 .adm-ads-list img, .adm-ads-txt { width: 64px; height: 48px; flex: none; object-fit: cover; border-radius: 8px; background: var(--adm-surface-2); }
 .adm-ads-txt { display: grid; place-items: center; }
+.adm-ads { margin-bottom: 18px; }
+.adm-ads-liga { display: flex; align-items: center; gap: 14px; margin: 10px 0; padding: 12px 14px; border: 1px solid var(--adm-border); border-radius: 12px; background: var(--adm-surface-2); cursor: pointer; }
+.adm-ads-liga small { display: block; margin-top: 2px; color: var(--adm-muted); }
+.adm-switch input:focus-visible + span { outline: 2px solid var(--adm-accent-2); outline-offset: 2px; }
+.adm-switch input:disabled + span { opacity: .45; cursor: not-allowed; }

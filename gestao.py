@@ -75,7 +75,7 @@ ROTULOS = {
     "folha_vale": "Lançou vale", "folha_vale_excluir": "Excluiu vale",
     "despesa_pagar": "Pagou despesa", "despesa_estornar": "Estornou pagamento de despesa",
     "caixa_abrir": "Abriu o caixa", "caixa_sangria": "Fez sangria do caixa", "caixa_fechar": "Fechou o caixa",
-    "dispositivo_salvar": "Salvou tablet", "dispositivo_excluir": "Removeu tablet",
+    "dispositivo_salvar": "Salvou tablet", "dispositivo_liberar": "Liberou/revogou tablet", "dispositivo_excluir": "Removeu tablet",
 }
 SILENCIOSAS = {"musica_proxima", "inv_contar", "chamado_resolver"}
 

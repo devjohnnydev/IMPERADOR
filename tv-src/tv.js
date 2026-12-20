@@ -41,6 +41,17 @@
   let salon = null, music = null;
   let clockSkew = 0;          // diferença entre o relógio do servidor e o da TV (ms)
   let falhas = 0;
+  const VERSAO = (/tv\.js\?v=([a-z0-9]+)/.exec((document.querySelector('script[src*="tv.js?v="]') || {}).src || '') || [])[1] || '';
+  // O sistema foi atualizado: a TV recarrega sozinha (uma vez só por versão, para nunca ficar em laço)
+  function atualizar(nova) {
+    if (!nova || !VERSAO || nova === VERSAO) return false;
+    try {
+      if (sessionStorage.getItem('IMPERADOR_TV_V') === nova) return false;
+      sessionStorage.setItem('IMPERADOR_TV_V', nova);
+    } catch (e) { return false; }
+    location.reload();
+    return true;
+  }
   let guardada = false;       // a chave que funcionou fica guardada nesta TV: da próxima vez basta abrir /tv
   let advancing = false;
 
@@ -69,7 +80,7 @@
     if (!CHAVE) { conectar(); return; }
     buscando = true;
     const t0 = Date.now();
-    pedir('GET', '/api/tv/salao?chave=' + encodeURIComponent(CHAVE) + '&_=' + t0, null, (d) => {
+    pedir('GET', '/api/tv/salao?chave=' + encodeURIComponent(CHAVE) + '&v=' + VERSAO + '&_=' + t0, null, (d) => {
       buscando = false;
       falhas = 0; avisoConexao();
       if (!d.ok) {
@@ -80,6 +91,7 @@
         return;
       }
       if (!guardada) { guardada = true; Boot.usar(CHAVE); }
+      if (atualizar(d.versao)) return;
       agendar();
       aplicar(d, t0);
       seguir();

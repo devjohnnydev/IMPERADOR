@@ -1380,7 +1380,10 @@ def acao_tv_propaganda_modo(estado: Dict, p: Dict, user: Dict) -> str:
     modo = p.get("mode")
     if modo not in musica.MODOS_TV:
         raise ErroNegocio("Escolha o que a TV deve mostrar.")
-    estado.setdefault("tv", {}).setdefault("ads", {})["mode"] = modo
+    ads = estado.setdefault("tv", {}).setdefault("ads", {})
+    ads["mode"] = modo
+    if modo != "musica":
+        ads["last"] = modo      # ao ligar de novo, volta para a mesma escolha
     musica.ao_mudar_modo(estado)
     return {"musica": "A TV voltou para a música.", "vazia": "Sem pedidos na fila, a TV mostra a propaganda.",
             "sempre": "Propaganda no ar. A música parou e os pedidos ficam guardados na fila."}[modo]
@@ -1675,6 +1678,15 @@ def acao_dispositivo_salvar(estado: Dict, p: Dict, user: Dict) -> str:
     return "Tablet atualizado."
 
 
+def acao_dispositivo_liberar(estado: Dict, p: Dict, user: Dict) -> str:
+    """Chave do tablet: ligada = aceito (pode usar), desligada = revogado (fica bloqueado)."""
+    dev = next((d for d in estado["iam"]["devices"] if d.get("id") == p.get("id")), None)
+    if not dev:
+        raise ErroNegocio("Tablet não encontrado.")
+    dev["status"], dev["blocked"] = "ativo", not p.get("on")
+    return f"{dev['name']} {'liberado' if p.get('on') else 'bloqueado: acesso revogado'}."
+
+
 def acao_dispositivo_excluir(estado: Dict, p: Dict, user: Dict) -> str:
     estado["iam"]["devices"] = [d for d in estado["iam"]["devices"] if d.get("id") != p.get("id")]
     _presenca.pop(p.get("id"), None)
@@ -1742,6 +1754,7 @@ ACOES: Dict[str, Tuple[str, str, Callable]] = {
     "pc_excluir": ("estoque", "edit", acao_pc_excluir),
     "chat_responder": ("vendas", "use", acao_chat_responder),
     "dispositivo_salvar": ("usuarios", "edit", acao_dispositivo_salvar),
+    "dispositivo_liberar": ("usuarios", "edit", acao_dispositivo_liberar),
     "dispositivo_excluir": ("usuarios", "edit", acao_dispositivo_excluir),
 }
 

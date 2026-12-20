@@ -3012,7 +3012,7 @@ const ImperadorApp = (() => {
 
         <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-top:8px">
           <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:0.84rem;color:var(--gold-light)">
-            <input type="checkbox" id="igCfgAutoProduct" ${igCfg.autoPostNewProducts !== false ? 'checked' : ''} />
+            <input type="checkbox" id="igCfgAutoProduct" onchange="ImperadorApp.setInstagramAuto(this.checked)" ${igCfg.autoPostNewProducts !== false ? 'checked' : ''} />
             <span>Postar automaticamente no Instagram sempre que eu cadastrar um novo produto no Cardápio</span>
           </label>
           <button class="btn-gold" onclick="ImperadorApp.saveInstagramConfig()">
@@ -3072,6 +3072,12 @@ const ImperadorApp = (() => {
       caption,
       linkedItemId
     });
+  }
+
+  function setInstagramAuto(on) {
+    state.settings.instagramConfig = { ...(state.settings.instagramConfig || {}), autoPostNewProducts: !!on };
+    saveState(false);
+    showToast(on ? 'Postagem automática ligada.' : 'Postagem automática desligada.', 'emerald');
   }
 
   function saveInstagramConfig() {
@@ -3481,7 +3487,7 @@ const ImperadorApp = (() => {
     openSocialPostModal,
     fillInstagramFormFromProduct,
     submitNewSiteAndInstagramPost,
-    saveInstagramConfig,
+    setInstagramAuto, saveInstagramConfig,
     deleteSocialPost,
     downloadInstagramCardCanvas,
     sharePostNativeMobile,

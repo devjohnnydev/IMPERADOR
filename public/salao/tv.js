@@ -90,6 +90,18 @@
     music = null;
   var clockSkew = 0;
   var falhas = 0;
+  var VERSAO = (/tv\.js\?v=([a-z0-9]+)/.exec((document.querySelector('script[src*="tv.js?v="]') || {}).src || '') || [])[1] || '';
+  function atualizar(nova) {
+    if (!nova || !VERSAO || nova === VERSAO) return false;
+    try {
+      if (sessionStorage.getItem('IMPERADOR_TV_V') === nova) return false;
+      sessionStorage.setItem('IMPERADOR_TV_V', nova);
+    } catch (e) {
+      return false;
+    }
+    location.reload();
+    return true;
+  }
   var guardada = false;
   var advancing = false;
   function aplicar(d, t0) {
@@ -118,7 +130,7 @@
     }
     buscando = true;
     var t0 = Date.now();
-    pedir('GET', '/api/tv/salao?chave=' + encodeURIComponent(CHAVE) + '&_=' + t0, null, function (d) {
+    pedir('GET', '/api/tv/salao?chave=' + encodeURIComponent(CHAVE) + '&v=' + VERSAO + '&_=' + t0, null, function (d) {
       buscando = false;
       falhas = 0;
       avisoConexao();
@@ -133,6 +145,7 @@
         guardada = true;
         Boot.usar(CHAVE);
       }
+      if (atualizar(d.versao)) return;
       agendar();
       aplicar(d, t0);
       seguir();

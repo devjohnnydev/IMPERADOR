@@ -115,6 +115,7 @@ const ImperadorAdmin = (() => {
     if (data.roles) meta.roles = data.roles;
     if (Array.isArray(data.sessions)) meta.sessions = data.sessions;
     if (data.devicesOnline) meta.devicesOnline = data.devicesOnline;
+    if (data.tvs) meta.tvs = data.tvs;
     if (Array.isArray(data.staffNames)) meta.staffNames = data.staffNames;
     if (data.state) { A().setState(data.state); lastSig = signature(data.state); }
   }
@@ -143,6 +144,7 @@ const ImperadorAdmin = (() => {
       const res = await fetch('/api/state');
       const data = await res.json();
       if (!data.authenticated || !data.state) return;
+      if (data.tvs) { meta.tvs = data.tvs; const el = document.getElementById('tvLigadas'); if (el) el.innerHTML = tvLigadas(); }
       const sig = signature(data.state);
       if (sig === lastSig) return;
       const prev = S();
@@ -150,7 +152,7 @@ const ImperadorAdmin = (() => {
       applyServer(data);
       const typing = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
       const modalOpen = document.getElementById('modalContainer')?.style.display === 'block';
-      if (!typing && !modalOpen) rerender();
+      if (!typing && !modalOpen) rerender(true);
     } catch (e) { /* sem conexão */ }
   }, 10000);
 
@@ -167,15 +169,18 @@ const ImperadorAdmin = (() => {
   }
 
   async function act(name, payload, opts = {}) {
+    const ev = window.event, alvo = ev && ev.target;
+    const chave = alvo && ev.type === 'change' && alvo.type === 'checkbox' ? alvo : null;
     try {
       const data = await api('/api/erp/' + name, payload);
       applyServer(data);
       if (opts.close !== false) closeModal();
       if (!opts.silent) A().showToast(esc(data.message || 'Feito!'), 'emerald');
-      rerender();
+      rerender(!!chave || opts.keep);
       return data;
     } catch (e) {
       A().showToast(esc(e.message), 'danger');
+      if (chave) chave.checked = !chave.checked;    // não salvou: a chave volta para como estava
       return null;
     }
   }
@@ -197,8 +202,13 @@ const ImperadorAdmin = (() => {
     rerender();
   }
 
-  function rerender() {
-    if (A().getUi().viewMode === 'admin') ImperadorApp.setAdminTab(A().getUi().adminTab);
+  // manter = não perde o que a pessoa digitou e ainda não salvou nos outros campos
+  function rerender(manter) {
+    if (A().getUi().viewMode !== 'admin') return;
+    const campos = !manter ? [] : [...document.querySelectorAll('input[id],textarea[id]')]
+      .filter(e => !/checkbox|radio|file|hidden/.test(e.type) && !e.closest('#modalContainer') && e.value !== e.defaultValue).map(e => [e.id, e.value]);
+    ImperadorApp.setAdminTab(A().getUi().adminTab);
+    campos.forEach(([id, v]) => { const e = document.getElementById(id); if (e) e.value = v; });
   }
 
   // --------------------------------------------------------------------------
@@ -606,6 +616,7 @@ const ImperadorAdmin = (() => {
     const call = tv.call;
     const places = ['Caixa', 'Gerência', 'Bar', 'Cozinha', 'Tabacaria', 'Recepção', 'Salão'];
     return `
+      ${tvAdsCard(tv, edit, use)}
       <div class="adm-grid-2">
         ${use ? `<div class="adm-card"><div class="adm-card-head"><h3>${I('megaphone', 18)} Chamar alguém na TV</h3></div>
           <p class="adm-muted-p">Aparece em tela cheia na TV por 30 segundos, com aviso sonoro.</p>
@@ -620,15 +631,14 @@ const ImperadorAdmin = (() => {
             <button class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ImperadorAdmin.act('tv_chamar',{name:${jsq(call.name)},place:${jsq(call.place)},message:${jsq(call.message || '')}},{close:false})">${I('refresh', 14)} Repetir</button></div>` : ''}
         </div>` : ''}
         ${use ? tvBirthdayCard(tv) : ''}
-        ${tvAdsCard(tv, edit, use)}
         <div class="adm-card"><div class="adm-card-head"><h3>${I('sparkles', 18)} Promoções na TV</h3></div>
           <p class="adm-muted-p">Os textos ativos aparecem na lateral da TV, um de cada vez.</p>
           <div id="tvPromos">${tvPromoRows(edit)}</div>
           ${edit ? `<div class="adm-inline-add"><input id="tvNewPromo" maxlength="160" placeholder="Ex.: Happy hour — Balde de Heineken R$ 69,90 até 21h" onkeydown="if(event.key==='Enter'){event.preventDefault();ImperadorAdmin.tvPromoAdd()}" />
             <button class="adm-btn adm-btn-ghost" onclick="ImperadorAdmin.tvPromoAdd()">${I('plus', 16)} Adicionar</button></div>
           <div class="adm-section-title"><h4>Exibição</h4></div>
-          <label class="adm-check"><input type="checkbox" id="tvPrices" ${tv.showPrices !== false ? 'checked' : ''} /> <span><strong>Faixa de preços</strong>: passa na parte de baixo da TV os itens disponíveis do cardápio com o preço</span></label>
-          <button class="adm-btn adm-btn-primary" style="margin-top:12px" onclick="ImperadorAdmin.tvSaveConfig()">${I('save', 16)} Salvar promoções e exibição</button>` : ''}
+          <label class="adm-check"><input type="checkbox" id="tvPrices" onchange="ImperadorAdmin.act('tv_config',{showPrices:this.checked},{close:false})" ${tv.showPrices !== false ? 'checked' : ''} /> <span><strong>Faixa de preços</strong>: passa na parte de baixo da TV os itens disponíveis do cardápio com o preço</span></label>
+` : ''}
         </div>
       </div>
       ${tvMusicCard(edit, use)}`;
@@ -714,10 +724,11 @@ const ImperadorAdmin = (() => {
         <div class="adm-note">${I('sparkles', 16)} <span><strong>${(m.library || []).length} música(s) guardada(s)</strong>: tudo o que os clientes pediram fica salvo no banco${m.autoplay !== false ? ' e volta a tocar quando a fila acaba' : ''}. Bloquear uma música também tira ela daqui.</span>
           ${use && (m.library || []).length ? `<button class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ImperadorUI.ask('Apagar todas as músicas guardadas?').then(function(ok){if(ok){ImperadorAdmin.act('musica_biblioteca',{all:true},{close:false})}})">${I('trash', 14)} Apagar</button>` : ''}</div>
         ${edit ? `<div class="adm-section-title"><h4>Regras</h4></div>
-          <label class="adm-check"><input type="checkbox" id="musOn" ${on ? 'checked' : ''} /> Clientes podem pedir músicas</label>
-          <label class="adm-check"><input type="checkbox" id="musRitmo" ${m.followStyle !== false ? 'checked' : ''} /> <span><strong>Continuar no ritmo:</strong> sem pedidos na fila, a TV segue com clipes do mesmo estilo da última música pedida (sertanejo segue sertanejo, funk segue funk)${m.requireApproval ? '. Com a aprovação ligada, só usa músicas que já foram aprovadas' : ''}</span></label>
-          <label class="adm-check"><input type="checkbox" id="musAuto" ${m.autoplay !== false ? 'checked' : ''} /> <span><strong>Sequência vazia:</strong> tocar as músicas já pedidas pelos clientes até alguém pedir outra</span></label>
-          <label class="adm-check"><input type="checkbox" id="musAprov" ${m.requireApproval ? 'checked' : ''} /> <span><strong>Aprovar antes de tocar</strong>: os pedidos só entram na fila depois que alguém da equipe aprovar</span></label>
+          <p class="adm-muted-p">As opções abaixo salvam na hora que você toca.</p>
+          <label class="adm-check"><input type="checkbox" id="musOn" onchange="ImperadorAdmin.act('musica_config',{enabled:this.checked},{close:false})" ${on ? 'checked' : ''} /> Clientes podem pedir músicas</label>
+          <label class="adm-check"><input type="checkbox" id="musRitmo" onchange="ImperadorAdmin.act('musica_config',{followStyle:this.checked},{close:false})" ${m.followStyle !== false ? 'checked' : ''} /> <span><strong>Continuar no ritmo:</strong> sem pedidos na fila, a TV segue com clipes do mesmo estilo da última música pedida (sertanejo segue sertanejo, funk segue funk)${m.requireApproval ? '. Com a aprovação ligada, só usa músicas que já foram aprovadas' : ''}</span></label>
+          <label class="adm-check"><input type="checkbox" id="musAuto" onchange="ImperadorAdmin.act('musica_config',{autoplay:this.checked},{close:false})" ${m.autoplay !== false ? 'checked' : ''} /> <span><strong>Sequência vazia:</strong> tocar as músicas já pedidas pelos clientes até alguém pedir outra</span></label>
+          <label class="adm-check"><input type="checkbox" id="musAprov" onchange="ImperadorAdmin.act('musica_config',{requireApproval:this.checked},{close:false})" ${m.requireApproval ? 'checked' : ''} /> <span><strong>Aprovar antes de tocar</strong>: os pedidos só entram na fila depois que alguém da equipe aprovar</span></label>
           <div class="adm-form-row">
             <label class="adm-field"><span>Músicas por pessoa na fila</span><input id="musMax" type="number" min="1" max="10" value="${Number(m.maxPerPerson) || 2}" /></label>
             <label class="adm-field"><span>Duração máxima (minutos)</span><input id="musMin" type="number" min="2" max="20" value="${Number(m.maxMinutes) || 8}" /></label>
@@ -727,7 +738,7 @@ const ImperadorAdmin = (() => {
           <label class="adm-field"><span>Palavras proibidas no nome da música (separadas por vírgula)</span>
             <textarea id="musWords" rows="3">${esc(m.blockedWords || '')}</textarea>
             <small>Pedidos com essas palavras no título são recusados na hora. A letra do clipe não é verificada: para isso, use Bloquear ou a aprovação.</small></label>
-          <button class="adm-btn adm-btn-primary" style="margin-top:12px" onclick="ImperadorAdmin.act('musica_config',{enabled:document.getElementById('musOn').checked,requireApproval:document.getElementById('musAprov').checked,autoplay:document.getElementById('musAuto').checked,followStyle:document.getElementById('musRitmo').checked,maxPerPerson:+document.getElementById('musMax').value,maxMinutes:+document.getElementById('musMin').value,cooldownMinutes:+document.getElementById('musCool').value,geoEnabled:document.getElementById('musGeoOn').checked,geoRadius:+document.getElementById('musGeoR').value,blockedWords:document.getElementById('musWords').value},{close:false})">${I('save', 16)} Salvar regras</button>
+          <button class="adm-btn adm-btn-primary" style="margin-top:12px" onclick="ImperadorAdmin.act('musica_config',{enabled:document.getElementById('musOn').checked,requireApproval:document.getElementById('musAprov').checked,autoplay:document.getElementById('musAuto').checked,followStyle:document.getElementById('musRitmo').checked,maxPerPerson:+document.getElementById('musMax').value,maxMinutes:+document.getElementById('musMin').value,cooldownMinutes:+document.getElementById('musCool').value,geoEnabled:document.getElementById('musGeoOn').checked,geoRadius:+document.getElementById('musGeoR').value,blockedWords:document.getElementById('musWords').value},{close:false})">${I('save', 16)} Salvar números e palavras</button>
           ${(m.blocked || []).length ? `<p class="adm-muted-p" style="margin-top:12px">${(m.blocked || []).length} música(s) bloqueada(s). <button class="adm-link-btn" onclick="ImperadorUI.ask('Liberar todas as músicas bloqueadas?').then(function(ok){if(ok){ImperadorAdmin.act('musica_desbloquear',{all:true},{close:false})}})">Liberar todas</button></p>` : ''}` : ''}
       </div>`;
   }
@@ -736,7 +747,7 @@ const ImperadorAdmin = (() => {
     const g = m.geo || {};
     const has = typeof g.lat === 'number' && typeof g.lng === 'number';
     return `<div class="adm-section-title"><h4>${I('map-pin', 16)} Só quem está no bar pode pedir</h4></div>
-      <label class="adm-check"><input type="checkbox" id="musGeoOn" ${g.enabled && has ? 'checked' : ''} ${has ? '' : 'disabled'} /> <span><strong>Exigir localização</strong>: o celular do cliente precisa estar dentro do raio do Imperador para pedir ou curtir músicas. Os tablets das mesas aprovados no painel não precisam.</span></label>
+      <label class="adm-check"><input type="checkbox" id="musGeoOn" onchange="ImperadorAdmin.act('musica_config',{geoEnabled:this.checked},{close:false})" ${g.enabled && has ? 'checked' : ''} ${has ? '' : 'disabled'} /> <span><strong>Exigir localização</strong>: o celular do cliente precisa estar dentro do raio do Imperador para pedir ou curtir músicas. Os tablets das mesas aprovados no painel não precisam.</span></label>
       <div class="adm-form-row">
         <label class="adm-field"><span>Raio permitido (metros)</span><input id="musGeoR" type="number" min="30" max="1000" value="${Number(g.radius) || 100}" /><small>100 m cobre o salão e a calçada. Use mais se o GPS dentro do bar for fraco.</small></label>
       </div>
@@ -800,28 +811,42 @@ const ImperadorAdmin = (() => {
     const el = document.getElementById('tvNewPromo');
     const text = (el.value || '').trim();
     if (!text) return;
-    tvPromosDraft.push({ text, active: true });
     el.value = '';
-    document.getElementById('tvPromos').innerHTML = tvPromoRows(true);
+    salvarPromos([...tvPromosDraft, { text, active: true }]);
   }
-  function tvPromoToggle(i, on) { tvPromosDraft[i].active = on; document.getElementById('tvPromos').innerHTML = tvPromoRows(true); }
-  function tvPromoDel(i) { tvPromosDraft.splice(i, 1); document.getElementById('tvPromos').innerHTML = tvPromoRows(true); }
-  function tvSaveConfig() {
-    act('tv_config', { promos: tvPromosDraft, showPrices: checked('tvPrices') }, { close: false });
+  // Cada mudança já fica salva; se o servidor recusar, a lista continua como estava
+  const salvarPromos = (promos) => act('tv_config', { promos }, { close: false, keep: true });
+  function tvPromoToggle(i, on) { salvarPromos(tvPromosDraft.map((p, k) => (k === i ? { ...p, active: on } : p))); }
+  function tvPromoDel(i) { salvarPromos(tvPromosDraft.filter((p, k) => k !== i)); }
+  // Quantas TVs estão abertas e se alguma ficou com a página antiga
+  function tvLigadas() {
+    const t = meta.tvs;
+    if (!t) return '';
+    if (!t.total) return `<div class="adm-note adm-note-warn">${I('alert', 16)} <span><strong>Nenhuma TV ligada agora.</strong> Abra ${esc(location.host)}/tv no navegador da TV.</span></div>`;
+    if (t.antigas) return `<div class="adm-note adm-note-warn">${I('alert', 16)} <span><strong>${t.antigas} TV(s) com a página antiga:</strong> a propaganda não aparece nela. No controle da TV, aperte uma seta e escolha <strong>Recarregar</strong>. É só desta vez: depois ela se atualiza sozinha.</span></div>`;
+    return `<div class="adm-note">${I('check', 16)} <span><strong>${t.total} TV(s) ligada(s)</strong> e atualizada(s).</span></div>`;
   }
   // Propaganda na TV: o que ela mostra quando não há música
   function tvAdsCard(tv, edit, use) {
     const ads = tv.ads || {};
     const modo = ads.mode || 'musica';
     const itens = ads.items || [];
-    const op = (id, ic, nome, txt) => `<button class="adm-ads-op ${modo === id ? 'on' : ''}" ${use ? '' : 'disabled'} aria-pressed="${modo === id}" onclick="ImperadorAdmin.act('tv_propaganda_modo',{mode:'${id}'},{close:false})">${I(ic, 20)}<span><strong>${nome}</strong><small>${txt}</small></span></button>`;
-    return `<div class="adm-card adm-ads"><div class="adm-card-head"><h3>${I('image', 18)} Música ou propaganda</h3></div>
-      <p class="adm-muted-p">Toque no que a TV deve fazer agora. Muda na TV em alguns segundos.</p>
-      <div class="adm-ads-ops">
-        ${op('musica', 'sparkles', 'Música sempre', 'Sem pedidos, continua tocando no ritmo')}
-        ${op('vazia', 'layers', 'Propaganda quando não tem pedido', 'Alguém pediu, toca. Acabou a fila, volta a propaganda')}
-        ${op('sempre', 'image', 'Só propaganda, sem música', 'Os pedidos ficam guardados na fila')}
-      </div>
+    const ligada = modo !== 'musica';
+    const now = (tv.music || {}).now, fila = ((tv.music || {}).queue || []).length;
+    const temArte = ads.menu !== false || itens.some(x => x.active !== false);
+    const noAr = !ligada ? 'A TV está só com música.'
+      : !temArte ? '<b class="bad">Não há nada para mostrar: ligue o cardápio ou coloque uma imagem.</b>'
+      : modo === 'sempre' ? `Propaganda no ar, sem música.${fila ? ` ${fila} pedido(s) guardado(s) na fila.` : ''}`
+      : now || fila ? `Tocando os pedidos. A propaganda entra quando a fila acabar${fila ? ` (${fila} na fila)` : ''}.` : 'Propaganda no ar até alguém pedir música.';
+    const op = (id, ic, nome, txt) => `<button class="adm-ads-op ${modo === id ? 'on' : ''}" ${use ? '' : 'disabled'} aria-pressed="${modo === id}" onclick="ImperadorAdmin.act('tv_propaganda_modo',{mode:'${id}'},{close:false,keep:true})">${I(ic, 20)}<span><strong>${nome}</strong><small>${txt}</small></span></button>`;
+    return `<div class="adm-card adm-ads"><div class="adm-card-head"><h3>${I('image', 18)} Propaganda na TV</h3><span class="adm-badge ${ligada ? 'ok' : ''}">${ligada ? 'Ligada' : 'Desligada'}</span></div>
+      <label class="adm-ads-liga"><span class="adm-switch"><input type="checkbox" id="adsLiga" ${ligada ? 'checked' : ''} ${use ? '' : 'disabled'} onchange="ImperadorAdmin.act('tv_propaganda_modo',{mode:this.checked?'${ads.last === 'sempre' ? 'sempre' : 'vazia'}':'musica'},{close:false})" /><span></span></span>
+        <span><strong>Ligar a propaganda</strong><small>${noAr}</small></span></label>
+      ${ligada ? `<div class="adm-ads-ops">
+        ${op('vazia', 'layers', 'Quando não tem pedido', 'Alguém pediu, toca. Acabou a fila, volta a propaganda')}
+        ${op('sempre', 'image', 'O tempo todo, sem música', 'Os pedidos ficam guardados na fila')}
+      </div>` : ''}
+      <div id="tvLigadas">${tvLigadas()}</div>
       <div class="adm-section-title"><h4>O que aparece na propaganda</h4></div>
       <label class="adm-check"><input type="checkbox" id="adsMenu" ${ads.menu !== false ? 'checked' : ''} ${edit ? '' : 'disabled'} onchange="ImperadorAdmin.act('tv_propaganda',{op:'config',menu:this.checked},{close:false})" /> <span><strong>Cardápio com os preços</strong>: sempre igual ao cardápio do site</span></label>
       ${itens.length ? `<ul class="adm-ads-list">${itens.map(x => `<li class="${x.active === false ? 'off' : ''}">
@@ -2891,7 +2916,9 @@ Corona 24x600ml 3 un x 235,00 = 705,00
             <div><dt>Último sinal</dt><dd>${ago(p && p.lastSeen)}</dd></div>
             <div><dt>Endereço</dt><dd>${esc((p && p.ip) || d.registeredIp || '—')}</dd></div>
           </dl>
-          ${edit ? `<div class="adm-device-actions">
+          ${edit ? `<label class="adm-ads-liga"><span class="adm-switch"><input type="checkbox" aria-label="Liberar ${esc(d.name)}" ${d.status === 'ativo' && !d.blocked ? 'checked' : ''} onchange="ImperadorAdmin.act('dispositivo_liberar',{id:${jsq(d.id)},on:this.checked},{close:false})" /><span></span></span>
+            <span><strong>${d.status === 'ativo' && !d.blocked ? 'Acesso aceito' : d.blocked ? 'Acesso revogado' : 'Aceitar este tablet'}</strong><small>Ligado: pode usar. Desligado: fica bloqueado.</small></span></label>
+          <div class="adm-device-actions">
             ${d.status === 'pendente' ? `<button class="adm-btn adm-btn-ok adm-btn-sm" onclick="ImperadorAdmin.openDevice(${jsq(d.id)}, true)">${I('check', 15)} Liberar</button>` : ''}
             <button class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ImperadorAdmin.openDevice(${jsq(d.id)})">${I('settings', 15)} Configurar</button>
           </div>` : ''}
@@ -3389,7 +3416,7 @@ Corona 24x600ml 3 un x 235,00 = 705,00
     openPdv, pdvFilter, pdvAdd, pdvQty, pdvSet, pdvFinish, viewOrder, cancelOrder, openPay,
     sellerDetail, openExpense, openEmployee, saveEmployee,
     openUser, userRole, userPerm, saveUser, deleteUser,
-    tvPromoAdd, tvPromoToggle, tvPromoDel, tvSaveConfig, tvCall, tvBirthday, tvConectar, tvAdsTexto, tvAdsImagem, bebidaNova, bebidaPreco, bebidaExcluir, openSellItem, siPreview,
+    tvPromoAdd, tvPromoToggle, tvPromoDel, tvCall, tvBirthday, tvConectar, tvAdsTexto, tvAdsImagem, bebidaNova, bebidaPreco, bebidaExcluir, openSellItem, siPreview,
     invSet, invSave, invFinish, invCsv, invPrint, reportCsv,
     chatOpen, chatSend, chatClose, readNote, readNoteText, noteTextToggle, noteManual, openNoteFile, safetyApplyAll, musAdmSearch, musAdmAdd, musGeoHere,
     folhaPagar, folhaEstornar, folhaVale, folhaValeExcluir, despesaPagar, despesaEstornar, caixaSangria, caixaFechar, caixaFecharOk, caixaDetalhe, reopenPay, radioVal, themeToggle,
