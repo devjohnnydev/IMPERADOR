@@ -38,6 +38,7 @@ from urllib.parse import parse_qs, urlparse
 
 import auth
 import erp
+import midia
 import musica
 import nota_leitura
 import storage
@@ -227,6 +228,9 @@ class ImperadorPythonHandler(BaseHTTPRequestHandler):
                     self._headers_seguranca()
                     self.end_headers()
                     self.wfile.write(conteudo)
+                    return
+                if not (UPLOADS_DIR / nome).is_file():
+                    self._responder_json(404, {"ok": False, "error": "Imagem não encontrada."})
                     return
 
         # ---- Fila de músicas da TV (público) --------------------------------
@@ -583,7 +587,9 @@ class ImperadorPythonHandler(BaseHTTPRequestHandler):
                 except (erp.ErroNegocio, musica.ErroMusica) as exc:
                     self._responder_json(400, {"ok": False, "error": str(exc)})
                     return
-                salvar_estado_completo(estado)
+                if not salvar_estado_completo(estado):
+                    self._responder_json(500, {"ok": False, "error": "Não consegui gravar agora. Tente de novo."})
+                    return
             self._responder_json(200, {"message": mensagem, **resposta_estado(estado, user)})
             return
 
@@ -628,9 +634,10 @@ class ImperadorPythonHandler(BaseHTTPRequestHandler):
                 return
             with _estado_lock:
                 estado = carregar_estado()
-                aplicadas = erp.mesclar_estado_do_cliente(estado, novo, user)
-                if aplicadas:
-                    salvar_estado_completo(estado)
+                aplicadas = erp.mesclar_estado_do_cliente(estado, novo, user, payload.get("changed"))
+                if aplicadas and not salvar_estado_completo(estado):
+                    self._responder_json(500, {"ok": False, "error": "Não consegui gravar agora. Tente de novo."})
+                    return
             self._responder_json(200, {"ok": True, "applied": aplicadas, "updatedAt": datetime.now().isoformat()})
             return
 
@@ -728,6 +735,20 @@ def criar_servidor() -> ThreadingHTTPServer:
         return ThreadingHTTPServer(("0.0.0.0", PORT), ImperadorPythonHandler)
 
 
+def _vigiar_imagens() -> None:
+    """De tempos em tempos, copia para o banco as imagens que ainda são links de outros sites."""
+    falhas, voltas = set(), 0
+    while True:
+        try:
+            midia.guardar_externas(carregar_estado, salvar_estado_completo, _estado_lock, storage.store().media_gravar, falhas)
+        except Exception as exc:
+            print(f"[AVISO] Cópia de imagens não realizada: {exc}")
+        voltas += 1
+        if voltas % 36 == 0:
+            falhas.clear()      # a cada 6 horas tenta de novo as que falharam
+        time.sleep(600)
+
+
 def iniciar_servidor() -> None:
     inicializar_banco()
     auth.inicializar_auth()
@@ -753,6 +774,7 @@ def iniciar_servidor() -> None:
 
     if os.environ.get("NO_BROWSER") != "1" and not storage.USANDO_POSTGRES and not os.environ.get("RAILWAY_ENVIRONMENT"):
         threading.Timer(1.0, lambda: webbrowser.open(url_local)).start()
+    threading.Thread(target=_vigiar_imagens, daemon=True).start()
     import nota_ocr
     threading.Thread(target=nota_ocr.aquecer, daemon=True).start()  # carrega o leitor de notas
     try:

@@ -169,6 +169,10 @@ def garantir_erp(estado: Dict) -> bool:
         alterou = True
     if _migrar_royal_salute(estado):
         alterou = True
+    if _migrar_royal_estoque(estado):
+        alterou = True
+    if _itens_sem_categoria(estado):
+        alterou = True
     if _migrar_cardapio_dez26(estado):
         alterou = True
     if isinstance(estado.get("tv"), dict) and not (estado["tv"].get("salonKey") and estado["tv"].get("salonShort")):
@@ -187,11 +191,13 @@ PRECOS_TABELA = {
 
 
 # ---------------------------------------------------------------------------
-# Bebidas: cada uma são DOIS itens do cardápio, a dose e o combo (garrafa)
+# Bebidas: cada uma pode ter até TRÊS itens no cardápio: dose, garrafa (só ela) e combo (com acompanhamentos)
 # ---------------------------------------------------------------------------
 COMBO_ACOMPANHA = "Garrafa + 5 Red Bull + 5 gelos de coco (saquinho) + 1 saco de gelo (opcional)"
-BEBIDA_TIPOS = {"combo": ("combos", "Combo", "Combos", "🍾"), "dose": ("doses", "Dose", "Doses", "🍹")}
-_PREFIXO_BEBIDA = _re_ids.compile(r"^\s*(combo|dose)\s+(de\s+|do\s+|da\s+)?", _re_ids.I)
+BEBIDA_TIPOS = {"combo": ("combos", "Combo", "Combos", "🍾"), "garrafa": ("garrafas", "Garrafa", "Garrafas", "🍾"),
+                "dose": ("doses", "Dose", "Doses", "🍹")}
+ORDEM_BEBIDA = {"combo": 1, "garrafa": 1.5, "dose": 2}
+_PREFIXO_BEBIDA = _re_ids.compile(r"^\s*(combo|dose|garrafa)\s+(de\s+|do\s+|da\s+)?", _re_ids.I)
 
 # Cardápio de 19/12/2026: (bebida, preço do combo, preço da dose, final do id antigo, o que é)
 CARDAPIO_DEZ26 = [
@@ -220,17 +226,20 @@ def _item_bebida(estado: Dict, nome: str, tipo: str) -> Optional[Dict]:
 
 
 def _gravar_bebida(estado: Dict, nome: str, tipo: str, preco: float, o_que_e: str = "", iid: str = "") -> Dict:
-    """Cria ou atualiza a dose (ou o combo) de uma bebida, já ligada no cardápio."""
+    """Cria ou atualiza a dose, a garrafa ou o combo de uma bebida, já ligada no cardápio."""
     cat, prefixo, cat_nome, icone = BEBIDA_TIPOS[tipo]
     cats = estado.setdefault("categories", [])
     if not any(c.get("id") == cat for c in cats):
-        cats.append({"id": cat, "name": cat_nome, "icon": icone, "order": 1 if tipo == "combo" else 2, "station": "bar", "description": ""})
+        cats.append({"id": cat, "name": cat_nome, "icon": icone, "order": ORDEM_BEBIDA[tipo], "station": "bar",
+                     "description": "Só a garrafa, sem acompanhamentos." if tipo == "garrafa" else ""})
     itens = estado.setdefault("menuItems", [])
     item = next((i for i in itens if iid and i.get("id") == iid), None) or _item_bebida(estado, nome, tipo)
     if not item:
         de = f"{o_que_e} " if o_que_e and not nome.lower().startswith(o_que_e) else ""
         item = {"id": iid or _id("ITEM").lower(), "image": "", "badge": "Combo" if tipo == "combo" else "", "targetMarkup": 100,
-                "categoryId": cat, "description": COMBO_ACOMPANHA if tipo == "combo" else f"Dose de {de}{nome}."}
+                "categoryId": cat, "description": {"combo": COMBO_ACOMPANHA, "garrafa": f"Garrafa de {de}{nome}, sem acompanhamentos."}.get(tipo, f"Dose de {de}{nome}.")}
+        if tipo == "garrafa":       # a foto da dose já é a da garrafa sozinha
+            item["image"] = (_item_bebida(estado, nome, "dose") or {}).get("image") or ""
         itens.append(item)
     item.update({"name": f"{prefixo} {nome}", "price": round(float(preco), 2), "available": True})
     if _num(item.get("oldPrice")) <= item["price"]:
@@ -297,14 +306,65 @@ def _migrar_royal_salute(estado: Dict) -> bool:
     return True
 
 
+def _migrar_royal_estoque(estado: Dict) -> bool:
+    """Uma vez: cria "Garrafas" com o vinho (R$ 55) e o Royal Salute, que entra no estoque zerado e desligado no cardápio.
+    Também troca a foto do balde de Heineken, que era um link de outro site que saiu do ar."""
+    feitas = estado["erp"].setdefault("migracoes", [])
+    if "royal-estoque" in feitas:
+        return False
+    feitas.append("royal-estoque")
+    for i in estado.get("menuItems") or []:
+        if "photo-1608270196042-a8690097e270" in str(i.get("image") or "") and "heineken" in str(i.get("name") or "").lower():
+            i["image"] = f"/cardapio/imp-heineken.jpg?v={FOTOS_CARDAPIO_VERSAO}"
+    if not any(str(i.get("id") or "").startswith("imp-") for i in estado.get("menuItems") or []):
+        return True     # banco sem a tabela do Imperador (instalação nova): não mexe
+    cats = estado.setdefault("categories", [])
+    if not any(c.get("id") == "garrafas" for c in cats):
+        cats.append({"id": "garrafas", "name": "Garrafas", "icon": "🍾", "order": ORDEM_BEBIDA["garrafa"], "station": "bar",
+                     "description": "Só a garrafa, sem acompanhamentos."})
+    vinho = next((i for i in estado["menuItems"] if _chave_bebida(i.get("name")) in ("vinho", "vinhos")), None)
+    if not vinho:
+        vinho = {"id": "imp-garrafa-vinho", "image": "", "targetMarkup": 100}
+        estado["menuItems"].append(vinho)
+    vinho.update({"name": "Garrafa de Vinho", "price": 55.0, "available": True, "categoryId": "garrafas", "badge": "",
+                  "description": "Garrafa de vinho, sem acompanhamentos."})
+    item = next((i for i in estado["menuItems"] if i.get("id") == "imp-garrafa-royal-salute"), None)
+    if not item:
+        return True
+    prods = estado["erp"]["products"]
+    prod = next((x for x in prods if "royal salute" in str(x.get("name") or "").lower()), None)
+    if not prod:
+        prod = _produto("P-ROYAL-SALUTE", "Royal Salute 21 Anos 700ml", "Destilados", "garrafa", 700, "ml", 0, 0, 0, 0, 0)
+        prods.append(prod)
+    if not item.get("composition"):
+        item["composition"] = [{"productId": prod["id"], "qty": 1, "from": "bar"}]
+    item["categoryId"] = "garrafas"
+    item["available"] = False
+    return True
+
+
+def _itens_sem_categoria(estado: Dict) -> bool:
+    """Item cuja categoria foi apagada vai para "Outros": assim nenhum item ligado some do site."""
+    cats = estado.get("categories") or []
+    ids = {c.get("id") for c in cats if isinstance(c, dict)}
+    soltos = [i for i in estado.get("menuItems") or [] if isinstance(i, dict) and i.get("categoryId") not in ids]
+    if not cats or not soltos:
+        return False
+    if "outros" not in ids:
+        cats.append({"id": "outros", "name": "Outros", "icon": "🍽️", "order": 900, "description": ""})
+    for i in soltos:
+        i["categoryId"] = "outros"
+    return True
+
+
 def acao_bebida_salvar(estado: Dict, p: Dict, user: Dict) -> str:
-    """Painel: nome da bebida + preço da dose e/ou do combo. Cria (ou atualiza) os dois itens de uma vez."""
+    """Painel: nome da bebida + preço da dose, da garrafa e/ou do combo. Cria (ou atualiza) os itens de uma vez."""
     nome = _PREFIXO_BEBIDA.sub("", _txt(p.get("name"), 90)).strip()
     if len(nome) < 2:
         raise ErroNegocio("Informe o nome da bebida.")
-    precos = {t: round(_num(str(p.get(t) or "").replace(",", ".")), 2) for t in ("dose", "combo")}
+    precos = {t: round(_num(str(p.get(t) or "").replace(",", ".")), 2) for t in ("dose", "garrafa", "combo")}
     if not any(v > 0 for v in precos.values()):
-        raise ErroNegocio("Informe o preço da dose, do combo ou dos dois.")
+        raise ErroNegocio("Informe pelo menos um preço: dose, garrafa ou combo.")
     feitos = []
     for tipo, preco in precos.items():
         if preco > 0:
@@ -314,7 +374,7 @@ def acao_bebida_salvar(estado: Dict, p: Dict, user: Dict) -> str:
 
 
 def acao_bebida_excluir(estado: Dict, p: Dict, user: Dict) -> str:
-    """Tira a dose e o combo de uma bebida de uma vez."""
+    """Tira a dose, a garrafa e o combo de uma bebida de uma vez."""
     ids = {i["id"] for i in (_item_bebida(estado, p.get("name"), t) for t in BEBIDA_TIPOS) if i}
     if not ids:
         raise ErroNegocio("Bebida não encontrada.")
@@ -780,7 +840,7 @@ def _montar_pedido(estado: Dict, linhas_in: List[Dict], user: Optional[Dict], re
         usos += uso
         subtotal += preco * qtd
         linhas.append({"itemId": item["id"], "name": item.get("name"), "qty": qtd, "price": preco,
-                       "costPrice": round(custo / qtd, 2), "notes": _txt(ln.get("notes"), 160),
+                       "costPrice": round(custo / qtd, 2), "notes": _txt(ln.get("notes"), 160), "description": _txt(item.get("description"), 300),
                        "categoryId": item.get("categoryId", "")})
     if not linhas:
         raise ErroNegocio("Adicione itens à venda.")
@@ -1914,11 +1974,53 @@ def estado_para_usuario(estado: Dict, user: Dict) -> Dict:
     return e
 
 
-def mesclar_estado_do_cliente(estado: Dict, cliente: Dict, user: Dict) -> List[str]:
+def _so_o_que_mudou(estado: Dict, cliente: Dict, mudou: Dict) -> Dict:
+    """Junta ao estado atual só o que a pessoa mexeu naquele aparelho. Uma tela aberta há horas
+    não desfaz o que outro aparelho mudou (foto, preço ou item novo)."""
+    saida = dict(cliente)
+    for parte in ("settings", "home"):
+        chaves = mudou.get(parte) if isinstance(mudou.get(parte), list) else []
+        novo = cliente.get(parte)
+        saida.pop(parte, None)
+        if chaves and isinstance(novo, dict):
+            junto = dict(estado.get(parte) or {})
+            for k in chaves:
+                if k in novo:
+                    junto[k] = novo[k]
+                else:
+                    junto.pop(k, None)
+            saida[parte] = junto
+    for parte in ("categories", "menuItems", "socialPosts", "tables"):
+        m = mudou.get(parte) if isinstance(mudou.get(parte), dict) else {}
+        mexidos, tirados = set(m.get("ids") or []), set(m.get("removed") or [])
+        lista = cliente.get(parte)
+        saida.pop(parte, None)
+        if not isinstance(lista, list) or not (mexidos or tirados or m.get("order")):
+            continue
+        atuais = {i.get("id"): i for i in estado.get(parte) or [] if i.get("id") not in tirados}
+        dele = {i.get("id"): i for i in lista if isinstance(i, dict)}
+        escolhe = lambda i: dele[i] if i in mexidos and i in dele else atuais[i]  # noqa: E731
+        ordem = [i for i in dele if i in atuais or i in mexidos] if m.get("order") else []
+        ordem += [i for i in atuais if i not in set(ordem)]
+        saida[parte] = [escolhe(i) for i in ordem]
+    return saida
+
+
+def mesclar_estado_do_cliente(estado: Dict, cliente: Dict, user: Dict, mudou: Optional[Dict] = None) -> List[str]:
     """Aplica do estado enviado pelo navegador apenas as partes que o usuário pode editar
     (site, redes, mesas, configurações). Estoque, vendas e financeiro só mudam por ações."""
     aplicadas = []
     pode = lambda m: auth.pode(user, m, "edit")  # noqa: E731
+    if isinstance(mudou, dict):
+        cliente = _so_o_que_mudou(estado, cliente, mudou)
+    elif isinstance(cliente.get("menuItems"), list):
+        # Página aberta antes desta versão: não apaga item nem foto que ela não conhece
+        dele = {i.get("id"): i for i in cliente["menuItems"] if isinstance(i, dict)}
+        for i in estado.get("menuItems") or []:
+            if i.get("id") not in dele:
+                cliente["menuItems"].append(i)
+            elif i.get("image") and not dele[i["id"]].get("image"):
+                dele[i["id"]]["image"] = i["image"]
     if pode("config") and isinstance(cliente.get("settings"), dict):
         novo = dict(cliente["settings"])
         antigo = estado.get("settings", {})
@@ -1955,6 +2057,9 @@ def mesclar_estado_do_cliente(estado: Dict, cliente: Dict, user: Dict) -> List[s
                         it[chave] = anterior[chave]
                 novos.append(it)
             estado["menuItems"] = novos
+            for it in novos:        # item novo ligado: a categoria dele aparece no site
+                if it.get("id") not in antigos and it.get("available") is not False:
+                    _mostrar_categoria(estado, it.get("categoryId"))
             aplicadas.append("menuItems")
     if pode("redes") and isinstance(cliente.get("socialPosts"), list):
         estado["socialPosts"] = cliente["socialPosts"]

@@ -2139,43 +2139,45 @@ Corona 24x600ml 3 un x 235,00 = 705,00
   }
 
   // Doses e combos: uma linha por bebida, cada preço é um item separado do cardápio
-  const RE_BEBIDA = /^\s*(combo|dose)\s+(?:de\s+|do\s+|da\s+)?(.+)$/i;
+  const RE_BEBIDA = /^\s*(combo|dose|garrafa)\s+(?:de\s+|do\s+|da\s+)?(.+)$/i;
   const chaveBebida = (n) => n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
   function bebidasCard(all) {
     const linhas = new Map();
     all.forEach(i => {
       const m = RE_BEBIDA.exec(String(i.name || ''));
-      if (!m || !['combos', 'doses'].includes(i.categoryId)) return;
+      if (!m || !['combos', 'doses', 'garrafas'].includes(i.categoryId)) return;
       const k = chaveBebida(m[2]);
       if (!linhas.has(k)) linhas.set(k, { nome: m[2].trim() });
       const l = linhas.get(k), t = m[1].toLowerCase();
       if (!l[t]) l[t] = i;
     });
+    const TIPO = { dose: 'Dose', garrafa: 'Garrafa', combo: 'Combo' };
     const cel = (l, t) => {
       const i = l[t], off = i && i.available === false;
-      return `<div class="adm-bev-cel"><small>${t === 'dose' ? 'Dose' : 'Combo'}</small>
-        <label class="adm-dish-price" title="${i ? 'Toque para mudar o preço' : 'Digite o preço para criar'}"><span>R$</span><input type="text" inputmode="decimal" aria-label="${t === 'dose' ? 'Dose' : 'Combo'} ${esc(l.nome)}" placeholder="não tem" value="${i ? esc((Number(i.price) || 0).toFixed(2).replace('.', ',')) : ''}"
+      return `<div class="adm-bev-cel"><small>${TIPO[t]}</small>
+        <label class="adm-dish-price" title="${i ? 'Toque para mudar o preço' : 'Digite o preço para criar'}"><span>R$</span><input type="text" inputmode="decimal" aria-label="${TIPO[t]} ${esc(l.nome)}" placeholder="não tem" value="${i ? esc((Number(i.price) || 0).toFixed(2).replace('.', ',')) : ''}"
           onfocus="this.select()" onkeydown="if(event.key==='Enter'){this.blur()}" onchange="ImperadorAdmin.bebidaPreco(${jsq(i ? i.id : '')},${jsq(l.nome)},'${t}',this)" /></label>
         ${i ? `<label class="adm-switch" title="${off ? 'Desligado' : 'No cardápio'}"><input type="checkbox" aria-label="Mostrar ${t} ${esc(l.nome)}" ${off ? '' : 'checked'} onchange="ImperadorAdmin.act('item_disponibilidade',{menuItemId:${jsq(i.id)},available:this.checked},{close:false})" /><span></span></label>` : '<span class="adm-bev-vago"></span>'}</div>`;
     };
-    return `<div class="adm-card adm-bev"><div class="adm-card-head"><h3>${I('plus', 18)} Doses e combos</h3><span class="adm-badge">${linhas.size} bebidas</span></div>
-      <p class="adm-muted-p">Escreva o nome uma vez só e os dois preços. O sistema cria a <strong>Dose</strong> e o <strong>Combo</strong> separados. Se só vende um deles, deixe o outro em branco.</p>
+    return `<div class="adm-card adm-bev"><div class="adm-card-head"><h3>${I('plus', 18)} Doses, garrafas e combos</h3><span class="adm-badge">${linhas.size} bebidas</span></div>
+      <p class="adm-muted-p">Cada bebida pode ser vendida de três jeitos: <strong>Dose</strong>, <strong>Garrafa</strong> (só a garrafa) e <strong>Combo</strong> (com Red Bull e gelo). Preencha só os preços do que você vende e deixe o resto em branco.</p>
       <form class="adm-bev-nova" onsubmit="event.preventDefault();ImperadorAdmin.bebidaNova()">
         <label class="adm-field"><span>Nome da bebida</span><input id="bevNome" maxlength="90" placeholder="Ex.: Beefeater Pink" autocomplete="off" /></label>
         <label class="adm-field"><span>Preço da dose</span><input id="bevDose" inputmode="decimal" placeholder="50,00" autocomplete="off" /></label>
+        <label class="adm-field"><span>Preço da garrafa</span><input id="bevGarrafa" inputmode="decimal" placeholder="150,00" autocomplete="off" /></label>
         <label class="adm-field"><span>Preço do combo</span><input id="bevCombo" inputmode="decimal" placeholder="220,00" autocomplete="off" /></label>
         <button class="adm-btn adm-btn-primary">${I('plus', 16)} Adicionar</button>
       </form>
-      <div class="adm-bev-list">${[...linhas.values()].map(l => `<div class="adm-bev-row"><strong>${esc(l.nome)}</strong>${cel(l, 'dose')}${cel(l, 'combo')}
-        <button class="adm-btn adm-btn-danger-ghost adm-btn-sm" title="Tirar ${esc(l.nome)} (dose e combo)" onclick="ImperadorAdmin.bebidaExcluir(${jsq(l.nome)})">${I('trash', 14)}</button></div>`).join('')}</div>
+      <div class="adm-bev-list">${[...linhas.values()].map(l => `<div class="adm-bev-row"><strong>${esc(l.nome)}</strong>${cel(l, 'dose')}${cel(l, 'garrafa')}${cel(l, 'combo')}
+        <button class="adm-btn adm-btn-danger-ghost adm-btn-sm" title="Tirar ${esc(l.nome)} (dose, garrafa e combo)" onclick="ImperadorAdmin.bebidaExcluir(${jsq(l.nome)})">${I('trash', 14)}</button></div>`).join('')}</div>
     </div>`;
   }
   const lerPreco = (s) => Number(String(s || '').replace(/[^\d,.]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')) || 0;
   function bebidaNova() {
-    const name = val('bevNome').trim(), dose = lerPreco(val('bevDose')), combo = lerPreco(val('bevCombo'));
+    const name = val('bevNome').trim(), dose = lerPreco(val('bevDose')), garrafa = lerPreco(val('bevGarrafa')), combo = lerPreco(val('bevCombo'));
     if (name.length < 2) { A().showToast('Escreva o nome da bebida.', 'danger'); return; }
-    if (!dose && !combo) { A().showToast('Digite o preço da dose, do combo ou dos dois.', 'danger'); return; }
-    act('bebida_salvar', { name, dose, combo }, { close: false });
+    if (!dose && !garrafa && !combo) { A().showToast('Digite pelo menos um preço: dose, garrafa ou combo.', 'danger'); return; }
+    act('bebida_salvar', { name, dose, garrafa, combo }, { close: false });
   }
   function bebidaPreco(id, name, tipo, input) {
     if (id) { salvarPreco(id, input); return; }
@@ -2183,7 +2185,7 @@ Corona 24x600ml 3 un x 235,00 = 705,00
     if (v > 0) act('bebida_salvar', { name, [tipo]: v }, { close: false }); else input.value = '';
   }
   async function bebidaExcluir(name) {
-    if (await ImperadorUI.ask(`Tirar “${name}” do cardápio?\n\nSaem a dose e o combo. Se só acabou hoje, use o botão liga/desliga.`)) act('bebida_excluir', { name }, { close: false });
+    if (await ImperadorUI.ask(`Tirar “${name}” do cardápio?\n\nSaem a dose, a garrafa e o combo. Se só acabou hoje, use o botão liga/desliga.`)) act('bebida_excluir', { name }, { close: false });
   }
 
   // Preço: edição rápida direto no cartão
@@ -2488,7 +2490,7 @@ Corona 24x600ml 3 un x 235,00 = 705,00
             <td>${canChange ? `<select class="adm-select sm" onchange="ImperadorAdmin.act('pedido_atualizar',{id:${jsq(o.id)},orderStatus:this.value},{close:false})">
               ${['recebido', 'preparando', 'pronto', 'entregue'].map(s => `<option value="${s}" ${o.orderStatus === s ? 'selected' : ''}>${s.charAt(0).toUpperCase() + s.slice(1)}</option>`).join('')}</select>` : statusPill(o.orderStatus)}</td>
             <td class="r nowrap">
-              <button class="adm-icon-btn" title="Detalhes" onclick="ImperadorAdmin.viewOrder(${jsq(o.id)})">${I('eye', 16)}</button>
+              <button class="adm-btn adm-btn-ghost adm-btn-sm" title="Ver os itens, valores, data e hora" onclick="ImperadorAdmin.viewOrder(${jsq(o.id)})">${I('eye', 15)} Visualizar</button>
               ${canChange && o.paymentStatus !== 'pago' ? `<button class="adm-btn adm-btn-ok adm-btn-sm" onclick="ImperadorAdmin.openPay(${jsq(o.id)})">${I('money', 15)} Receber</button>` : ''}
             </td></tr>`;
         }).join('')}</tbody></table></div>` : empty('cart', 'Nenhum pedido neste filtro')}</div>`}`;
@@ -2519,7 +2521,7 @@ Corona 24x600ml 3 un x 235,00 = 705,00
           ${orders.length ? `<div class="adm-chat-orders">${orders.map(o => `
             <div class="adm-chat-order"><div><strong>${esc(o.id)}</strong><small>${(o.items || []).map(l => `${l.qty}× ${esc(l.name)}`).join(', ')}</small></div>
               <strong>${brl(o.total)}</strong>${statusPill(o.orderStatus === 'cancelado' ? 'cancelado' : o.paymentStatus)}
-              <button class="adm-icon-btn" title="Detalhes" onclick="ImperadorAdmin.viewOrder(${jsq(o.id)})">${I('eye', 16)}</button>
+              <button class="adm-btn adm-btn-ghost adm-btn-sm" title="Ver os itens, valores, data e hora" onclick="ImperadorAdmin.viewOrder(${jsq(o.id)})">${I('eye', 15)} Visualizar</button>
               ${o.paymentStatus !== 'pago' && o.orderStatus !== 'cancelado' ? `<button class="adm-btn adm-btn-ok adm-btn-sm" onclick="ImperadorAdmin.openPay(${jsq(o.id)})">${I('money', 15)} Cobrar</button>` : ''}
             </div>`).join('')}</div>` : ''}
           <div class="adm-chat-msgs" id="admChatMsgs">${(sel.messages || []).map(m => `
@@ -2555,19 +2557,30 @@ Corona 24x600ml 3 un x 235,00 = 705,00
     const o = (S().orders || []).find(x => x.id === id);
     if (!o) return;
     const showCost = o.costTotal != null;
+    const itens = o.items || [];
+    const [dia, hora] = fmtDate(String(o.ts || o.createdAt || '').replace(' ', 'T')).split(' ');
+    const cardapio = new Map((S().menuItems || []).map(x => [x.id, x]));
+    const linha = (l) => {
+      const c = cardapio.get(l.itemId) || {}, desc = l.description || c.description || '';
+      return `<tr>
+        <td><div class="adm-venda-item"><img src="${esc(c.image || '/img/logo-imperador-sm.webp')}" alt="" onerror="this.onerror=null;this.src='/img/logo-imperador-sm.webp'" />
+          <div><strong>${esc(l.name)}</strong>${desc ? `<small>${esc(desc)}</small>` : ''}${l.notes ? `<small class="obs">Obs.: ${esc(l.notes)}</small>` : ''}</div></div></td>
+        <td class="r">${l.qty}</td><td class="r nowrap">${brl(l.price)}</td>${showCost ? `<td class="r nowrap">${brl((Number(l.costPrice) || 0) * l.qty)}</td>` : ''}<td class="r nowrap"><strong>${brl(l.price * l.qty)}</strong></td></tr>`;
+    };
     openModal({
-      title: `Pedido ${esc(o.id)}`, subtitle: `${esc(o.tableId || '')} · ${fmtDate(o.ts || o.createdAt)}`, icon: 'receipt', size: 'lg',
+      title: `Pedido ${esc(o.id)}`, subtitle: `${esc(o.tableId || '')} · ${dia}${hora ? ' às ' + hora : ''}`, icon: 'receipt', size: 'lg',
       body: `
         <div class="adm-detail-grid">
-          <div><small>Vendedor</small><strong>${esc(o.sellerName || 'Autoatendimento')}</strong></div>
-          <div><small>Origem</small><strong>${esc(o.source || '—')}</strong></div>
+          <div><small>Data e hora da compra</small><strong>${dia}</strong><strong>${hora || ''}</strong></div>
+          <div><small>Vendedor</small><strong>${esc(o.sellerName || 'Autoatendimento')}</strong><small>${esc(o.source || '')}</small></div>
           <div><small>Pagamento</small>${statusPill(o.paymentStatus)}<small>${esc(o.paymentMethod || '')}</small></div>
           <div><small>Preparo</small>${statusPill(o.orderStatus)}</div>
         </div>
-        <div class="adm-table-wrap"><table class="adm-table"><thead><tr><th>Item</th><th class="r">Qtd.</th><th class="r">Preço</th>${showCost ? '<th class="r">Custo</th>' : ''}<th class="r">Total</th></tr></thead>
-        <tbody>${(o.items || []).map(l => `<tr><td>${esc(l.name)}${l.notes ? `<small>${esc(l.notes)}</small>` : ''}</td><td class="r">${l.qty}</td><td class="r">${brl(l.price)}</td>${showCost ? `<td class="r">${brl((Number(l.costPrice) || 0) * l.qty)}</td>` : ''}<td class="r">${brl(l.price * l.qty)}</td></tr>`).join('')}</tbody></table></div>
+        <div class="adm-section-title"><h4>O que foi vendido <small>${itens.reduce((n, l) => n + (Number(l.qty) || 0), 0)} item(ns)</small></h4></div>
+        <div class="adm-table-wrap"><table class="adm-table"><thead><tr><th>Item</th><th class="r">Qtd.</th><th class="r">Valor de cada</th>${showCost ? '<th class="r">Custo</th>' : ''}<th class="r">Total</th></tr></thead>
+        <tbody>${itens.map(linha).join('')}</tbody></table></div>
         <div class="adm-summary">
-          <div><small>Itens</small><strong>${brl(o.subtotal)}</strong></div>
+          <div><small>Soma dos itens</small><strong>${brl(o.subtotal)}</strong></div>
           <div><small>Taxa de serviço</small><strong>${brl(o.serviceFee)}</strong></div>
           <div><small>Total</small><strong>${brl(o.total)}</strong></div>
           ${showCost ? `<div class="ok"><small>Lucro bruto</small><strong>${brl((Number(o.subtotal) || 0) - (Number(o.costTotal) || 0))}</strong></div>` : ''}

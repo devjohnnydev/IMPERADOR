@@ -618,7 +618,7 @@
       });
     });
     cats.forEach(function (c) {
-      var n = Math.ceil(c.itens.length / Math.ceil(c.itens.length / 8));
+      var n = Math.ceil(c.itens.length / Math.ceil(c.itens.length / 7));
       for (var i = 0; i < c.itens.length; i += n) quadros.push({
         nome: c.nome,
         itens: c.itens.slice(i, i + n)
@@ -636,7 +636,7 @@
     if (p.tipo === 'menu') {
       el.innerHTML = "<div class=\"tvs-ad-menu\"><img class=\"tvs-ad-logo\" src=\"/img/logo-imperador-sm.webp\" alt=\"\">\n        <div class=\"tvs-ad-quadros\">".concat(p.quadros.map(function (q) {
         return "<div class=\"tvs-ad-quadro\"><h2>".concat(esc(q.nome || 'Cardápio'), "</h2>\n          ").concat(q.itens.map(function (x) {
-          return "<div class=\"tvs-ad-item\"><span>".concat(esc(x.name), "</span><i></i><b>").concat(brl(x.price), "</b></div>");
+          return "<div class=\"tvs-ad-item\"><span>".concat(esc(x.name), "</span><i></i><b>").concat(brl(x.price), "</b></div>").concat(x.desc ? "<p class=\"tvs-ad-desc\">".concat(esc(x.desc), "</p>") : '');
         }).join(''), "</div>");
       }).join(''), "</div>\n        <p class=\"tvs-ad-pe\">").concat(soPropaganda() ? esc(salon.instagram || '') : 'Peça sua música pelo cardápio da mesa', "</p></div>");
     } else if (p.image) {
@@ -686,9 +686,12 @@
       el.innerHTML = '';
       return;
     }
-    var item = function item(x) {
-      return "<span class=\"tvs-tk-item\">".concat(esc(x.name), " <b>").concat(brl(x.price), "</b></span>");
+    var item = function item(x, curto) {
+      return "<span class=\"tvs-tk-item\">".concat(esc(x.name), " <b>").concat(brl(x.price), "</b>").concat(x.desc && !curto ? "<small>".concat(esc(x.desc), "</small>") : '', "</span>");
     };
+    var letras = itens.reduce(function (n, x) {
+      return n + x.name.length + x.desc.length * .8 + 14;
+    }, 0);
     var cat = function cat(x) {
       return x.cat ? "<span class=\"tvs-tk-cat\">".concat(esc(x.cat), "</span>") : '';
     };
@@ -699,7 +702,7 @@
         atual = x.cat;
         return h + item(x);
       }).join('');
-      el.innerHTML = "<span class=\"tvs-tk-label\">Card\xE1pio</span><div class=\"tvs-tk-track\"><div class=\"tvs-tk-run\" style=\"animation-duration:".concat(Math.max(30, itens.length * 4.5), "s\">").concat(parts).concat(parts, "</div></div>");
+      el.innerHTML = "<span class=\"tvs-tk-label\">Card\xE1pio</span><div class=\"tvs-tk-track\"><div class=\"tvs-tk-run\" style=\"animation-duration:".concat(Math.max(30, Math.round(letras * .17)), "s\">").concat(parts).concat(parts, "</div></div>");
       return;
     }
     el.innerHTML = '<span class="tvs-tk-label">Cardápio</span><div class="tvs-tk-track"><div class="tvs-tk-page" id="tvsPagina"></div></div>';
@@ -713,7 +716,13 @@
         n = 0;
       while (i < itens.length && itens[i].cat === c) {
         p.innerHTML = h + item(itens[i]);
-        if (n && p.offsetWidth > largura) break;
+        if (p.offsetWidth > largura) {
+          if (n) break;
+          p.innerHTML = h + item(itens[i], true);
+          h = p.innerHTML;
+          i++;
+          break;
+        }
         h += item(itens[i]);
         i++;
         n++;

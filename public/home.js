@@ -383,7 +383,7 @@ const ImperadorHome = (() => {
         </div>
         <div class="hm-footer-bottom">
           <small>© ${new Date().getFullYear()} ${esc(s.brandName || '')}. Beba com moderação. Venda de bebidas alcoólicas proibida para menores de 18 anos.</small>
-          <a href="javascript:void(0)" onclick="ImperadorApp.setViewMode('admin');ImperadorApp.setAdminTab('site')">Área da equipe</a>
+          <a class="hm-equipe" href="javascript:void(0)" onclick="ImperadorApp.setViewMode('admin');ImperadorApp.setAdminTab('site')">Área da equipe</a>
         </div>
       </footer>
       ${waLink('') ? `<a class="hm-wa-float" href="${esc(waLink('Olá! Vim pelo site.'))}" target="_blank" rel="noopener" aria-label="Falar no WhatsApp">${ico('whatsapp', 22)}</a>` : ''}`;

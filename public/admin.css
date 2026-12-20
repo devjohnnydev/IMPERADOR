@@ -799,6 +799,12 @@ td.adm-nowrap .adm-icon-btn { display: inline-grid; vertical-align: middle; marg
 .adm-table-edit tr.row-manual .adm-notetext { color: var(--adm-warn); font-weight: 600; }
 .adm-nf-reader-btns .adm-btn.active { border-color: var(--adm-accent); color: var(--adm-accent); }
 
+/* Detalhes da venda */
+.adm-venda-item { display: flex; align-items: center; gap: 12px; min-width: 200px; }
+.adm-venda-item img { flex: none; width: 48px; height: 48px; border-radius: 10px; object-fit: cover; background: var(--adm-surface-2); }
+.adm-venda-item strong, .adm-venda-item small { display: block; }
+.adm-venda-item .obs { color: var(--adm-accent); }
+
 /* Homenagens na TV */
 .adm-rei-bebida { display: flex; align-items: flex-end; gap: 12px; }
 .adm-rei-bebida .adm-field { flex: 1; min-width: 0; }
@@ -837,10 +843,10 @@ html[data-theme="light"] .adm-main::after { opacity: .07; }
 
 /* Cardápio do dia: doses e combos, uma linha por bebida */
 .adm-bev { margin-bottom: 18px; }
-.adm-bev-nova { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: 10px; align-items: end; margin: 12px 0 8px; }
-.adm-bev-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 9px 0; border-top: 1px solid var(--adm-border); }
-.adm-bev-cel { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.adm-bev-cel > small { width: 46px; flex: none; color: var(--adm-muted); }
+.adm-bev-nova { display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)) auto; gap: 10px; align-items: end; margin: 12px 0 8px; }
+.adm-bev-row { display: grid; grid-template-columns: minmax(0, 1.3fr) repeat(3, minmax(0, 1fr)) auto; gap: 14px; align-items: center; padding: 9px 0; border-top: 1px solid var(--adm-border); }
+.adm-bev-cel { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; }
+.adm-bev-cel > small { width: 100%; flex: none; font-size: .72rem; color: var(--adm-muted); }
 .adm-bev-cel .adm-dish-price { flex: 1 1 0; min-width: 0; }
 .adm-bev-cel .adm-dish-price input { width: 100%; min-width: 0; }
 .adm-bev-vago { width: 40px; flex: none; }
@@ -849,7 +855,8 @@ html[data-theme="light"] .adm-main::after { opacity: .07; }
   .adm-bev-nova label:first-child, .adm-bev-nova button { grid-column: 1 / -1; }
   .adm-bev-nova button { justify-content: center; }
   .adm-bev-row { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
-  .adm-bev-cel { grid-column: 1 / -1; }
+  .adm-bev-cel { grid-column: 1 / -1; flex-wrap: nowrap; }
+  .adm-bev-cel > small { width: 56px; }
   .adm-bev-row > button { grid-column: 2; grid-row: 1; }
 }
 /* TV: música ou propaganda */

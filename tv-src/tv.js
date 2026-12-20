@@ -483,14 +483,14 @@
   let propaganda = false, adsSig = '', adsTimer = null, adsPag = [], adsI = 0;
   function paginasPropaganda(ads) {
     const pags = (ads.slides || []).map(x => ({ tipo: 'arte', image: x.image, text: x.text }));
-    // Cardápio: até 8 itens por quadro, dois quadros por tela, sem deixar quadro quase vazio
+    // Cardápio: até 7 itens por quadro, dois quadros por tela, sem deixar quadro quase vazio
     const cats = [], quadros = [];
     (ads.menu || []).forEach(x => {
       const c = cats[cats.length - 1];
       if (c && c.nome === x.cat) c.itens.push(x); else cats.push({ nome: x.cat, itens: [x] });
     });
     cats.forEach(c => {
-      const n = Math.ceil(c.itens.length / Math.ceil(c.itens.length / 8));
+      const n = Math.ceil(c.itens.length / Math.ceil(c.itens.length / 7));
       for (let i = 0; i < c.itens.length; i += n) quadros.push({ nome: c.nome, itens: c.itens.slice(i, i + n) });
     });
     for (let i = 0; i < quadros.length; i += 2) pags.push({ tipo: 'menu', quadros: quadros.slice(i, i + 2) });
@@ -501,7 +501,7 @@
     if (p.tipo === 'menu') {
       el.innerHTML = `<div class="tvs-ad-menu"><img class="tvs-ad-logo" src="/img/logo-imperador-sm.webp" alt="">
         <div class="tvs-ad-quadros">${p.quadros.map(q => `<div class="tvs-ad-quadro"><h2>${esc(q.nome || 'Cardápio')}</h2>
-          ${q.itens.map(x => `<div class="tvs-ad-item"><span>${esc(x.name)}</span><i></i><b>${brl(x.price)}</b></div>`).join('')}</div>`).join('')}</div>
+          ${q.itens.map(x => `<div class="tvs-ad-item"><span>${esc(x.name)}</span><i></i><b>${brl(x.price)}</b></div>${x.desc ? `<p class="tvs-ad-desc">${esc(x.desc)}</p>` : ''}`).join('')}</div>`).join('')}</div>
         <p class="tvs-ad-pe">${soPropaganda() ? esc(salon.instagram || '') : 'Peça sua música pelo cardápio da mesa'}</p></div>`;
     } else if (p.image) {
       el.innerHTML = `<img class="tvs-ad-img" alt="">${p.text ? `<p class="tvs-ad-leg">${esc(p.text)}</p>` : ''}`;
@@ -539,12 +539,13 @@
     clearInterval(paginaTimer);
     el.hidden = !itens.length;
     if (!itens.length) { el.innerHTML = ''; return; }
-    const item = (x) => `<span class="tvs-tk-item">${esc(x.name)} <b>${brl(x.price)}</b></span>`;
+    const item = (x, curto) => `<span class="tvs-tk-item">${esc(x.name)} <b>${brl(x.price)}</b>${x.desc && !curto ? `<small>${esc(x.desc)}</small>` : ''}</span>`;
+    const letras = itens.reduce((n, x) => n + x.name.length + x.desc.length * .8 + 14, 0);
     const cat = (x) => (x.cat ? `<span class="tvs-tk-cat">${esc(x.cat)}</span>` : '');
     if (MODERNO) {
       let atual = '';
       const parts = itens.map(x => { const h = x.cat !== atual ? cat(x) : ''; atual = x.cat; return h + item(x); }).join('');
-      el.innerHTML = `<span class="tvs-tk-label">Cardápio</span><div class="tvs-tk-track"><div class="tvs-tk-run" style="animation-duration:${Math.max(30, itens.length * 4.5)}s">${parts}${parts}</div></div>`;
+      el.innerHTML = `<span class="tvs-tk-label">Cardápio</span><div class="tvs-tk-track"><div class="tvs-tk-run" style="animation-duration:${Math.max(30, Math.round(letras * .17))}s">${parts}${parts}</div></div>`;
       return;
     }
     // TV antiga: em vez de uma faixa enorme correndo sem parar (pesa na memória), troca de página
@@ -557,7 +558,11 @@
       let h = cat(itens[i]), n = 0;
       while (i < itens.length && itens[i].cat === c) {
         p.innerHTML = h + item(itens[i]);
-        if (n && p.offsetWidth > largura) break;
+        if (p.offsetWidth > largura) {
+          if (n) break;
+          p.innerHTML = h + item(itens[i], true);      // sozinho já não cabe: mostra só o nome e o preço
+          h = p.innerHTML; i++; break;
+        }
         h += item(itens[i]); i++; n++;
       }
       p.innerHTML = h;

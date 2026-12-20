@@ -90,6 +90,7 @@
 .tvs-ad-item span { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tvs-ad-item i { flex: 1 1 0%; min-width: 1vw; margin: 0 .6vw; border-bottom: 2px dotted rgba(236,228,214,.35); }
 .tvs-ad-item b { flex: none; font-weight: 500; color: #f3d27a; white-space: nowrap; }
+.tvs-ad-desc { margin: -.7vh 0 .5vh; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: #a39a8b; font-size: 1.9vh; line-height: 1.25; }
 .tvs-ad-pe { flex: none; margin: 1.5vh 0 0; min-height: 1.3em; color: #c9a24e; font-size: 2.4vh; }
 
 /* Barra de botões (setas do controle, mouse ou toque) */
@@ -107,6 +108,7 @@
 .tvs-tk-run, .tvs-tk-page { display: inline-flex; align-items: center; flex: none; white-space: nowrap; }
 .tvs-tk-item { flex: none; padding: 0 1.6vw; font-size: 1.45vw; font-size: clamp(1rem, 1.45vw, 2.1rem); border-right: 1px solid rgba(236,228,214,.12); }
 .tvs-tk-item b { margin-left: .4em; color: #e2c47e; font-weight: 500; }
+.tvs-tk-item small { margin-left: .7em; color: #b9b0a0; font-size: .8em; }
 .tvs-tk-cat { flex: none; padding: 0 1.2vw 0 2vw; color: #c9a24e; font-family: 'Cormorant Garamond', Georgia, serif; font-style: italic; font-size: 1.6vw; font-size: clamp(1.1rem, 1.6vw, 2.3rem); }
 .tvs-tk-run { animation: tvsTicker linear infinite; will-change: transform; }
 @keyframes tvsTicker { from { transform: translateX(0); } to { transform: translateX(-50%); } }
@@ -211,7 +213,8 @@
   .tvs-ad-quadros { flex-direction: column; align-items: stretch; justify-content: flex-start; }
   .tvs-ad-quadro { flex: none; max-width: none; margin: 0 0 1.5vh; padding: 1.2vh 4vw; }
   .tvs-ad-quadro h2 { font-size: 2.6vh; }
-  .tvs-ad-item { padding: .5vh 0; font-size: 1.9vh; }
+  .tvs-ad-item { padding: .4vh 0; font-size: 1.8vh; }
+  .tvs-ad-desc { margin-top: -.3vh; font-size: 1.3vh; }
   .tvr-box { flex-direction: column; }
   .tvr-foto { width: auto; margin: 0 0 2vh; }
   .tvr-foto img, .tvr-foto.recorte img { height: auto; max-height: 38vh; }

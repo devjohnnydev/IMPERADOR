@@ -271,6 +271,14 @@ body.home-mode #appRoot { padding: 0; max-width: none; margin: 0; }
 }
 .hm-wa-float:hover { border-color: #c9a24e; color: var(--hm-gold-2); }
 
+/* Celular: entrada da equipe à direita e acima dos botões flutuantes (chat, música, atendente e WhatsApp) */
+@media (max-width: 900px) {
+  .hm-footer { padding-bottom: 200px; }
+  .hm-footer-bottom { flex-direction: column; align-items: flex-end; }
+  .hm-footer-bottom small { width: 100%; }
+  .hm-footer-bottom .hm-equipe { display: inline-flex; align-items: center; min-height: 48px; padding: 0 18px; border: 1px solid var(--hm-line-2); color: var(--hm-text); }
+}
+
 /* ---------- LIGHTBOX ---------- */
 .hm-lightbox { position: fixed; inset: 0; z-index: 1000; background: rgba(10,9,8,.95); display: none; align-items: center; justify-content: center; padding: 16px; }
 .hm-lightbox.open { display: flex; }

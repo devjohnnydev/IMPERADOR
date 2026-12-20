@@ -332,7 +332,51 @@ const ImperadorApp = (() => {
     if (!state.erp) state.erp = { products: [], receipts: [], movements: [] };
   }
 
+  // Como o servidor mandou cada parte: ao salvar, vai só o que mudou neste aparelho
+  let base = null;
+  const LISTAS = ['categories', 'menuItems', 'socialPosts', 'tables'];
+  function fotografar(s) {
+    const f = {};
+    ['settings', 'home'].forEach(p => { f[p] = {}; Object.keys(s[p] || {}).forEach(k => { f[p][k] = JSON.stringify(s[p][k]); }); });
+    LISTAS.forEach(p => { f[p] = new Map((s[p] || []).map(i => [i.id, JSON.stringify(i)])); });
+    return f;
+  }
+  function oQueMudou(antes, agora) {
+    const m = {};
+    ['settings', 'home'].forEach(p => {
+      const ks = [...new Set([...Object.keys(antes[p]), ...Object.keys(agora[p])])].filter(k => antes[p][k] !== agora[p][k]);
+      if (ks.length) m[p] = ks;
+    });
+    LISTAS.forEach(p => {
+      const ids = [...agora[p].keys()].filter(i => antes[p].get(i) !== agora[p].get(i));
+      const removed = [...antes[p].keys()].filter(i => !agora[p].has(i));
+      const order = [...antes[p].keys()].join('|') !== [...agora[p].keys()].join('|');
+      if (ids.length || removed.length || order) m[p] = { ids, removed, order };
+    });
+    return m;
+  }
+  async function enviarMudancas() {
+    if (!base) { showToast('Sem conexão com o servidor: recarregue a página antes de mudar.', 'danger'); return false; }
+    const antes = base, agora = fotografar(state), changed = oQueMudou(antes, agora);
+    if (!Object.keys(changed).length) return true;
+    try {
+      const res = await fetch('/api/state', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ state: Object.fromEntries(Object.keys(changed).map(k => [k, state[k]])), changed })
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.error || '');
+      if (base === antes) base = agora;
+      return true;
+    } catch (e) {
+      showToast('Não foi salvo' + (e.message && !/fetch/i.test(e.message) ? ': ' + escapeHtml(e.message) : '. Confira a internet e tente de novo.'), 'danger');
+      return false;
+    }
+  }
+
   function setState(newState) {
+    base = fotografar(newState);
     state = newState;
     ensureStateShape();
     markSynced();
@@ -366,11 +410,7 @@ const ImperadorApp = (() => {
 
     // Site, redes, mesas e configurações: somente usuário logado com permissão
     if (window.ImperadorAdmin && window.ImperadorAdmin.isLoggedIn()) {
-      fetch('/api/state', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ state })
-      }).catch(() => { });
+      enviarMudancas();
     }
 
     if (reRender) renderAll();
@@ -888,7 +928,7 @@ const ImperadorApp = (() => {
             ${flatItems.map(item => `
               <article class="tablet-product-card ${item.soldOut ? 'sold-out' : ''}" onclick="ImperadorApp.openProductModal('${item.id}')">${item.soldOut ? '<span class="sold-out-tag">Esgotado</span>' : ''}
                 <div class="tablet-card-img">
-                  <img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.name)}" loading="lazy" onerror="this.src='https://images.unsplash.com/photo-1514933651103-005eec06c04b?auto=format&fit=crop&w=400&q=80'" />
+                  <img src="${escapeHtml(item.image || FOTO_RESERVA)}" alt="${escapeHtml(item.name)}" loading="lazy" onerror="this.onerror=null;this.src='${FOTO_RESERVA}'" />
                   ${item.badge ? `<span class="badge-overlay">${escapeHtml(item.badge)}</span>` : ''}
                 </div>
                 <div class="tablet-card-body">
@@ -1025,7 +1065,7 @@ const ImperadorApp = (() => {
           </div>
           <div class="modal-body">
             <div style="display:flex;gap:14px;align-items:center;margin-bottom:12px">
-              <img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.name)}" style="width:95px;height:95px;object-fit:cover;border-radius:12px;border:1px solid var(--border-gold)" onerror="this.src='https://images.unsplash.com/photo-1514933651103-005eec06c04b?auto=format&fit=crop&w=400&q=80'" />
+              <img src="${escapeHtml(item.image || FOTO_RESERVA)}" alt="${escapeHtml(item.name)}" style="width:95px;height:95px;object-fit:cover;border-radius:12px;border:1px solid var(--border-gold)" onerror="this.onerror=null;this.src='${FOTO_RESERVA}'" />
               <div>
                 <div class="price-current" style="font-size:1.3rem">${formatBRL(item.price)}</div>
                 <p style="font-size:0.8rem;color:var(--text-muted);margin-top:4px">${escapeHtml(item.description)}</p>
@@ -2540,7 +2580,7 @@ const ImperadorApp = (() => {
       return `
                   <tr>
                     <td>
-                      <img src="${escapeHtml(item.image)}" alt="" style="width:52px;height:52px;border-radius:10px;object-fit:cover;border:1px solid var(--border-subtle)" />
+                      <img src="${escapeHtml(item.image || FOTO_RESERVA)}" alt="" style="width:52px;height:52px;border-radius:10px;object-fit:cover;border:1px solid var(--border-subtle)" />
                     </td>
                     <td style="max-width:300px">
                       <strong>${escapeHtml(item.name)}</strong>
@@ -2623,7 +2663,7 @@ const ImperadorApp = (() => {
             </div>
             <div class="form-group">
               <label>URL da Foto do Produto</label>
-              <input type="text" id="catItemImage" value="${existing ? escapeHtml(existing.image) : 'https://images.unsplash.com/photo-1514933651103-005eec06c04b?auto=format&fit=crop&w=800&q=80'}" />
+              <input type="text" id="catItemImage" value="${existing ? escapeHtml(existing.image || '') : ''}" />
             </div>
             <div class="form-group" style="background:rgba(220,39,67,0.12);border:1px solid rgba(220,39,67,0.4);padding:10px 12px;border-radius:10px;margin-top:8px">
               <label style="display:flex;align-items:center;gap:8px;color:#fff;cursor:pointer;font-size:0.83rem">
@@ -2923,7 +2963,7 @@ const ImperadorApp = (() => {
 
         <div class="form-group">
           <label>URL da Foto ou Banner (ou escolha um produto acima)</label>
-          <input type="text" id="igPostImage" value="https://images.unsplash.com/photo-1527661591475-527312dd65f5?auto=format&fit=crop&w=800&q=80" />
+          <input type="text" id="igPostImage" value="/img/og-imperador.jpg" />
         </div>
 
         <div class="form-group">
@@ -2949,7 +2989,7 @@ const ImperadorApp = (() => {
             <article class="ig-post-card">
               <div>
                 <div class="ig-post-card-img">
-                  <img src="${escapeHtml(post.imageUrl)}" alt="${escapeHtml(post.title)}" onerror="this.src='https://images.unsplash.com/photo-1514933651103-005eec06c04b?auto=format&fit=crop&w=400&q=80'" />
+                  <img src="${escapeHtml(post.imageUrl)}" alt="${escapeHtml(post.title)}" onerror="this.onerror=null;this.src='${FOTO_RESERVA}'" />
                   <span class="ig-gradient-badge" style="position:absolute;top:10px;left:10px">${escapeHtml(post.postType)}</span>
                   ${post.price ? `<span style="position:absolute;bottom:10px;right:10px;background:var(--gold-gradient);color:#090a0f;font-weight:900;padding:4px 10px;border-radius:99px;font-size:0.8rem">${formatBRL(post.price)}</span>` : ''}
                 </div>

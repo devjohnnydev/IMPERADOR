@@ -985,7 +985,7 @@ def _homenagens(tv: Dict, chave: str) -> List[Dict]:
 
 
 def _precos(estado: Dict) -> List[Dict]:
-    """Itens disponíveis do cardápio com preço (os mesmos que o cliente vê no QR)."""
+    """Todos os itens ligados no cardápio, com descrição e preço (os mesmos que o cliente vê no QR)."""
     cats = {c.get("id"): c for c in (estado.get("categories") or []) if isinstance(c, dict)}
     ordem = lambda c: (float((cats.get(c) or {}).get("order") or 999))  # noqa: E731
     itens = []
@@ -996,10 +996,11 @@ def _precos(estado: Dict) -> List[Dict]:
             preco = 0
         if i.get("available") is False or i.get("soldOut") or preco <= 0 or not i.get("name"):
             continue
-        itens.append({"name": _txt(i.get("name"), 60), "price": round(preco, 2), "cat": i.get("categoryId") or ""})
+        itens.append({"name": _txt(i.get("name"), 60), "price": round(preco, 2), "cat": i.get("categoryId") or "",
+                      "desc": _txt(i.get("description"), 110)})
     itens.sort(key=lambda x: (ordem(x["cat"]), x["name"]))
     nomes = {k: re.sub(r"[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F]", "", str(c.get("name") or "")).strip() for k, c in cats.items()}
     for x in itens:
         x["cat"] = nomes.get(x["cat"], "")
-    return itens[:80]
+    return itens[:300]
 
