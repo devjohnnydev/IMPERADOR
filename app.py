@@ -632,7 +632,8 @@ class ImperadorPythonHandler(BaseHTTPRequestHandler):
             return
 
         if rota == "/api/upload":
-            if not (auth.pode(user, "site", "edit") or auth.pode(user, "redes", "edit") or auth.pode(user, "produtos", "use")):
+            if not (auth.pode(user, "site", "edit") or auth.pode(user, "redes", "edit")
+                    or auth.pode(user, "produtos", "use") or auth.pode(user, "tv", "edit")):
                 self._negar(user)
                 return
             m = re.match(r"^data:image/(jpeg|jpg|png|webp|gif);base64,(.+)$", str(payload.get("dataUrl") or ""), re.S)

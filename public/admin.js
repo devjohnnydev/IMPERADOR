@@ -620,6 +620,7 @@ const ImperadorAdmin = (() => {
             <button class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ImperadorAdmin.act('tv_chamar',{name:${jsq(call.name)},place:${jsq(call.place)},message:${jsq(call.message || '')}},{close:false})">${I('refresh', 14)} Repetir</button></div>` : ''}
         </div>` : ''}
         ${use ? tvBirthdayCard(tv) : ''}
+        ${tvAdsCard(tv, edit, use)}
         <div class="adm-card"><div class="adm-card-head"><h3>${I('sparkles', 18)} Promoções na TV</h3></div>
           <p class="adm-muted-p">Os textos ativos aparecem na lateral da TV, um de cada vez.</p>
           <div id="tvPromos">${tvPromoRows(edit)}</div>
@@ -807,6 +808,46 @@ const ImperadorAdmin = (() => {
   function tvPromoDel(i) { tvPromosDraft.splice(i, 1); document.getElementById('tvPromos').innerHTML = tvPromoRows(true); }
   function tvSaveConfig() {
     act('tv_config', { promos: tvPromosDraft, showPrices: checked('tvPrices') }, { close: false });
+  }
+  // Propaganda na TV: o que ela mostra quando não há música
+  function tvAdsCard(tv, edit, use) {
+    const ads = tv.ads || {};
+    const modo = ads.mode || 'musica';
+    const itens = ads.items || [];
+    const op = (id, ic, nome, txt) => `<button class="adm-ads-op ${modo === id ? 'on' : ''}" ${use ? '' : 'disabled'} aria-pressed="${modo === id}" onclick="ImperadorAdmin.act('tv_propaganda_modo',{mode:'${id}'},{close:false})">${I(ic, 20)}<span><strong>${nome}</strong><small>${txt}</small></span></button>`;
+    return `<div class="adm-card adm-ads"><div class="adm-card-head"><h3>${I('image', 18)} Música ou propaganda</h3></div>
+      <p class="adm-muted-p">Toque no que a TV deve fazer agora. Muda na TV em alguns segundos.</p>
+      <div class="adm-ads-ops">
+        ${op('musica', 'sparkles', 'Música sempre', 'Sem pedidos, continua tocando no ritmo')}
+        ${op('vazia', 'layers', 'Propaganda quando não tem pedido', 'Alguém pediu, toca. Acabou a fila, volta a propaganda')}
+        ${op('sempre', 'image', 'Só propaganda, sem música', 'Os pedidos ficam guardados na fila')}
+      </div>
+      <div class="adm-section-title"><h4>O que aparece na propaganda</h4></div>
+      <label class="adm-check"><input type="checkbox" id="adsMenu" ${ads.menu !== false ? 'checked' : ''} ${edit ? '' : 'disabled'} onchange="ImperadorAdmin.act('tv_propaganda',{op:'config',menu:this.checked},{close:false})" /> <span><strong>Cardápio com os preços</strong>: sempre igual ao cardápio do site</span></label>
+      ${itens.length ? `<ul class="adm-ads-list">${itens.map(x => `<li class="${x.active === false ? 'off' : ''}">
+        ${x.image ? `<img src="${esc(x.image)}" alt="" loading="lazy" />` : `<span class="adm-ads-txt">${I('megaphone', 18)}</span>`}
+        <div>${x.text ? esc(x.text) : 'Imagem'}</div>
+        ${edit ? `<label class="adm-switch" title="Mostrar na TV"><input type="checkbox" ${x.active === false ? '' : 'checked'} onchange="ImperadorAdmin.act('tv_propaganda',{op:'toggle',id:${jsq(x.id)},active:this.checked},{close:false})" /><span></span></label>
+        <button class="adm-btn adm-btn-ghost adm-btn-sm" title="Apagar" onclick="ImperadorAdmin.act('tv_propaganda',{op:'del',id:${jsq(x.id)}},{close:false})">${I('trash', 14)}</button>` : ''}</li>`).join('')}</ul>` : ''}
+      ${edit ? `<button class="adm-btn adm-btn-primary adm-btn-block" style="margin-top:12px" onclick="ImperadorAdmin.tvAdsImagem()">${I('camera', 16)} Colocar imagem (flyer, promoção, evento)</button>
+      <div class="adm-inline-add" style="margin-top:10px"><input id="adsTexto" maxlength="160" placeholder="Ou escreva: Sexta tem pagode ao vivo" onkeydown="if(event.key==='Enter'){event.preventDefault();ImperadorAdmin.tvAdsTexto()}" />
+        <button class="adm-btn adm-btn-ghost" onclick="ImperadorAdmin.tvAdsTexto()">${I('plus', 16)} Adicionar</button></div>
+      <label class="adm-field" style="margin-top:10px"><span>Cada tela fica por</span><select class="adm-select" onchange="ImperadorAdmin.act('tv_propaganda',{op:'config',seconds:+this.value},{close:false})">${[8, 12, 20, 30, 60].map(s => `<option value="${s}" ${s === (ads.seconds || 12) ? 'selected' : ''}>${s} segundos</option>`).join('')}</select></label>` : ''}
+    </div>`;
+  }
+  function tvAdsTexto() {
+    const text = val('adsTexto').trim();
+    if (!text) { A().showToast('Escreva o texto da propaganda.', 'danger'); return; }
+    act('tv_propaganda', { op: 'add', text }, { close: false });
+  }
+  async function tvAdsImagem() {
+    const files = await ImperadorHome.pickFiles(false);
+    if (!files.length) return;
+    A().showToast('⏳ Enviando a imagem...');
+    try {
+      const image = await ImperadorHome.uploadImageFile(files[0], true);
+      await act('tv_propaganda', { op: 'add', image }, { close: false });
+    } catch (e) { A().showToast('❌ ' + esc(e.message || 'Não foi possível enviar a imagem.'), 'danger'); }
   }
   // Aniversariante na TV
   function tvBirthdayCard(tv) {
@@ -1979,6 +2020,7 @@ Corona 24x600ml 3 un x 235,00 = 705,00
       </div>
       ${semPreco.length ? `<div class="adm-note adm-note-warn">${I('alert', 16)} <span><strong>${semPreco.length} item(ns) sem preço</strong> (${semPreco.slice(0, 4).map(i => esc(i.name)).join(', ')}${semPreco.length > 4 ? '…' : ''}) não aparecem para o cliente. Toque no preço do item para corrigir.</span></div>` : ''}
       <div class="adm-note">${I('info', 16)} <span><strong>Mudar preço:</strong> toque no valor, digite e aperte Enter. <strong>Editar</strong> muda nome, descrição, selo, categoria e preço “de/por”. <strong>Ligue</strong> o que tem hoje e <strong>desligue</strong> o que acabou: muda na hora para o cliente. <strong>Toque na foto</strong> para trocar (tire com o celular ou escolha da galeria); ela fica salva no banco de dados.</span></div>
+      ${editPrice ? bebidasCard(all) : ''}
       <div class="adm-toolbar">
         ${tabs('cardapioFiltro', [['todos', 'Todos', all.length], ['ligados', 'Disponíveis', on.length], ['desligados', 'Desligados', all.length - on.length]])}
         <div class="adm-search">${I('search', 16)}<input placeholder="Buscar item" value="${esc(view.cardapioQ)}" onchange="ImperadorAdmin.setView('cardapioQ', this.value)" /></div>
@@ -2004,6 +2046,54 @@ Corona 24x600ml 3 un x 235,00 = 705,00
         ${g.itens.length ? `<div class="adm-dish-grid">${g.itens.map(card).join('')}</div>`
           : `<div class="adm-empty adm-sec-empty">${I('plus', 26)}<p>Seção vazia. Toque em <strong>Adicionar item</strong> para colocar o primeiro. Ela aparece no cardápio e na home assim que tiver um item ligado com preço.</p></div>`}`).join('')
         : `<div class="adm-empty">${I('search', 30)}<p>Nenhum item encontrado.</p></div>`}`;
+  }
+
+  // Doses e combos: uma linha por bebida, cada preço é um item separado do cardápio
+  const RE_BEBIDA = /^\s*(combo|dose)\s+(?:de\s+|do\s+|da\s+)?(.+)$/i;
+  const chaveBebida = (n) => n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  function bebidasCard(all) {
+    const linhas = new Map();
+    all.forEach(i => {
+      const m = RE_BEBIDA.exec(String(i.name || ''));
+      if (!m || !['combos', 'doses'].includes(i.categoryId)) return;
+      const k = chaveBebida(m[2]);
+      if (!linhas.has(k)) linhas.set(k, { nome: m[2].trim() });
+      const l = linhas.get(k), t = m[1].toLowerCase();
+      if (!l[t]) l[t] = i;
+    });
+    const cel = (l, t) => {
+      const i = l[t], off = i && i.available === false;
+      return `<div class="adm-bev-cel"><small>${t === 'dose' ? 'Dose' : 'Combo'}</small>
+        <label class="adm-dish-price" title="${i ? 'Toque para mudar o preço' : 'Digite o preço para criar'}"><span>R$</span><input type="text" inputmode="decimal" aria-label="${t === 'dose' ? 'Dose' : 'Combo'} ${esc(l.nome)}" placeholder="não tem" value="${i ? esc((Number(i.price) || 0).toFixed(2).replace('.', ',')) : ''}"
+          onfocus="this.select()" onkeydown="if(event.key==='Enter'){this.blur()}" onchange="ImperadorAdmin.bebidaPreco(${jsq(i ? i.id : '')},${jsq(l.nome)},'${t}',this)" /></label>
+        ${i ? `<label class="adm-switch" title="${off ? 'Desligado' : 'No cardápio'}"><input type="checkbox" aria-label="Mostrar ${t} ${esc(l.nome)}" ${off ? '' : 'checked'} onchange="ImperadorAdmin.act('item_disponibilidade',{menuItemId:${jsq(i.id)},available:this.checked},{close:false})" /><span></span></label>` : '<span class="adm-bev-vago"></span>'}</div>`;
+    };
+    return `<div class="adm-card adm-bev"><div class="adm-card-head"><h3>${I('plus', 18)} Doses e combos</h3><span class="adm-badge">${linhas.size} bebidas</span></div>
+      <p class="adm-muted-p">Escreva o nome uma vez só e os dois preços. O sistema cria a <strong>Dose</strong> e o <strong>Combo</strong> separados. Se só vende um deles, deixe o outro em branco.</p>
+      <form class="adm-bev-nova" onsubmit="event.preventDefault();ImperadorAdmin.bebidaNova()">
+        <label class="adm-field"><span>Nome da bebida</span><input id="bevNome" maxlength="90" placeholder="Ex.: Beefeater Pink" autocomplete="off" /></label>
+        <label class="adm-field"><span>Preço da dose</span><input id="bevDose" inputmode="decimal" placeholder="50,00" autocomplete="off" /></label>
+        <label class="adm-field"><span>Preço do combo</span><input id="bevCombo" inputmode="decimal" placeholder="220,00" autocomplete="off" /></label>
+        <button class="adm-btn adm-btn-primary">${I('plus', 16)} Adicionar</button>
+      </form>
+      <div class="adm-bev-list">${[...linhas.values()].map(l => `<div class="adm-bev-row"><strong>${esc(l.nome)}</strong>${cel(l, 'dose')}${cel(l, 'combo')}
+        <button class="adm-btn adm-btn-danger-ghost adm-btn-sm" title="Tirar ${esc(l.nome)} (dose e combo)" onclick="ImperadorAdmin.bebidaExcluir(${jsq(l.nome)})">${I('trash', 14)}</button></div>`).join('')}</div>
+    </div>`;
+  }
+  const lerPreco = (s) => Number(String(s || '').replace(/[^\d,.]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')) || 0;
+  function bebidaNova() {
+    const name = val('bevNome').trim(), dose = lerPreco(val('bevDose')), combo = lerPreco(val('bevCombo'));
+    if (name.length < 2) { A().showToast('Escreva o nome da bebida.', 'danger'); return; }
+    if (!dose && !combo) { A().showToast('Digite o preço da dose, do combo ou dos dois.', 'danger'); return; }
+    act('bebida_salvar', { name, dose, combo }, { close: false });
+  }
+  function bebidaPreco(id, name, tipo, input) {
+    if (id) { salvarPreco(id, input); return; }
+    const v = lerPreco(input.value);
+    if (v > 0) act('bebida_salvar', { name, [tipo]: v }, { close: false }); else input.value = '';
+  }
+  async function bebidaExcluir(name) {
+    if (await ImperadorUI.ask(`Tirar “${name}” do cardápio?\n\nSaem a dose e o combo. Se só acabou hoje, use o botão liga/desliga.`)) act('bebida_excluir', { name }, { close: false });
   }
 
   // Preço: edição rápida direto no cartão
@@ -3299,7 +3389,7 @@ Corona 24x600ml 3 un x 235,00 = 705,00
     openPdv, pdvFilter, pdvAdd, pdvQty, pdvSet, pdvFinish, viewOrder, cancelOrder, openPay,
     sellerDetail, openExpense, openEmployee, saveEmployee,
     openUser, userRole, userPerm, saveUser, deleteUser,
-    tvPromoAdd, tvPromoToggle, tvPromoDel, tvSaveConfig, tvCall, tvBirthday, tvConectar, openSellItem, siPreview,
+    tvPromoAdd, tvPromoToggle, tvPromoDel, tvSaveConfig, tvCall, tvBirthday, tvConectar, tvAdsTexto, tvAdsImagem, bebidaNova, bebidaPreco, bebidaExcluir, openSellItem, siPreview,
     invSet, invSave, invFinish, invCsv, invPrint, reportCsv,
     chatOpen, chatSend, chatClose, readNote, readNoteText, noteTextToggle, noteManual, openNoteFile, safetyApplyAll, musAdmSearch, musAdmAdd, musGeoHere,
     folhaPagar, folhaEstornar, folhaVale, folhaValeExcluir, despesaPagar, despesaEstornar, caixaSangria, caixaFechar, caixaFecharOk, caixaDetalhe, reopenPay, radioVal, themeToggle,

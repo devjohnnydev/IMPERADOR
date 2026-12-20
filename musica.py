@@ -260,10 +260,34 @@ def _limpo(x: Optional[Dict]) -> Optional[Dict]:
             "startedMs": x.get("startedMs") or 0, "house": bool(x.get("house")), "ritmo": x.get("ritmo") or ""}
 
 
+MODOS_TV = ("musica", "vazia", "sempre")
+
+
+def modo_tv(estado: Dict) -> str:
+    """musica = nunca para | vazia = sem pedidos, propaganda | sempre = só propaganda."""
+    tv = estado.get("tv") if isinstance(estado.get("tv"), dict) else {}
+    modo = (tv.get("ads") or {}).get("mode")
+    return modo if modo in MODOS_TV else "musica"
+
+
+def ao_mudar_modo(estado: Dict) -> None:
+    """Tira do ar a música que o novo modo não toca. Pedido de cliente cortado volta para o começo da fila."""
+    m, modo = config(estado), modo_tv(estado)
+    atual = m.get("now")
+    if not atual or modo == "musica" or (modo == "vazia" and not atual.get("house")):
+        return
+    if not atual.get("house"):
+        volta = {k: v for k, v in atual.items() if k not in ("startedAt", "startedMs")}
+        volta["prio"] = max([int(x.get("prio") or 0) for x in m["queue"]] + [0]) + 1
+        m["queue"].insert(0, volta)
+    m["now"] = None
+
+
 def publico(estado: Dict) -> Dict:
     tv = estado.get("tv") if isinstance(estado.get("tv"), dict) else {}
     m = tv.get("music") or {}
-    base = _ritmo_base(m)
+    so_pedidos = modo_tv(estado) != "musica"    # sem pedidos entra a propaganda, não a seleção da casa
+    base = None if so_pedidos else _ritmo_base(m)
     return {
         "enabled": bool(m.get("enabled", PADRAO["enabled"])),
         "maxPerPerson": int(m.get("maxPerPerson") or PADRAO["maxPerPerson"]),
@@ -273,9 +297,9 @@ def publico(estado: Dict) -> Dict:
         "history": [_limpo(x) for x in (m.get("history") or [])][:5],
         "requireApproval": bool(m.get("requireApproval")),
         "pendingIds": [x.get("id") for x in (m.get("pending") or [])][:60],
-        "autoplay": bool(m.get("autoplay", PADRAO["autoplay"])),
+        "autoplay": bool(m.get("autoplay", PADRAO["autoplay"])) and not so_pedidos,
         "libraryCount": len(m.get("library") or []),
-        "playlistCount": len(m.get("playlist") or []),
+        "playlistCount": 0 if so_pedidos else len(m.get("playlist") or []),
         "ritmo": (_ritmo_genero(base) or "mesmo estilo") if base else "",
         "cooldownMinutes": int(m.get("cooldownMinutes", PADRAO["cooldownMinutes"]) or 0),
         "geoRequired": geo_ativo(m), "geoRadius": _geo_cfg(m)["radius"],
@@ -568,7 +592,7 @@ def ritmo_preparar(estado: Dict, minimo: int = 1) -> None:
     """Busca os parecidos no YouTube. Demora cerca de 1 s: chamar sempre FORA do lock do estado."""
     m = ((estado.get("tv") or {}).get("music") or {}) if isinstance(estado.get("tv"), dict) else {}
     base = _ritmo_base(m)
-    if not base or m.get("requireApproval"):
+    if not base or m.get("requireApproval") or modo_tv(estado) != "musica":
         return
     with _RITMO_LOCK:
         r = _RITMO.get(base["videoId"])
@@ -653,12 +677,18 @@ def acao_proxima(estado: Dict, p: Dict, user: Dict) -> str:
     m = config(estado)
     atual = m.get("now")
     esperado = str(p.get("currentId") or "")
+    modo = modo_tv(estado)
+    if modo == "sempre":
+        ao_mudar_modo(estado)
+        return "Propaganda no ar. Volte a TV para a música para tocar a fila."
     if atual and atual.get("id") != esperado:
         return "Fila já avançou."  # outra TV já trocou a música
     if atual:
         m["history"] = ([dict(atual, endedAt=_agora())] + m["history"])[:30]
     _ordenar(m)
-    proximo = m["queue"].pop(0) if m["queue"] else (_do_ritmo(m) or _da_sequencia(m) or _da_casa(m))
+    proximo = m["queue"].pop(0) if m["queue"] else None
+    if not proximo and modo == "musica":
+        proximo = _do_ritmo(m) or _da_sequencia(m) or _da_casa(m)
     if proximo:
         proximo = dict(proximo, startedAt=_agora(), startedMs=int(time.time() * 1000))
         _guardar(m, proximo)
@@ -893,7 +923,15 @@ def tv_salao(estado: Dict) -> Dict:
         "birthdays": _aniversarios(tv),
         "music": publico(estado),
         "prices": _precos(estado) if tv.get("showPrices", True) is not False else [],
+        "ads": _propagandas(estado, tv),
     }
+
+
+def _propagandas(estado: Dict, tv: Dict) -> Dict:
+    ads = tv.get("ads") if isinstance(tv.get("ads"), dict) else {}
+    return {"mode": modo_tv(estado), "seconds": int(ads.get("seconds") or 12),
+            "slides": [{"image": x.get("image") or "", "text": x.get("text") or ""} for x in (ads.get("items") or []) if x.get("active") is not False],
+            "menu": _precos(estado) if ads.get("menu", True) is not False else []}
 
 
 def _aniversarios(tv: Dict) -> List[Dict]:

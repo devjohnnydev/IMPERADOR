@@ -167,6 +167,8 @@ def garantir_erp(estado: Dict) -> bool:
         alterou = True
     if _migrar_categorias_visiveis(estado):
         alterou = True
+    if _migrar_cardapio_dez26(estado):
+        alterou = True
     if isinstance(estado.get("tv"), dict) and not (estado["tv"].get("salonKey") and estado["tv"].get("salonShort")):
         musica.chave_tv(estado)
         alterou = True
@@ -175,11 +177,128 @@ def garantir_erp(estado: Dict) -> bool:
 
 # Preços da tabela oficial: usados só se um desses itens ficar com R$ 0,00
 PRECOS_TABELA = {
-    "imp-combo-beefeater": 220.0, "imp-combo-jack": 240.0, "imp-combo-absolut": 210.0, "imp-combo-tanqueray": 230.0,
-    "imp-dose-beefeater": 45.0, "imp-dose-jack": 50.0, "imp-dose-absolut": 40.0, "imp-dose-tanqueray": 45.0,
-    "imp-cerveja-lata": 6.0, "imp-corona": 10.0, "imp-heineken": 10.0, "imp-balde-cerveja": 55.0,
-    "imp-rosh": 20.0, "imp-agua": 5.0, "imp-redbull": 12.0, "imp-monster": 10.0,
+    "imp-combo-beefeater": 210.0, "imp-combo-jack": 250.0, "imp-combo-absolut": 210.0, "imp-combo-tanqueray": 220.0,
+    "imp-dose-beefeater": 45.0, "imp-dose-jack": 50.0, "imp-dose-absolut": 45.0, "imp-dose-tanqueray": 45.0,
+    "imp-cerveja-lata": 6.0, "imp-corona": 12.0, "imp-heineken": 12.0, "imp-balde-cerveja": 55.0,
+    "imp-rosh": 20.0, "imp-agua": 5.0, "imp-redbull": 15.0, "imp-monster": 15.0,
 }
+
+
+# ---------------------------------------------------------------------------
+# Bebidas: cada uma são DOIS itens do cardápio, a dose e o combo (garrafa)
+# ---------------------------------------------------------------------------
+COMBO_ACOMPANHA = "Garrafa + 5 Red Bull + 5 gelos de coco (saquinho) + 1 saco de gelo (opcional)"
+BEBIDA_TIPOS = {"combo": ("combos", "Combo", "Combos", "🍾"), "dose": ("doses", "Dose", "Doses", "🍹")}
+_PREFIXO_BEBIDA = _re_ids.compile(r"^\s*(combo|dose)\s+(de\s+|do\s+|da\s+)?", _re_ids.I)
+
+# Cardápio de 19/12/2026: (bebida, preço do combo, preço da dose, final do id antigo, o que é)
+CARDAPIO_DEZ26 = [
+    ("Jack Daniel's Tradicional", 250, 50, "jack", "whiskey"), ("Jack Daniel's Maçã", 270, 55, "", "whiskey"),
+    ("Tanqueray Tradicional", 220, 45, "tanqueray", "gin"), ("Tanqueray Bossa Nova", 300, 55, "", "gin"),
+    ("Gordon's", 190, 40, "", "gin"), ("Beefeater Tradicional", 210, 45, "beefeater", "gin"),
+    ("Beefeater Pink", 220, 50, "", "gin"), ("Absolut Tradicional", 210, 45, "absolut", "vodka"),
+    ("Absolut Raspberry", 210, 0, "", "vodka"), ("Whiskey Black", 285, 60, "", "whiskey"), ("Askov", 100, 0, "", "vodka"),
+]
+OUTROS_DEZ26 = [("imp-redbull", "", 15), ("imp-monster", "", 15), ("imp-refri", "Refrigerante Lata", 7),
+                ("imp-gatorade", "Gatorade", 12), ("imp-salgadinho", "Salgadinho", 5)]
+
+
+def _chave_bebida(nome: Any) -> str:
+    """"Combo de Askov" e "Dose Askov" -> "askov"."""
+    import unicodedata
+    s = "".join(c for c in unicodedata.normalize("NFD", str(nome or "").lower()) if unicodedata.category(c) != "Mn")
+    s = _PREFIXO_BEBIDA.sub("", s).replace("'", "").replace("’", "")
+    return _re_ids.sub(r"[^a-z0-9]+", " ", s).strip()
+
+
+def _item_bebida(estado: Dict, nome: str, tipo: str) -> Optional[Dict]:
+    prefixo, chave = BEBIDA_TIPOS[tipo][1], _chave_bebida(nome)
+    return next((i for i in estado.get("menuItems", []) or [] if _chave_bebida(i.get("name")) == chave
+                 and _re_ids.match(r"\s*" + prefixo + r"\b", str(i.get("name") or ""), _re_ids.I)), None)
+
+
+def _gravar_bebida(estado: Dict, nome: str, tipo: str, preco: float, o_que_e: str = "", iid: str = "") -> Dict:
+    """Cria ou atualiza a dose (ou o combo) de uma bebida, já ligada no cardápio."""
+    cat, prefixo, cat_nome, icone = BEBIDA_TIPOS[tipo]
+    cats = estado.setdefault("categories", [])
+    if not any(c.get("id") == cat for c in cats):
+        cats.append({"id": cat, "name": cat_nome, "icon": icone, "order": 1 if tipo == "combo" else 2, "station": "bar", "description": ""})
+    itens = estado.setdefault("menuItems", [])
+    item = next((i for i in itens if iid and i.get("id") == iid), None) or _item_bebida(estado, nome, tipo)
+    if not item:
+        de = f"{o_que_e} " if o_que_e and not nome.lower().startswith(o_que_e) else ""
+        item = {"id": iid or _id("ITEM").lower(), "image": "", "badge": "Combo" if tipo == "combo" else "", "targetMarkup": 100,
+                "categoryId": cat, "description": COMBO_ACOMPANHA if tipo == "combo" else f"Dose de {de}{nome}."}
+        itens.append(item)
+    item.update({"name": f"{prefixo} {nome}", "price": round(float(preco), 2), "available": True})
+    if _num(item.get("oldPrice")) <= item["price"]:
+        item.pop("oldPrice", None)
+    _mostrar_categoria(estado, item.get("categoryId"))
+    return item
+
+
+def _migrar_cardapio_dez26(estado: Dict) -> bool:
+    """Uma vez: aplica os preços do cardápio de 19/12/2026 e tira o "Double Rosh" do site.
+    A marca fica em "erp", que só o servidor grava; depois disso vale o que for mudado no painel."""
+    feitas = estado["erp"].setdefault("migracoes", [])
+    if "cardapio-dez26" in feitas:
+        return False
+    feitas.append("cardapio-dez26")
+    itens = estado.setdefault("menuItems", [])
+    if not any(str(i.get("id") or "").startswith("imp-") for i in itens):
+        return True     # banco sem a tabela do Imperador (instalação nova): não mexe
+    novos = []
+    for nome, combo, dose, antigo, o_que_e in CARDAPIO_DEZ26:
+        for tipo, preco in (("combo", combo), ("dose", dose)):
+            if preco:
+                novos.append(_gravar_bebida(estado, nome, tipo, preco, o_que_e, f"imp-{tipo}-{antigo}" if antigo else ""))
+                if nome == "Askov":
+                    novos[-1]["description"] = "Garrafa de vodka Askov + acompanhamentos do combo."
+    for iid, nome, preco in OUTROS_DEZ26:
+        item = next((i for i in itens if i.get("id") == iid or (nome and _chave_bebida(i.get("name")) == _chave_bebida(nome))), None)
+        if not item and nome:
+            item = {"id": iid, "name": nome, "description": "", "image": "", "badge": "", "categoryId": "bebidas",
+                    "targetMarkup": 100}
+            itens.append(item)
+        if item:
+            item.update({"price": float(preco), "available": True})
+            _mostrar_categoria(estado, item.get("categoryId"))
+    for c in estado.get("categories", []) or []:
+        if c.get("id") == "bebidas" and c.get("name") == "Água & Energéticos":
+            c.update({"name": "Sem Álcool & Salgadinho", "description": "Água, refrigerante, Gatorade, energéticos e salgadinho."})
+    ids = {i["id"] for i in novos}      # mesma ordem do cardápio impresso
+    estado["menuItems"] = novos + [i for i in itens if i.get("id") not in ids and i.get("id") != "item-rosh-imperial-double"]
+    _tirar_da_home(estado, {"item-rosh-imperial-double"})
+    s = estado.setdefault("settings", {})
+    s["bannerAnnouncement"] = _re_ids.sub(r"Double Rosh\s*(&|e)\s*", "", str(s.get("bannerAnnouncement") or ""), flags=_re_ids.I)
+    estado["socialPosts"] = [x for x in estado.get("socialPosts") or [] if x.get("linkedItemId") != "item-rosh-imperial-double"]
+    return True
+
+
+def acao_bebida_salvar(estado: Dict, p: Dict, user: Dict) -> str:
+    """Painel: nome da bebida + preço da dose e/ou do combo. Cria (ou atualiza) os dois itens de uma vez."""
+    nome = _PREFIXO_BEBIDA.sub("", _txt(p.get("name"), 90)).strip()
+    if len(nome) < 2:
+        raise ErroNegocio("Informe o nome da bebida.")
+    precos = {t: round(_num(str(p.get(t) or "").replace(",", ".")), 2) for t in ("dose", "combo")}
+    if not any(v > 0 for v in precos.values()):
+        raise ErroNegocio("Informe o preço da dose, do combo ou dos dois.")
+    feitos = []
+    for tipo, preco in precos.items():
+        if preco > 0:
+            _gravar_bebida(estado, nome, tipo, preco)
+            feitos.append(f"{tipo} R$ {preco:.2f}".replace(".", ","))
+    return f"{nome} no cardápio: {' e '.join(feitos)}."
+
+
+def acao_bebida_excluir(estado: Dict, p: Dict, user: Dict) -> str:
+    """Tira a dose e o combo de uma bebida de uma vez."""
+    ids = {i["id"] for i in (_item_bebida(estado, p.get("name"), t) for t in BEBIDA_TIPOS) if i}
+    if not ids:
+        raise ErroNegocio("Bebida não encontrada.")
+    estado["menuItems"] = [i for i in estado["menuItems"] if i.get("id") not in ids]
+    _tirar_da_home(estado, ids)
+    return f"{_txt(p.get('name'), 90)} saiu do cardápio ({len(ids)} item(ns))."
 
 
 def _migrar_categorias_visiveis(estado: Dict) -> bool:
@@ -1256,6 +1375,48 @@ def acao_tv_config(estado: Dict, p: Dict, user: Dict) -> str:
     return "TV do salão atualizada."
 
 
+def acao_tv_propaganda_modo(estado: Dict, p: Dict, user: Dict) -> str:
+    """O que a TV faz: musica (nunca para) | vazia (sem pedidos, propaganda) | sempre (só propaganda)."""
+    modo = p.get("mode")
+    if modo not in musica.MODOS_TV:
+        raise ErroNegocio("Escolha o que a TV deve mostrar.")
+    estado.setdefault("tv", {}).setdefault("ads", {})["mode"] = modo
+    musica.ao_mudar_modo(estado)
+    return {"musica": "A TV voltou para a música.", "vazia": "Sem pedidos na fila, a TV mostra a propaganda.",
+            "sempre": "Propaganda no ar. A música parou e os pedidos ficam guardados na fila."}[modo]
+
+
+def acao_tv_propaganda(estado: Dict, p: Dict, user: Dict) -> str:
+    """Propagandas da TV: op = add (imagem e/ou texto) | toggle | del | config."""
+    ads = estado.setdefault("tv", {}).setdefault("ads", {})
+    itens = ads.setdefault("items", [])
+    op = p.get("op")
+    if op == "add":
+        img, texto = _txt(p.get("image"), 500), _txt(p.get("text"), 160)
+        if img and not _re_ids.match(r"^/uploads/[A-Za-z0-9_.-]+$", img):
+            raise ErroNegocio("Imagem inválida. Envie de novo.")
+        if not img and not texto:
+            raise ErroNegocio("Envie uma imagem ou escreva o texto da propaganda.")
+        if len(itens) >= 20:
+            raise ErroNegocio("Já são 20 propagandas. Apague uma antes.")
+        itens.append({"id": _id("ADS"), "image": img, "text": texto, "active": True})
+        return "Propaganda adicionada."
+    if op == "config":
+        if "menu" in p:
+            ads["menu"] = bool(p.get("menu"))
+        if "seconds" in p:
+            ads["seconds"] = max(5, min(120, int(_num(p.get("seconds"), 12))))
+        return "Propaganda da TV atualizada."
+    alvo = next((x for x in itens if x.get("id") == p.get("id")), None)
+    if not alvo:
+        raise ErroNegocio("Propaganda não encontrada.")
+    if op == "del":
+        ads["items"] = [x for x in itens if x is not alvo]
+        return "Propaganda apagada."
+    alvo["active"] = bool(p.get("active"))
+    return "Propaganda ligada." if alvo["active"] else "Propaganda desligada."
+
+
 def acao_tv_chamar(estado: Dict, p: Dict, user: Dict) -> str:
     nome = _txt(p.get("name"), 60)
     if not nome:
@@ -1547,6 +1708,8 @@ ACOES: Dict[str, Tuple[str, str, Callable]] = {
     "item_foto": ("produtos", "use", acao_item_foto),
     "item_editar": ("produtos", "edit", acao_item_editar),
     "item_preco": ("produtos", "edit", acao_item_preco),
+    "bebida_salvar": ("produtos", "edit", acao_bebida_salvar),
+    "bebida_excluir": ("produtos", "edit", acao_bebida_excluir),
     "categoria_visivel": ("produtos", "use", acao_categoria_visivel),
     "categoria_salvar": ("produtos", "edit", acao_categoria_salvar),
     "categoria_mover": ("produtos", "edit", acao_categoria_mover),
@@ -1559,6 +1722,8 @@ ACOES: Dict[str, Tuple[str, str, Callable]] = {
     "inv_cancelar": ("estoque", "edit", acao_inv_cancelar),
     "tv_config": ("tv", "edit", acao_tv_config),
     "tv_chamar": ("tv", "use", acao_tv_chamar),
+    "tv_propaganda_modo": ("tv", "use", acao_tv_propaganda_modo),
+    "tv_propaganda": ("tv", "edit", acao_tv_propaganda),
     "tv_conectar": ("tv", "use", musica.acao_parear),
     "tv_aniversario": ("tv", "use", acao_tv_aniversario),
     "musica_proxima": ("tv", "view", musica.acao_proxima),

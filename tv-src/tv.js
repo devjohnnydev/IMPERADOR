@@ -90,11 +90,14 @@
       if (falhas > 1) Boot.falha('Sem resposta do sistema. Confira a internet da TV. Tentando de novo…');
     });
   }
+  function soPropaganda() { return !!(salon.ads && salon.ads.mode === 'sempre'); }
+  function temMusica() { return !!(music.queue.length || (music.autoplay && music.libraryCount) || music.playlistCount || music.ritmo); }
   function seguir() {
     if (!music) return;
     if (!player && !carregandoYT) iniciarPlayer();
     const now = music.now;
-    if (!now && (music.queue.length || (music.autoplay && music.libraryCount) || music.playlistCount || music.ritmo)) { pintar(); advance(''); return; }
+    if (soPropaganda()) { syncPlayer(); pintar(); return; }
+    if (!now && temMusica()) { pintar(); advance(''); return; }
     // Clipe que já deveria ter acabado (ex.: TVs desligadas): segue a fila
     if (now && now.seconds && elapsed(now) > now.seconds + 8) { pintar(); advance(now.id); return; }
     // Sem vídeo nesta TV e sem duração conhecida: vale o limite do painel
@@ -136,6 +139,7 @@
         <div class="tvs-brand"><img src="/img/logo-imperador-sm.webp" alt=""><div><strong id="tvsName"></strong><small id="tvsIg"></small></div></div>
         <div class="tvm-info" id="tvmInfo"></div>
       </div>
+      <div class="tvs-ads" id="tvsAds" hidden></div>
       <div class="tvs-bar" id="tvsBar">
         <button id="btFull">${I('monitor', 24)} <span id="btFullTxt">Tela cheia</span></button>
         <button id="btSom">${I('bell', 24)} <span>Ligar o som</span></button>
@@ -377,6 +381,7 @@
     const call = salon.call;
     html('tvsCall', call ? `<div class="tvs-over tv-call"><div class="tvs-centro"><div class="tv-call-box"><span class="tv-call-icon">${I('megaphone', 64)}</span>
       <h2>${esc(call.name)}</h2><p>por favor, compareça: <strong>${esc(call.place)}</strong></p>${call.message ? `<small>${esc(call.message)}</small>` : ''}</div></div></div>` : '');
+    pintarPropaganda();
     pintarPrecos();
     pintarFesta();
   }
@@ -431,16 +436,68 @@
 
   // Faixa com os preços do cardápio (só o que está disponível hoje)
   let tickerSig = '', paginaTimer = null;
+  const brl = (v) => 'R$ ' + Number(v).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+
+  // ------------------------------------------------------------------ Propaganda: imagens, textos e o cardápio
+  let propaganda = false, adsSig = '', adsTimer = null, adsPag = [], adsI = 0;
+  function paginasPropaganda(ads) {
+    const pags = (ads.slides || []).map(x => ({ tipo: 'arte', image: x.image, text: x.text }));
+    // Cardápio: até 8 itens por quadro, dois quadros por tela, sem deixar quadro quase vazio
+    const cats = [], quadros = [];
+    (ads.menu || []).forEach(x => {
+      const c = cats[cats.length - 1];
+      if (c && c.nome === x.cat) c.itens.push(x); else cats.push({ nome: x.cat, itens: [x] });
+    });
+    cats.forEach(c => {
+      const n = Math.ceil(c.itens.length / Math.ceil(c.itens.length / 8));
+      for (let i = 0; i < c.itens.length; i += n) quadros.push({ nome: c.nome, itens: c.itens.slice(i, i + n) });
+    });
+    for (let i = 0; i < quadros.length; i += 2) pags.push({ tipo: 'menu', quadros: quadros.slice(i, i + 2) });
+    return pags;
+  }
+  function mostrarPagina() {
+    const p = adsPag[adsI % adsPag.length], el = $('tvsAds');
+    if (p.tipo === 'menu') {
+      el.innerHTML = `<div class="tvs-ad-menu"><img class="tvs-ad-logo" src="/img/logo-imperador-sm.webp" alt="">
+        <div class="tvs-ad-quadros">${p.quadros.map(q => `<div class="tvs-ad-quadro"><h2>${esc(q.nome || 'Cardápio')}</h2>
+          ${q.itens.map(x => `<div class="tvs-ad-item"><span>${esc(x.name)}</span><i></i><b>${brl(x.price)}</b></div>`).join('')}</div>`).join('')}</div>
+        <p class="tvs-ad-pe">${soPropaganda() ? esc(salon.instagram || '') : 'Peça sua música pelo cardápio da mesa'}</p></div>`;
+    } else if (p.image) {
+      el.innerHTML = `<img class="tvs-ad-img" alt="">${p.text ? `<p class="tvs-ad-leg">${esc(p.text)}</p>` : ''}`;
+      const im = el.firstChild;
+      im.onerror = () => { im.onerror = null; im.src = '/img/logo-imperador.webp'; };
+      im.src = p.image;
+    } else {
+      el.innerHTML = `<div class="tvs-ad-texto"><img src="/img/logo-imperador-sm.webp" alt=""><strong>${esc(p.text)}</strong></div>`;
+    }
+    const prox = adsPag[(adsI + 1) % adsPag.length];
+    if (prox.image) new Image().src = prox.image;     // já deixa a próxima imagem carregada
+  }
+  function pintarPropaganda() {
+    const ads = salon.ads || {};
+    const quer = soPropaganda() || (!music.now && !temMusica());
+    const sig = quer ? JSON.stringify(ads) : '';
+    if (sig === adsSig) return;
+    adsSig = sig;
+    clearInterval(adsTimer);
+    adsPag = quer ? paginasPropaganda(ads) : [];
+    propaganda = adsPag.length > 0;
+    $('tvsAds').hidden = !propaganda;
+    if (!propaganda) { $('tvsAds').innerHTML = ''; return; }
+    adsI = 0;
+    mostrarPagina();
+    if (adsPag.length > 1) adsTimer = setInterval(() => { adsI++; mostrarPagina(); }, Math.max(5, ads.seconds || 12) * 1000);
+  }
+
   function pintarPrecos() {
     const el = $('tvsTicker');
-    const itens = salon.prices || [];
+    const itens = propaganda ? [] : salon.prices || [];   // a propaganda usa a tela toda
     const sig = JSON.stringify(itens);
     if (sig === tickerSig) return;      // não reinicia a animação à toa
     tickerSig = sig;
     clearInterval(paginaTimer);
     el.hidden = !itens.length;
     if (!itens.length) { el.innerHTML = ''; return; }
-    const brl = (v) => 'R$ ' + Number(v).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
     const item = (x) => `<span class="tvs-tk-item">${esc(x.name)} <b>${brl(x.price)}</b></span>`;
     const cat = (x) => (x.cat ? `<span class="tvs-tk-cat">${esc(x.cat)}</span>` : '');
     if (MODERNO) {

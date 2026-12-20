@@ -144,11 +144,22 @@
       if (falhas > 1) Boot.falha('Sem resposta do sistema. Confira a internet da TV. Tentando de novo…');
     });
   }
+  function soPropaganda() {
+    return !!(salon.ads && salon.ads.mode === 'sempre');
+  }
+  function temMusica() {
+    return !!(music.queue.length || music.autoplay && music.libraryCount || music.playlistCount || music.ritmo);
+  }
   function seguir() {
     if (!music) return;
     if (!player && !carregandoYT) iniciarPlayer();
     var now = music.now;
-    if (!now && (music.queue.length || music.autoplay && music.libraryCount || music.playlistCount || music.ritmo)) {
+    if (soPropaganda()) {
+      syncPlayer();
+      pintar();
+      return;
+    }
+    if (!now && temMusica()) {
       pintar();
       advance('');
       return;
@@ -189,7 +200,7 @@
   var tv = document.createElement('div');
   tv.id = 'tvMusic';
   tv.className = 'tvs';
-  tv.innerHTML = "\n    <div class=\"tvs-main\">\n      <div class=\"tvm-screen\"><div class=\"tvm-player\" id=\"tvmCaixa\"></div>\n        <div class=\"tvs-hit\"></div>\n        <div class=\"tvs-capa\" id=\"tvsCapa\" hidden></div>\n        <img class=\"tvs-mark\" src=\"/img/logo-imperador-sm.webp\" alt=\"\">\n        <div class=\"tvm-idle\" id=\"tvmIdle\">\n          <img class=\"tvs-idle-logo\" src=\"/img/logo-imperador.webp\" alt=\"\">\n          <strong>Pe\xE7a sua m\xFAsica</strong>\n          <small>No card\xE1pio da mesa, toque em <b>Pedir m\xFAsica</b>. A sua aparece aqui com o seu nome.</small>\n        </div>\n        <div class=\"tvs-lower\" id=\"tvsLower\"></div>\n        <button class=\"tvm-sound\" id=\"tvmSound\" hidden>".concat(I('bell', 22), " <span>Aperte OK para ligar o som</span></button>\n      </div>\n      <div class=\"tvs-side\">\n        <div class=\"tvs-brand\"><img src=\"/img/logo-imperador-sm.webp\" alt=\"\"><div><strong id=\"tvsName\"></strong><small id=\"tvsIg\"></small></div></div>\n        <div class=\"tvm-info\" id=\"tvmInfo\"></div>\n      </div>\n      <div class=\"tvs-bar\" id=\"tvsBar\">\n        <button id=\"btFull\">").concat(I('monitor', 24), " <span id=\"btFullTxt\">Tela cheia</span></button>\n        <button id=\"btSom\">").concat(I('bell', 24), " <span>Ligar o som</span></button>\n        <button id=\"btLista\">").concat(I('layers', 24), " <span>Lista</span></button>\n        <button id=\"btRec\">").concat(I('refresh', 24), " <span>Recarregar</span></button>\n      </div>\n      <div class=\"tvs-off\" id=\"tvsOff\" hidden>Sem conex\xE3o. Tentando de novo\u2026</div>\n    </div>\n    <div class=\"tvs-ticker\" id=\"tvsTicker\" hidden></div>\n    <div id=\"tvsCall\"></div>\n    <div id=\"tvsBday\"></div>\n    <div class=\"tvs-par\" id=\"tvsPar\" hidden><img src=\"/img/logo-imperador-sm.webp\" alt=\"\">\n      <p>Para conectar esta TV, abra o <b>painel</b> no celular ou computador,<br>entre em <b>TV do sal\xE3o</b> e digite:</p>\n      <strong id=\"tvsParCod\">\xB7 \xB7 \xB7 \xB7</strong>\n      <p class=\"tvs-par-msg\" id=\"tvsParMsg\">Gerando o c\xF3digo\u2026</p>\n      <p class=\"tvs-par-site\">Endere\xE7o do sistema: <span id=\"tvsParSite\"></span></p></div>");
+  tv.innerHTML = "\n    <div class=\"tvs-main\">\n      <div class=\"tvm-screen\"><div class=\"tvm-player\" id=\"tvmCaixa\"></div>\n        <div class=\"tvs-hit\"></div>\n        <div class=\"tvs-capa\" id=\"tvsCapa\" hidden></div>\n        <img class=\"tvs-mark\" src=\"/img/logo-imperador-sm.webp\" alt=\"\">\n        <div class=\"tvm-idle\" id=\"tvmIdle\">\n          <img class=\"tvs-idle-logo\" src=\"/img/logo-imperador.webp\" alt=\"\">\n          <strong>Pe\xE7a sua m\xFAsica</strong>\n          <small>No card\xE1pio da mesa, toque em <b>Pedir m\xFAsica</b>. A sua aparece aqui com o seu nome.</small>\n        </div>\n        <div class=\"tvs-lower\" id=\"tvsLower\"></div>\n        <button class=\"tvm-sound\" id=\"tvmSound\" hidden>".concat(I('bell', 22), " <span>Aperte OK para ligar o som</span></button>\n      </div>\n      <div class=\"tvs-side\">\n        <div class=\"tvs-brand\"><img src=\"/img/logo-imperador-sm.webp\" alt=\"\"><div><strong id=\"tvsName\"></strong><small id=\"tvsIg\"></small></div></div>\n        <div class=\"tvm-info\" id=\"tvmInfo\"></div>\n      </div>\n      <div class=\"tvs-ads\" id=\"tvsAds\" hidden></div>\n      <div class=\"tvs-bar\" id=\"tvsBar\">\n        <button id=\"btFull\">").concat(I('monitor', 24), " <span id=\"btFullTxt\">Tela cheia</span></button>\n        <button id=\"btSom\">").concat(I('bell', 24), " <span>Ligar o som</span></button>\n        <button id=\"btLista\">").concat(I('layers', 24), " <span>Lista</span></button>\n        <button id=\"btRec\">").concat(I('refresh', 24), " <span>Recarregar</span></button>\n      </div>\n      <div class=\"tvs-off\" id=\"tvsOff\" hidden>Sem conex\xE3o. Tentando de novo\u2026</div>\n    </div>\n    <div class=\"tvs-ticker\" id=\"tvsTicker\" hidden></div>\n    <div id=\"tvsCall\"></div>\n    <div id=\"tvsBday\"></div>\n    <div class=\"tvs-par\" id=\"tvsPar\" hidden><img src=\"/img/logo-imperador-sm.webp\" alt=\"\">\n      <p>Para conectar esta TV, abra o <b>painel</b> no celular ou computador,<br>entre em <b>TV do sal\xE3o</b> e digite:</p>\n      <strong id=\"tvsParCod\">\xB7 \xB7 \xB7 \xB7</strong>\n      <p class=\"tvs-par-msg\" id=\"tvsParMsg\">Gerando o c\xF3digo\u2026</p>\n      <p class=\"tvs-par-site\">Endere\xE7o do sistema: <span id=\"tvsParSite\"></span></p></div>");
   document.body.appendChild(tv);
   var conectando = false,
     parTimer = null;
@@ -485,6 +496,7 @@
     lastLikes = novos;
     var call = salon.call;
     html('tvsCall', call ? "<div class=\"tvs-over tv-call\"><div class=\"tvs-centro\"><div class=\"tv-call-box\"><span class=\"tv-call-icon\">".concat(I('megaphone', 64), "</span>\n      <h2>").concat(esc(call.name), "</h2><p>por favor, compare\xE7a: <strong>").concat(esc(call.place), "</strong></p>").concat(call.message ? "<small>".concat(esc(call.message), "</small>") : '', "</div></div></div>") : '');
+    pintarPropaganda();
     pintarPrecos();
     pintarFesta();
   }
@@ -539,9 +551,91 @@
   }
   var tickerSig = '',
     paginaTimer = null;
+  var brl = function brl(v) {
+    return 'R$ ' + Number(v).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  };
+  var propaganda = false,
+    adsSig = '',
+    adsTimer = null,
+    adsPag = [],
+    adsI = 0;
+  function paginasPropaganda(ads) {
+    var pags = (ads.slides || []).map(function (x) {
+      return {
+        tipo: 'arte',
+        image: x.image,
+        text: x.text
+      };
+    });
+    var cats = [],
+      quadros = [];
+    (ads.menu || []).forEach(function (x) {
+      var c = cats[cats.length - 1];
+      if (c && c.nome === x.cat) c.itens.push(x);else cats.push({
+        nome: x.cat,
+        itens: [x]
+      });
+    });
+    cats.forEach(function (c) {
+      var n = Math.ceil(c.itens.length / Math.ceil(c.itens.length / 8));
+      for (var i = 0; i < c.itens.length; i += n) quadros.push({
+        nome: c.nome,
+        itens: c.itens.slice(i, i + n)
+      });
+    });
+    for (var i = 0; i < quadros.length; i += 2) pags.push({
+      tipo: 'menu',
+      quadros: quadros.slice(i, i + 2)
+    });
+    return pags;
+  }
+  function mostrarPagina() {
+    var p = adsPag[adsI % adsPag.length],
+      el = $('tvsAds');
+    if (p.tipo === 'menu') {
+      el.innerHTML = "<div class=\"tvs-ad-menu\"><img class=\"tvs-ad-logo\" src=\"/img/logo-imperador-sm.webp\" alt=\"\">\n        <div class=\"tvs-ad-quadros\">".concat(p.quadros.map(function (q) {
+        return "<div class=\"tvs-ad-quadro\"><h2>".concat(esc(q.nome || 'Cardápio'), "</h2>\n          ").concat(q.itens.map(function (x) {
+          return "<div class=\"tvs-ad-item\"><span>".concat(esc(x.name), "</span><i></i><b>").concat(brl(x.price), "</b></div>");
+        }).join(''), "</div>");
+      }).join(''), "</div>\n        <p class=\"tvs-ad-pe\">").concat(soPropaganda() ? esc(salon.instagram || '') : 'Peça sua música pelo cardápio da mesa', "</p></div>");
+    } else if (p.image) {
+      el.innerHTML = "<img class=\"tvs-ad-img\" alt=\"\">".concat(p.text ? "<p class=\"tvs-ad-leg\">".concat(esc(p.text), "</p>") : '');
+      var im = el.firstChild;
+      im.onerror = function () {
+        im.onerror = null;
+        im.src = '/img/logo-imperador.webp';
+      };
+      im.src = p.image;
+    } else {
+      el.innerHTML = "<div class=\"tvs-ad-texto\"><img src=\"/img/logo-imperador-sm.webp\" alt=\"\"><strong>".concat(esc(p.text), "</strong></div>");
+    }
+    var prox = adsPag[(adsI + 1) % adsPag.length];
+    if (prox.image) new Image().src = prox.image;
+  }
+  function pintarPropaganda() {
+    var ads = salon.ads || {};
+    var quer = soPropaganda() || !music.now && !temMusica();
+    var sig = quer ? JSON.stringify(ads) : '';
+    if (sig === adsSig) return;
+    adsSig = sig;
+    clearInterval(adsTimer);
+    adsPag = quer ? paginasPropaganda(ads) : [];
+    propaganda = adsPag.length > 0;
+    $('tvsAds').hidden = !propaganda;
+    if (!propaganda) {
+      $('tvsAds').innerHTML = '';
+      return;
+    }
+    adsI = 0;
+    mostrarPagina();
+    if (adsPag.length > 1) adsTimer = setInterval(function () {
+      adsI++;
+      mostrarPagina();
+    }, Math.max(5, ads.seconds || 12) * 1000);
+  }
   function pintarPrecos() {
     var el = $('tvsTicker');
-    var itens = salon.prices || [];
+    var itens = propaganda ? [] : salon.prices || [];
     var sig = JSON.stringify(itens);
     if (sig === tickerSig) return;
     tickerSig = sig;
@@ -551,9 +645,6 @@
       el.innerHTML = '';
       return;
     }
-    var brl = function brl(v) {
-      return 'R$ ' + Number(v).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-    };
     var item = function item(x) {
       return "<span class=\"tvs-tk-item\">".concat(esc(x.name), " <b>").concat(brl(x.price), "</b></span>");
     };

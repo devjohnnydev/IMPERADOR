@@ -74,6 +74,24 @@
 .tvs.is-full { cursor: none; }
 .tvs.is-full.peek, .tvs.is-full.com-barra { cursor: auto; }
 
+/* Propaganda: imagem, texto ou o cardápio, na tela toda */
+.tvs-ads { position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 6; overflow: hidden; background: #0b0a09; }
+.tvs-ad-img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.tvs-ad-leg { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; padding: 6vh 5vw 4vh; text-align: center; font-family: 'Cinzel', Georgia, serif; font-weight: 600; font-size: 3vw; line-height: 1.2; color: #f3d27a; background: linear-gradient(to top, rgba(0,0,0,.92), rgba(0,0,0,.6) 65%, rgba(0,0,0,0)); }
+.tvs-ad-texto { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; height: 100%; padding: 4vh 7vw; text-align: center; }
+.tvs-ad-texto img { width: 24vw; height: auto; margin-bottom: 6vh; }
+.tvs-ad-texto strong { max-width: 86vw; font-family: 'Cinzel', Georgia, serif; font-weight: 700; font-size: 5vw; line-height: 1.2; color: #f3d27a; word-wrap: break-word; }
+.tvs-ad-menu { display: flex; flex-direction: column; align-items: center; width: 100%; height: 100%; padding: 3vh 3vw 2vh; }
+.tvs-ad-logo { flex: none; height: 15vh; width: auto; }
+.tvs-ad-quadros { display: flex; justify-content: center; align-items: flex-start; flex: 1 1 0%; width: 100%; min-height: 0; margin-top: 2.5vh; }
+.tvs-ad-quadro { flex: 1 1 0%; min-width: 0; max-width: 62vw; margin: 0 1vw; padding: 2vh 1.8vw 1.4vh; border: 2px solid #c9a24e; border-radius: 14px; background: #12110f; }
+.tvs-ad-quadro h2 { margin: 0 0 .8vh; text-align: center; font-family: 'Cinzel', Georgia, serif; font-weight: 700; font-size: 4.4vh; line-height: 1.2; color: #f3d27a; }
+.tvs-ad-item { display: flex; align-items: baseline; padding: .95vh 0; font-size: 3.1vh; line-height: 1.3; }
+.tvs-ad-item span { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tvs-ad-item i { flex: 1 1 0%; min-width: 1vw; margin: 0 .6vw; border-bottom: 2px dotted rgba(236,228,214,.35); }
+.tvs-ad-item b { flex: none; font-weight: 500; color: #f3d27a; white-space: nowrap; }
+.tvs-ad-pe { flex: none; margin: 1.5vh 0 0; min-height: 1.3em; color: #c9a24e; font-size: 2.4vh; }
+
 /* Barra de botões (setas do controle, mouse ou toque) */
 .tvs-bar { position: absolute; top: 3vh; left: 2vw; z-index: 8; display: none; padding: 8px; background: rgba(15,14,12,.92); border: 1px solid rgba(236,228,214,.25); }
 .tvs.com-barra .tvs-bar { display: flex; }
@@ -163,6 +181,10 @@
   .tvm-info, .tvs-brand { padding-left: 18px; padding-right: 18px; }
   .tvm-idle small { max-width: 80vw; }
   .tvs-bar { left: 0; right: 0; top: 0; flex-wrap: wrap; }
+  .tvs-ad-quadros { flex-direction: column; align-items: stretch; justify-content: flex-start; }
+  .tvs-ad-quadro { flex: none; max-width: none; margin: 0 0 1.5vh; padding: 1.2vh 4vw; }
+  .tvs-ad-quadro h2 { font-size: 2.6vh; }
+  .tvs-ad-item { padding: .5vh 0; font-size: 1.9vh; }
   .tvs-bar button { font-size: 15px; padding: 8px 12px; min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {

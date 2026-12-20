@@ -67,6 +67,7 @@ ROTULOS = {
     "pc_excluir": "Excluiu pedido de compra", "item_disponibilidade": "Ligou/desligou item do cardápio",
     "itens_disponibilidade": "Ligou/desligou itens do cardápio", "item_foto": "Trocou foto de item",
     "item_editar": "Editou item do cardápio", "item_preco": "Mudou preço de item",
+    "bebida_salvar": "Salvou dose/combo de bebida", "bebida_excluir": "Excluiu bebida (dose e combo)",
     "item_excluir": "Excluiu item do cardápio", "categoria_salvar": "Salvou seção do cardápio",
     "categoria_excluir": "Excluiu seção do cardápio", "inv_iniciar": "Iniciou inventário",
     "inv_finalizar": "Finalizou inventário", "inv_cancelar": "Cancelou inventário",
