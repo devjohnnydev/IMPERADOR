@@ -227,6 +227,12 @@ body.admin-mode #appRoot { padding: 0; max-width: none; margin: 0; }
 .adm-note.bad { background: rgba(248,113,113,.07); border-color: rgba(248,113,113,.22); color: var(--adm-bad); }
 .adm-note.bad .ico { color: var(--adm-bad); }
 .adm-note a { color: var(--adm-accent-2); }
+.adm-note-acao { margin-bottom: 14px; }
+.adm-note-acao > span { flex: 1; min-width: 0; }
+.adm-note-acao .adm-btn { flex: none; }
+.adm-geo-cola { display: flex; gap: 8px; }
+.adm-geo-cola input { flex: 1; min-width: 0; }
+@media (max-width: 640px) { .adm-music .adm-form-row.adm-geo-row { grid-template-columns: 1fr; } .adm-main .adm-check input[type=checkbox] { flex: none; width: 22px; height: 22px; } .adm-note-acao { margin-top: 12px; flex-wrap: wrap; } .adm-note-acao > span { flex: 1 1 calc(100% - 40px); } .adm-note-acao .adm-btn { width: 100%; justify-content: center; } }
 .adm-legend { display: flex; align-items: center; gap: 8px; color: var(--adm-dim); font-size: .8rem; }
 
 /* ---------- PAINEL ---------- */

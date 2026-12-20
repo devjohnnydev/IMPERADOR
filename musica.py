@@ -861,7 +861,7 @@ def acao_config(estado: Dict, p: Dict, user: Dict) -> str:
             m["queue"] += m["pending"]
             m["pending"] = []
             _ordenar(m)
-    if "geoEnabled" in p or "geoLat" in p:
+    if "geoEnabled" in p or "geoLat" in p or "geoRadius" in p:
         g = dict(m.get("geo") or {})
         if "geoLat" in p and "geoLng" in p:
             try:
