@@ -29,6 +29,7 @@
     "refresh": "<svg class=\"ico ico-refresh \" width=\"__T__\" height=\"__T__\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M20 11a8 8 0 0 0-14.8-4M4 4v4h4\"/><path d=\"M4 13a8 8 0 0 0 14.8 4M20 20v-4h-4\"/></svg>",
     "heart": "<svg class=\"ico ico-heart \" width=\"__T__\" height=\"__T__\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M12 20s-8-4.7-8-10.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 8 2.5C20 15.3 12 20 12 20z\"/></svg>",
     "cake": "<svg class=\"ico ico-cake \" width=\"__T__\" height=\"__T__\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8\"/><path d=\"M4 16s1.5-1 4-1 2.5 2 4 2 2.5-2 4-2 4 1 4 1\"/><path d=\"M2 21h20M7 8v3M12 8v3M17 8v3\"/><path d=\"M7 4h.01M12 4h.01M17 4h.01\"/></svg>",
+    "crown": "<svg class=\"ico ico-crown \" width=\"__T__\" height=\"__T__\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"m3 8 4 4 5-7 5 7 4-4-2 11H5z\"/><path d=\"M5 19h14\"/></svg>",
     "sparkles": "<svg class=\"ico ico-sparkles \" width=\"__T__\" height=\"__T__\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"m12 3 1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7-4.7-1.8 4.7-1.8z\"/><path d=\"m19 15 .8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z\"/></svg>",
     "megaphone": "<svg class=\"ico ico-megaphone \" width=\"__T__\" height=\"__T__\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M3 11v3a1 1 0 0 0 1 1h3l8 5V5l-8 5H4a1 1 0 0 0-1 1z\"/><path d=\"M19 9a4 4 0 0 1 0 6\"/><path d=\"m7 15 1.5 5h3L10 16\"/></svg>"
   };
@@ -500,10 +501,13 @@
     $('tvsCapa').hidden = !(semVideo && now);
     if (semVideo && now) html('tvsCapa', "<img src=\"https://i.ytimg.com/vi/".concat(encodeURIComponent(now.videoId), "/hqdefault.jpg\" alt=\"\"><p>O clipe n\xE3o abriu nesta TV. A fila continua normalmente.</p>"));
     var promos = salon.promos || [];
-    var bdays = salon.birthdays || [];
+    var bdays = salon.birthdays || [],
+      reis = salon.kings || [];
     html('tvmInfo', "\n      ".concat(bdays.length ? "<div class=\"tvs-bday\">".concat(I('cake', 30), "<div><span class=\"tvm-kicker\">").concat(bdays.length > 1 ? 'Aniversariantes' : 'Aniversariante', " de hoje</span>\n        <strong>").concat(bdays.map(function (b) {
       return esc(b.name);
-    }).join(' · '), "</strong><small>Parab\xE9ns! O Imperador celebra com voc\xEA.</small></div></div>") : '', "\n      <div class=\"tvm-next\">\n        <h3>A seguir ").concat(music.queue.length ? "<small>".concat(music.queue.length, "</small>") : '', "</h3>\n        ").concat(music.queue.length ? "<ol>".concat(music.queue.slice(0, 7).map(function (x, i) {
+    }).join(' · '), "</strong><small>Parab\xE9ns! O Imperador celebra com voc\xEA.</small></div></div>") : '', "\n      ").concat(reis.length ? "<div class=\"tvs-bday tvs-rei\">".concat(I('crown', 30), "<div><span class=\"tvm-kicker\">").concat(reis.length > 1 ? 'Camarote Real' : TITULO[reis[0].title] || TITULO.rei, "</span>\n        <strong>").concat(reis.map(function (b) {
+      return esc(b.name);
+    }).join(' · '), "</strong><small>").concat(reis.length > 1 ? 'O Imperador brinda com vocês.' : esc(reis[0].drink), "</small></div></div>") : '', "\n      <div class=\"tvm-next\">\n        <h3>A seguir ").concat(music.queue.length ? "<small>".concat(music.queue.length, "</small>") : '', "</h3>\n        ").concat(music.queue.length ? "<ol>".concat(music.queue.slice(0, 7).map(function (x, i) {
       return "<li>\n          <span class=\"tvm-pos\">".concat(i + 1, "</span>\n          <div><strong>").concat(esc(x.title), "</strong><small>").concat(esc(x.name)).concat(x.table ? " \xB7 ".concat(esc(x.table)) : '', "</small></div>\n          <span class=\"tvm-likes ").concat(pop(x), "\">").concat(I('heart', 16), " ").concat(x.likes || 0, "</span></li>");
     }).join(''), "</ol>") : "<p class=\"tvm-empty\">".concat(music.enabled ? music.ritmo && music.ritmo !== 'mesmo estilo' ? "Sem pedidos na fila: seguimos no ritmo ".concat(esc(music.ritmo), ". A pr\xF3xima pode ser a sua.") : 'A fila está vazia. A próxima pode ser a sua.' : 'Pedidos de música pausados no momento.', "</p>"), "\n      </div>\n      <div class=\"tvs-pe\">\n      ").concat(promos.length ? "<div class=\"tvs-promo\"><span class=\"tvm-kicker\">Hoje no Imperador</span><p>".concat(esc(promos[Math.floor(Date.now() / 12000) % promos.length]), "</p></div>") : '', "\n      <p class=\"tvm-cta\">").concat(I('sparkles', 18), " <span>Pe\xE7a e curta m\xFAsicas pelo card\xE1pio da mesa</span></p></div>"));
     lastLikes = novos;
@@ -513,10 +517,25 @@
     pintarPrecos();
     pintarFesta();
   }
+  var TITULO = {
+    rei: 'Rei do Camarote',
+    rainha: 'Rainha do Camarote',
+    grupo: 'Camarote Real'
+  };
+  var rnd = function rnd(a, b) {
+    return (a + Math.random() * (b - a)).toFixed(1);
+  };
+  function confetes(cores) {
+    var h = '';
+    for (var i = 0; i < (MODERNO ? 90 : 26); i++) h += "<i style=\"left:".concat(rnd(0, 100), "%;background:").concat(cores[i % cores.length], ";width:").concat(rnd(6, 13), "px;height:").concat(rnd(10, 22), "px;animation-duration:").concat(rnd(4.5, 9), "s;animation-delay:-").concat(rnd(0, 9), "s\"></i>");
+    return "<div class=\"tvb-confetti\">".concat(h, "</div>");
+  }
   var bdayKey = '';
   function pintarFesta() {
-    var party = (salon.birthdays || []).filter(function (b) {
+    var party = (salon.birthdays || []).concat(salon.kings || []).filter(function (b) {
       return b.party;
+    }).sort(function (a, b) {
+      return a.at < b.at ? -1 : 1;
     }).pop();
     var key = party ? party.id + '|' + party.at : '';
     if (key === bdayKey) return;
@@ -525,28 +544,37 @@
       $('tvsBday').innerHTML = '';
       return;
     }
+    if (party.drink) {
+      festaRei(party);
+      return;
+    }
     var cores = ['#c9a24e', '#f3d27a', '#e8486b', '#4fc3f7', '#9be15d', '#b388ff', '#ffffff', '#ff9f43'];
-    var rnd = function rnd(a, b) {
-      return (a + Math.random() * (b - a)).toFixed(1);
+    var nb = MODERNO ? 9 : 5;
+    var baloes = '';
+    for (var i = 0; i < nb; i++) baloes += "<b style=\"left:".concat((i * 100 / nb + Math.random() * 6).toFixed(1), "%;background-color:").concat(cores[i * 3 % 8], ";animation-duration:").concat(rnd(9, 15), "s;animation-delay:-").concat(rnd(0, 12), "s\"></b>");
+    $('tvsBday').innerHTML = "<div class=\"tvs-over tvb-party\">\n      <div class=\"tvb-balloons\">".concat(baloes, "</div>\n      ").concat(confetes(cores), "\n      <div class=\"tvs-centro\"><div class=\"tvb-box\">\n        <span class=\"tvb-cake\">").concat(I('cake', 110), "</span>\n        <span class=\"tvb-kicker\">Hoje \xE9 dia de festa no Imperador</span>\n        <h2>Feliz anivers\xE1rio</h2>\n        <strong class=\"tvb-name").concat(party.name.length > 14 ? ' longo' : '', "\">").concat(esc(party.name), "</strong>\n        ").concat(party.table ? "<p class=\"tvb-table\">".concat(esc(party.table), "</p>") : '', "\n        <p class=\"tvb-msg\">").concat(party.message ? esc(party.message) : 'Muitas felicidades! Hoje a casa brinda com você.', "</p>\n      </div></div></div>");
+    sininho([[392, 0, .3], [392, .35, .15], [440, .5, .5], [392, 1, .5], [523, 1.5, .5], [494, 2, .9]]);
+  }
+  function festaRei(r) {
+    var grupo = r.title === 'grupo';
+    $('tvsBday').innerHTML = "<div class=\"tvs-over tvb-party tvr\">\n      <div class=\"tvr-raios\"></div>\n      ".concat(confetes(['#c9a24e', '#f3d27a', '#fff3c4', '#a87f2f']), "\n      <div class=\"tvs-centro\"><div class=\"tvr-box").concat(r.image ? '' : ' sem-foto', "\">\n        ").concat(r.image ? "<div class=\"tvr-foto".concat(r.image.indexOf('/img/') === 0 ? ' recorte' : '', "\"><img id=\"tvrFoto\" src=\"").concat(esc(r.image), "\" alt=\"\"></div>") : '', "\n        <div class=\"tvr-texto\">\n          <span class=\"tvr-coroa\">").concat(I('crown', 120), "</span>\n          <h2>").concat(TITULO[r.title] || TITULO.rei, "</h2>\n          <strong class=\"tvb-name").concat(r.name.length > 10 ? ' longo' : '', "\">").concat(esc(r.name), "</strong>\n          ").concat(r.table ? "<p class=\"tvr-mesa\">".concat(esc(r.table), "</p>") : '', "\n          <p class=\"tvr-bebida\"><small>").concat(grupo ? 'escolheram' : 'escolheu', "</small>").concat(esc(r.drink), "</p>\n          <p class=\"tvb-msg\">").concat(r.message ? esc(r.message) : "Bom gosto \xE9 para poucos. O Imperador brinda com ".concat(grupo ? 'vocês' : 'você', "!"), "</p>\n        </div>\n      </div></div></div>");
+    var foto = $('tvrFoto');
+    if (foto) foto.onerror = function () {
+      var c = foto.parentNode;
+      c.parentNode.className += ' sem-foto';
+      c.parentNode.removeChild(c);
     };
-    var nc = MODERNO ? 90 : 26,
-      nb = MODERNO ? 9 : 5;
-    var confete = '',
-      baloes = '';
-    for (var i = 0; i < nc; i++) confete += "<i style=\"left:".concat(rnd(0, 100), "%;background:").concat(cores[i % 8], ";width:").concat(rnd(6, 13), "px;height:").concat(rnd(10, 22), "px;animation-duration:").concat(rnd(4.5, 9), "s;animation-delay:-").concat(rnd(0, 9), "s\"></i>");
-    for (var _i = 0; _i < nb; _i++) baloes += "<b style=\"left:".concat((_i * 100 / nb + Math.random() * 6).toFixed(1), "%;background-color:").concat(cores[_i * 3 % 8], ";animation-duration:").concat(rnd(9, 15), "s;animation-delay:-").concat(rnd(0, 12), "s\"></b>");
-    $('tvsBday').innerHTML = "<div class=\"tvs-over tvb-party\">\n      <div class=\"tvb-balloons\">".concat(baloes, "</div>\n      <div class=\"tvb-confetti\">").concat(confete, "</div>\n      <div class=\"tvs-centro\"><div class=\"tvb-box\">\n        <span class=\"tvb-cake\">").concat(I('cake', 110), "</span>\n        <span class=\"tvb-kicker\">Hoje \xE9 dia de festa no Imperador</span>\n        <h2>Feliz anivers\xE1rio</h2>\n        <strong class=\"tvb-name").concat(party.name.length > 14 ? ' longo' : '', "\">").concat(esc(party.name), "</strong>\n        ").concat(party.table ? "<p class=\"tvb-table\">".concat(esc(party.table), "</p>") : '', "\n        <p class=\"tvb-msg\">").concat(party.message ? esc(party.message) : 'Muitas felicidades! Hoje a casa brinda com você.', "</p>\n      </div></div></div>");
-    sininho();
+    sininho([[392, 0, .18], [392, .2, .18], [392, .4, .18], [523, .6, .7], [392, 1.3, .3], [523, 1.6, .3], [659, 1.9, .3], [784, 2.2, 1.2]]);
   }
   var audio = null;
-  function sininho() {
+  function sininho(notas) {
     try {
       var AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       var ctx = audio || (audio = new AC());
       if (ctx.state === 'suspended') ctx.resume();
       var t0 = ctx.currentTime + 0.05;
-      [[392, 0, .3], [392, .35, .15], [440, .5, .5], [392, 1, .5], [523, 1.5, .5], [494, 2, .9]].forEach(function (n) {
+      notas.forEach(function (n) {
         var o = ctx.createOscillator(),
           g = ctx.createGain(),
           t = t0 + n[1];

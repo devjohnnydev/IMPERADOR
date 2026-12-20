@@ -374,10 +374,12 @@
     $('tvsCapa').hidden = !(semVideo && now);
     if (semVideo && now) html('tvsCapa', `<img src="https://i.ytimg.com/vi/${encodeURIComponent(now.videoId)}/hqdefault.jpg" alt=""><p>O clipe não abriu nesta TV. A fila continua normalmente.</p>`);
     const promos = salon.promos || [];
-    const bdays = salon.birthdays || [];
+    const bdays = salon.birthdays || [], reis = salon.kings || [];
     html('tvmInfo', `
       ${bdays.length ? `<div class="tvs-bday">${I('cake', 30)}<div><span class="tvm-kicker">${bdays.length > 1 ? 'Aniversariantes' : 'Aniversariante'} de hoje</span>
         <strong>${bdays.map(b => esc(b.name)).join(' · ')}</strong><small>Parabéns! O Imperador celebra com você.</small></div></div>` : ''}
+      ${reis.length ? `<div class="tvs-bday tvs-rei">${I('crown', 30)}<div><span class="tvm-kicker">${reis.length > 1 ? 'Camarote Real' : TITULO[reis[0].title] || TITULO.rei}</span>
+        <strong>${reis.map(b => esc(b.name)).join(' · ')}</strong><small>${reis.length > 1 ? 'O Imperador brinda com vocês.' : esc(reis[0].drink)}</small></div></div>` : ''}
       <div class="tvm-next">
         <h3>A seguir ${music.queue.length ? `<small>${music.queue.length}</small>` : ''}</h3>
         ${music.queue.length ? `<ol>${music.queue.slice(0, 7).map((x, i) => `<li>
@@ -398,23 +400,30 @@
     pintarFesta();
   }
 
-  // Aniversário: tela de festa com confete e balões (1 minuto), com um toque de sino
+  // Homenagens em tela cheia (aniversário e rei do camarote), pelos minutos escolhidos no painel
+  const TITULO = { rei: 'Rei do Camarote', rainha: 'Rainha do Camarote', grupo: 'Camarote Real' };
+  const rnd = (a, b) => (a + Math.random() * (b - a)).toFixed(1);
+  function confetes(cores) {
+    let h = '';
+    for (let i = 0; i < (MODERNO ? 90 : 26); i++) h += `<i style="left:${rnd(0, 100)}%;background:${cores[i % cores.length]};width:${rnd(6, 13)}px;height:${rnd(10, 22)}px;animation-duration:${rnd(4.5, 9)}s;animation-delay:-${rnd(0, 9)}s"></i>`;
+    return `<div class="tvb-confetti">${h}</div>`;
+  }
   let bdayKey = '';
   function pintarFesta() {
-    const party = (salon.birthdays || []).filter(b => b.party).pop();
+    // Se houver duas ao mesmo tempo, vale a enviada por último; quando ela acaba, a outra volta
+    const party = (salon.birthdays || []).concat(salon.kings || []).filter(b => b.party).sort((a, b) => (a.at < b.at ? -1 : 1)).pop();
     const key = party ? party.id + '|' + party.at : '';
     if (key === bdayKey) return;            // não reinicia a animação a cada atualização
     bdayKey = key;
     if (!party) { $('tvsBday').innerHTML = ''; return; }
+    if (party.drink) { festaRei(party); return; }
     const cores = ['#c9a24e', '#f3d27a', '#e8486b', '#4fc3f7', '#9be15d', '#b388ff', '#ffffff', '#ff9f43'];
-    const rnd = (a, b) => (a + Math.random() * (b - a)).toFixed(1);
-    const nc = MODERNO ? 90 : 26, nb = MODERNO ? 9 : 5;
-    let confete = '', baloes = '';
-    for (let i = 0; i < nc; i++) confete += `<i style="left:${rnd(0, 100)}%;background:${cores[i % 8]};width:${rnd(6, 13)}px;height:${rnd(10, 22)}px;animation-duration:${rnd(4.5, 9)}s;animation-delay:-${rnd(0, 9)}s"></i>`;
+    const nb = MODERNO ? 9 : 5;
+    let baloes = '';
     for (let i = 0; i < nb; i++) baloes += `<b style="left:${(i * 100 / nb + Math.random() * 6).toFixed(1)}%;background-color:${cores[(i * 3) % 8]};animation-duration:${rnd(9, 15)}s;animation-delay:-${rnd(0, 12)}s"></b>`;
     $('tvsBday').innerHTML = `<div class="tvs-over tvb-party">
       <div class="tvb-balloons">${baloes}</div>
-      <div class="tvb-confetti">${confete}</div>
+      ${confetes(cores)}
       <div class="tvs-centro"><div class="tvb-box">
         <span class="tvb-cake">${I('cake', 110)}</span>
         <span class="tvb-kicker">Hoje é dia de festa no Imperador</span>
@@ -423,18 +432,38 @@
         ${party.table ? `<p class="tvb-table">${esc(party.table)}</p>` : ''}
         <p class="tvb-msg">${party.message ? esc(party.message) : 'Muitas felicidades! Hoje a casa brinda com você.'}</p>
       </div></div></div>`;
-    sininho();
+    // primeira frase do "Parabéns a você" em sininhos (melodia de domínio público)
+    sininho([[392, 0, .3], [392, .35, .15], [440, .5, .5], [392, 1, .5], [523, 1.5, .5], [494, 2, .9]]);
+  }
+  function festaRei(r) {
+    const grupo = r.title === 'grupo';
+    $('tvsBday').innerHTML = `<div class="tvs-over tvb-party tvr">
+      <div class="tvr-raios"></div>
+      ${confetes(['#c9a24e', '#f3d27a', '#fff3c4', '#a87f2f'])}
+      <div class="tvs-centro"><div class="tvr-box${r.image ? '' : ' sem-foto'}">
+        ${r.image ? `<div class="tvr-foto${r.image.indexOf('/img/') === 0 ? ' recorte' : ''}"><img id="tvrFoto" src="${esc(r.image)}" alt=""></div>` : ''}
+        <div class="tvr-texto">
+          <span class="tvr-coroa">${I('crown', 120)}</span>
+          <h2>${TITULO[r.title] || TITULO.rei}</h2>
+          <strong class="tvb-name${r.name.length > 10 ? ' longo' : ''}">${esc(r.name)}</strong>
+          ${r.table ? `<p class="tvr-mesa">${esc(r.table)}</p>` : ''}
+          <p class="tvr-bebida"><small>${grupo ? 'escolheram' : 'escolheu'}</small>${esc(r.drink)}</p>
+          <p class="tvb-msg">${r.message ? esc(r.message) : `Bom gosto é para poucos. O Imperador brinda com ${grupo ? 'vocês' : 'você'}!`}</p>
+        </div>
+      </div></div></div>`;
+    const foto = $('tvrFoto');
+    if (foto) foto.onerror = () => { const c = foto.parentNode; c.parentNode.className += ' sem-foto'; c.parentNode.removeChild(c); };
+    sininho([[392, 0, .18], [392, .2, .18], [392, .4, .18], [523, .6, .7], [392, 1.3, .3], [523, 1.6, .3], [659, 1.9, .3], [784, 2.2, 1.2]]);   // fanfarra
   }
   let audio = null;
-  function sininho() {
+  function sininho(notas) {
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       const ctx = audio || (audio = new AC());
       if (ctx.state === 'suspended') ctx.resume();
-      // primeira frase do "Parabéns a você" em sininhos (melodia de domínio público)
       const t0 = ctx.currentTime + 0.05;
-      [[392, 0, .3], [392, .35, .15], [440, .5, .5], [392, 1, .5], [523, 1.5, .5], [494, 2, .9]].forEach(n => {
+      notas.forEach(n => {
         const o = ctx.createOscillator(), g = ctx.createGain(), t = t0 + n[1];
         o.type = 'triangle'; o.frequency.value = n[0] * 2;
         g.gain.setValueAtTime(0.0001, t);

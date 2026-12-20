@@ -167,6 +167,8 @@ def garantir_erp(estado: Dict) -> bool:
         alterou = True
     if _migrar_categorias_visiveis(estado):
         alterou = True
+    if _migrar_royal_salute(estado):
+        alterou = True
     if _migrar_cardapio_dez26(estado):
         alterou = True
     if isinstance(estado.get("tv"), dict) and not (estado["tv"].get("salonKey") and estado["tv"].get("salonShort")):
@@ -272,6 +274,26 @@ def _migrar_cardapio_dez26(estado: Dict) -> bool:
     s = estado.setdefault("settings", {})
     s["bannerAnnouncement"] = _re_ids.sub(r"Double Rosh\s*(&|e)\s*", "", str(s.get("bannerAnnouncement") or ""), flags=_re_ids.I)
     estado["socialPosts"] = [x for x in estado.get("socialPosts") or [] if x.get("linkedItemId") != "item-rosh-imperial-double"]
+    return True
+
+
+def _migrar_royal_salute(estado: Dict) -> bool:
+    """Uma vez: põe a garrafa de Royal Salute 21 anos no cardápio. Depois vale o que for mudado no painel."""
+    feitas = estado["erp"].setdefault("migracoes", [])
+    if "royal-salute" in feitas:
+        return False
+    feitas.append("royal-salute")
+    itens = estado.setdefault("menuItems", [])
+    if not any(str(i.get("id") or "").startswith("imp-") for i in itens):
+        return True
+    item = next((i for i in itens if "royal salute" in str(i.get("name") or "").lower()), None)
+    if not item:
+        item = {"id": "imp-garrafa-royal-salute", "name": "Garrafa Royal Salute 21 Anos", "badge": "Especial", "categoryId": "combos",
+                "description": "Whisky Chivas Royal Salute 21 anos, garrafa de 700 ml.", "targetMarkup": 100,
+                "image": f"/cardapio/imp-garrafa-royal-salute.jpg?v={FOTOS_CARDAPIO_VERSAO}"}
+        itens.append(item)
+    item.update({"price": 1200.0, "available": True})
+    _mostrar_categoria(estado, item.get("categoryId"))
     return True
 
 
@@ -1430,32 +1452,69 @@ def acao_tv_chamar(estado: Dict, p: Dict, user: Dict) -> str:
     return f"{nome} chamado(a) na TV para {local}."
 
 
-def acao_tv_aniversario(estado: Dict, p: Dict, user: Dict) -> str:
-    """Aniversariante na TV: tela de festa por 1 minuto e o nome fica na lateral pelo tempo escolhido."""
+def _homenagem(estado: Dict, p: Dict, chave: str, quem: str, novo: Callable) -> str:
+    """Aniversariante e rei do camarote: tela cheia por alguns minutos e depois o nome na lateral da TV.
+    op = add | replay (tela cheia de novo) | del (tira da TV)."""
+    from datetime import timedelta
     tv = estado.setdefault("tv", {})
     agora = datetime.now()
-    lista = [b for b in (tv.get("birthdays") or []) if isinstance(b, dict) and str(b.get("until") or "") > agora.isoformat(timespec="seconds")]
+    fim = lambda **t: (agora + timedelta(**t)).isoformat(timespec="seconds")  # noqa: E731
+    lista = tv[chave] = [b for b in (tv.get(chave) or []) if isinstance(b, dict) and str(b.get("until") or "") > fim()]
     op = p.get("op") or "add"
     if op in ("replay", "del"):
         alvo = next((b for b in lista if b.get("id") == p.get("id")), None)
         if not alvo:
-            tv["birthdays"] = lista
-            raise ErroNegocio("Esse aniversário já saiu da TV.")
+            raise ErroNegocio("Essa homenagem já saiu da TV.")
         if op == "del":
-            tv["birthdays"] = [b for b in lista if b is not alvo]
-            return f"Aniversário de {alvo['name']} tirado da TV."
+            tv[chave] = [b for b in lista if b is not alvo]
+            return f"{alvo['name']}: homenagem tirada da TV."
         alvo["at"] = _agora()
-        tv["birthdays"] = lista
-        return f"Festa de {alvo['name']} na TV de novo!"
+        alvo["until"] = max(alvo["until"], fim(minutes=alvo.get("minutes") or 1))
+        return f"{alvo['name']} na TV de novo!"
     nome = _txt(p.get("name"), 40)
     if len(nome) < 2:
-        raise ErroNegocio("Informe o nome do(a) aniversariante.")
-    horas = max(1, min(8, int(_num(p.get("hours")) or 3)))
-    from datetime import timedelta
-    b = {"id": _id("ANIV"), "name": nome, "table": _txt(p.get("table"), 30), "message": _txt(p.get("message"), 120),
-         "at": _agora(), "until": (agora + timedelta(hours=horas)).isoformat(timespec="seconds"), "by": user["name"]}
-    tv["birthdays"] = (lista + [b])[-6:]
-    return f"Parabéns para {nome} na TV! 🎉"
+        raise ErroNegocio(f"Informe o nome {quem}.")
+    minutos = max(1, min(10, int(_num(p.get("minutes")) or 1)))
+    b = {"id": _id("HOM"), "name": nome, "table": _txt(p.get("table"), 30), "message": _txt(p.get("message"), 120),
+         "minutes": minutos, "at": _agora(), **novo()}
+    horas = max(0, min(8, int(_num(p.get("hours")))))
+    b["until"] = fim(hours=horas, minutes=minutos)
+    tv[chave] = (lista + [b])[-6:]
+    return ""
+
+
+def acao_tv_aniversario(estado: Dict, p: Dict, user: Dict) -> str:
+    """Aniversariante na TV: tela de festa pelos minutos escolhidos e o nome na lateral por algumas horas."""
+    p = {**p, "hours": p.get("hours") or 3}
+    return _homenagem(estado, p, "birthdays", "do(a) aniversariante", lambda: {"by": user["name"]}) \
+        or f"Parabéns para {_txt(p.get('name'), 40)} na TV! 🎉"
+
+
+TITULOS_REI = {"rei": "Rei do Camarote", "rainha": "Rainha do Camarote", "grupo": "Camarote Real"}
+ROYAL = {"drink": "Royal Salute 21 Anos", "image": "/img/royal-salute-21.webp"}
+
+
+def acao_tv_rei(estado: Dict, p: Dict, user: Dict) -> str:
+    """Mimo para quem comprou uma bebida especial. item = "royal", o id de um item do cardápio ou "" (drink + image)."""
+    def novo() -> Dict:
+        item = _txt(p.get("item"), 80)
+        if item == "royal":
+            bebida = ROYAL
+        elif item:
+            i = next((x for x in estado.get("menuItems") or [] if x.get("id") == item), None)
+            if not i:
+                raise ErroNegocio("Essa bebida não está mais no cardápio. Escolha outra.")
+            foto = str(i.get("image") or "")
+            bebida = {"drink": _txt(i.get("name"), 60), "image": foto if _re_ids.match(r"^(/|https://)", foto) and len(foto) < 500 else ""}
+        else:
+            foto = _txt(p.get("image"), 500)
+            if foto and not _re_ids.match(r"^/uploads/[A-Za-z0-9_.-]+$", foto):
+                raise ErroNegocio("Foto inválida. Envie de novo.")
+            bebida = {"drink": _txt(p.get("drink"), 60), "image": foto}
+            if not bebida["drink"]:
+                raise ErroNegocio("Escreva o nome da bebida.")
+        return {**bebida, "title": p.get("title") if p.get("title") in TITULOS_REI else "rei", "by": user["name"]}
+    return _homenagem(estado, p, "kings", "do cliente", novo) or f"{_txt(p.get('name'), 40)} é destaque na TV! 👑"
 
 
 # ---------------------------------------------------------------------------
@@ -1738,6 +1797,7 @@ ACOES: Dict[str, Tuple[str, str, Callable]] = {
     "tv_propaganda": ("tv", "edit", acao_tv_propaganda),
     "tv_conectar": ("tv", "use", musica.acao_parear),
     "tv_aniversario": ("tv", "use", acao_tv_aniversario),
+    "tv_rei": ("tv", "use", acao_tv_rei),
     "musica_proxima": ("tv", "view", musica.acao_proxima),
     "musica_remover": ("tv", "use", musica.acao_remover),
     "musica_limpar": ("tv", "use", musica.acao_limpar),

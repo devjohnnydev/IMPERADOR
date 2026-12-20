@@ -205,10 +205,12 @@ const ImperadorAdmin = (() => {
   // manter = não perde o que a pessoa digitou e ainda não salvou nos outros campos
   function rerender(manter) {
     if (A().getUi().viewMode !== 'admin') return;
-    const campos = !manter ? [] : [...document.querySelectorAll('input[id],textarea[id]')]
-      .filter(e => !/checkbox|radio|file|hidden/.test(e.type) && !e.closest('#modalContainer') && e.value !== e.defaultValue).map(e => [e.id, e.value]);
+    const padrao = (e) => e.options ? ([...e.options].find(o => o.defaultSelected) || e.options[0] || {}).value : e.defaultValue;
+    const campos = !manter ? [] : [...document.querySelectorAll('input[id],textarea[id],select[id]')]
+      .filter(e => !/checkbox|radio|file|hidden/.test(e.type) && !e.closest('#modalContainer') && e.value !== padrao(e)).map(e => [e.id, e.value]);
     ImperadorApp.setAdminTab(A().getUi().adminTab);
-    campos.forEach(([id, v]) => { const e = document.getElementById(id); if (e) e.value = v; });
+    campos.forEach(([id, v]) => { const e = document.getElementById(id); if (e && (!e.options || [...e.options].some(o => o.value === v))) e.value = v; });
+    reiBebida();
   }
 
   // --------------------------------------------------------------------------
@@ -630,6 +632,7 @@ const ImperadorAdmin = (() => {
           ${call ? `<div class="adm-note">${I('info', 16)} <span style="flex:1">Última chamada: <strong>${esc(call.name)}</strong> → ${esc(call.place)} às ${String(call.at).slice(11, 16)} (por ${esc(call.by)}).</span>
             <button class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ImperadorAdmin.act('tv_chamar',{name:${jsq(call.name)},place:${jsq(call.place)},message:${jsq(call.message || '')}},{close:false})">${I('refresh', 14)} Repetir</button></div>` : ''}
         </div>` : ''}
+        ${use ? tvReiCard(tv) : ''}
         ${use ? tvBirthdayCard(tv) : ''}
         <div class="adm-card"><div class="adm-card-head"><h3>${I('sparkles', 18)} Promoções na TV</h3></div>
           <p class="adm-muted-p">Os textos ativos aparecem na lateral da TV, um de cada vez.</p>
@@ -874,27 +877,89 @@ const ImperadorAdmin = (() => {
       await act('tv_propaganda', { op: 'add', image }, { close: false });
     } catch (e) { A().showToast('❌ ' + esc(e.message || 'Não foi possível enviar a imagem.'), 'danger'); }
   }
+  // Homenagens na TV (aniversário e rei do camarote): o que os dois quadros têm em comum
+  const minutosTela = (id, padrao) => `<label class="adm-field"><span>Tela cheia por</span><select id="${id}" class="adm-select">${[1, 2, 3, 5, 10].map(m => `<option value="${m}" ${m === padrao ? 'selected' : ''}>${m} minuto${m > 1 ? 's' : ''}</option>`).join('')}</select></label>`;
+  function naTvAgora(lista, acao, icone, extra) {
+    const agora = new Date();
+    const nowIso = new Date(agora - agora.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
+    const ativos = (lista || []).filter(b => String(b.until || '') > nowIso);
+    return ativos.length ? `<div class="adm-section-title"><h4>Na TV agora</h4></div><ul class="adm-bday-list">${ativos.map(b => `<li>
+        <span>${I(icone, 16)}</span><div><strong>${esc(b.name)}</strong><small>${b.table ? esc(b.table) + ' · ' : ''}${extra ? esc(b[extra] || '') + ' · ' : ''}até ${String(b.until).slice(11, 16)} · por ${esc(b.by || '')}</small></div>
+        <button class="adm-btn adm-btn-ghost adm-btn-sm" title="Mostrar em tela cheia de novo, por ${b.minutes || 1} min" onclick="ImperadorAdmin.act('${acao}',{op:'replay',id:${jsq(b.id)}},{close:false,keep:true})">${I('refresh', 14)} De novo</button>
+        <button class="adm-btn adm-btn-ghost adm-btn-sm" title="Tirar da TV agora" onclick="ImperadorAdmin.act('${acao}',{op:'del',id:${jsq(b.id)}},{close:false,keep:true})">${I('trash', 14)} Tirar</button></li>`).join('')}</ul>` : '';
+  }
+  // Rei do camarote: mimo para quem comprou uma bebida especial
+  const ROYAL_FOTO = '/img/royal-salute-21.webp';
+  let reiFoto = '';
+  function tvReiCard(tv) {
+    const itens = (S().menuItems || []).filter(i => i.name && i.available !== false && i.id !== 'imp-garrafa-royal-salute');
+    const grupos = (S().categories || []).map(c => [c.name, itens.filter(i => i.categoryId === c.id)]).filter(g => g[1].length);
+    return `<div class="adm-card adm-bday-card" id="reiCard"><div class="adm-card-head"><h3>${I('crown', 18)} Rei do Camarote na TV</h3></div>
+      <p class="adm-muted-p">O cliente comprou uma bebida especial? Mostre o nome, a mesa e a garrafa dele em tela cheia, com coroa e chuva dourada.</p>
+      <div class="adm-form">
+        <label class="adm-field"><span>Nome do cliente</span><input id="reiNome" maxlength="40" placeholder="Ex.: Ricardo" onkeydown="if(event.key==='Enter'){event.preventDefault();ImperadorAdmin.tvRei()}" /></label>
+        <div class="adm-form-row">
+          <label class="adm-field"><span>Mesa (opcional)</span><input id="reiMesa" maxlength="30" placeholder="Ex.: Mesa 7 ou Camarote 2" /></label>
+          <label class="adm-field"><span>Título</span><select id="reiTitulo" class="adm-select"><option value="rei">Rei do Camarote</option><option value="rainha">Rainha do Camarote</option><option value="grupo">Camarote Real (grupo)</option></select></label>
+        </div>
+        <div class="adm-rei-bebida"><img id="reiPrev" alt="" hidden />
+          <label class="adm-field"><span>Bebida que ele comprou</span><select id="reiBebida" class="adm-select" onchange="ImperadorAdmin.reiBebida()">
+            <option value="royal">Royal Salute 21 Anos</option><option value="">Outra bebida (escrever o nome)…</option>
+            ${grupos.map(g => `<optgroup label="${esc(g[0])}">${g[1].map(i => `<option value="${esc(i.id)}">${esc(i.name)}</option>`).join('')}</optgroup>`).join('')}</select></label></div>
+        <div id="reiOutra" hidden>
+          <label class="adm-field"><span>Nome da bebida</span><input id="reiNomeBebida" maxlength="60" placeholder="Ex.: Blue Label 750 ml" /></label>
+          <button class="adm-btn adm-btn-ghost" style="margin-top:8px" onclick="ImperadorAdmin.reiEnviarFoto()">${I('camera', 16)} Colocar foto da garrafa</button></div>
+        <div class="adm-form-row">
+          ${minutosTela('reiMin', 2)}
+          <label class="adm-field"><span>Depois, nome na lateral por</span><select id="reiHoras" class="adm-select"><option value="0">não mostrar</option>${[1, 2, 3, 4].map(h => `<option value="${h}" ${h === 1 ? 'selected' : ''}>${h} hora${h > 1 ? 's' : ''}</option>`).join('')}</select></label>
+        </div>
+        <label class="adm-field"><span>Mensagem (opcional)</span><input id="reiMsg" maxlength="120" placeholder="Ex.: Bom gosto é para poucos. O Imperador brinda com você!" /></label>
+        <button class="adm-btn adm-btn-primary adm-btn-block" onclick="ImperadorAdmin.tvRei()">${I('crown', 16)} Mostrar na TV</button>
+      </div>
+      ${naTvAgora(tv.kings, 'tv_rei', 'crown', 'drink')}
+    </div>`;
+  }
+  // Mostra a foto da bebida escolhida e, em "Outra bebida", os campos para escrever
+  function reiBebida() {
+    const sel = document.getElementById('reiBebida');
+    if (!sel) return;
+    const item = (S().menuItems || []).find(i => i.id === sel.value);
+    const foto = sel.value === 'royal' ? ROYAL_FOTO : item ? item.image || '' : reiFoto;
+    const img = document.getElementById('reiPrev');
+    img.hidden = !foto;
+    if (foto) img.src = foto;
+    document.getElementById('reiOutra').hidden = !!sel.value;
+  }
+  async function reiEnviarFoto() {
+    const files = await ImperadorHome.pickFiles(false);
+    if (!files.length) return;
+    A().showToast('⏳ Enviando a foto...');
+    try { reiFoto = await ImperadorHome.uploadImageFile(files[0], true); reiBebida(); A().showToast('Foto pronta.', 'emerald'); }
+    catch (e) { A().showToast('❌ ' + esc(e.message || 'Não foi possível enviar a foto.'), 'danger'); }
+  }
+  async function tvRei() {
+    const name = val('reiNome').trim(), item = val('reiBebida');
+    if (name.length < 2) { A().showToast('Informe o nome do cliente.', 'danger'); return; }
+    if (!item && !val('reiNomeBebida').trim()) { A().showToast('Escreva o nome da bebida.', 'danger'); return; }
+    const ok = await act('tv_rei', { name, table: val('reiMesa'), title: val('reiTitulo'), item, drink: val('reiNomeBebida'), image: item ? '' : reiFoto,
+      minutes: +val('reiMin'), hours: +val('reiHoras'), message: val('reiMsg') }, { close: false });
+    if (ok) { reiFoto = ''; reiBebida(); }
+  }
   // Aniversariante na TV
   function tvBirthdayCard(tv) {
-    const agora = new Date();
-    const pad = (n) => String(n).padStart(2, '0');
-    const nowIso = `${agora.getFullYear()}-${pad(agora.getMonth() + 1)}-${pad(agora.getDate())}T${pad(agora.getHours())}:${pad(agora.getMinutes())}:${pad(agora.getSeconds())}`;
-    const ativos = (tv.birthdays || []).filter(b => String(b.until || '') > nowIso);
     return `<div class="adm-card adm-bday-card"><div class="adm-card-head"><h3>${I('gift', 18)} Aniversário na TV</h3></div>
-      <p class="adm-muted-p">A TV mostra uma tela de festa com confete por 1 minuto. Depois o nome fica na lateral da TV pelo tempo escolhido.</p>
+      <p class="adm-muted-p">A TV mostra uma tela de festa com confete pelos minutos que você escolher. Depois o nome fica na lateral da TV.</p>
       <div class="adm-form">
         <label class="adm-field"><span>Nome do(a) aniversariante</span><input id="bdName" maxlength="40" placeholder="Ex.: Juliana" onkeydown="if(event.key==='Enter'){event.preventDefault();ImperadorAdmin.tvBirthday()}" /></label>
         <div class="adm-form-row">
           <label class="adm-field"><span>Mesa (opcional)</span><input id="bdTable" maxlength="30" placeholder="Ex.: Mesa 7" /></label>
-          <label class="adm-field"><span>Fica na TV por</span><select id="bdHours" class="adm-select">${[1, 2, 3, 4, 6].map(h => `<option value="${h}" ${h === 3 ? 'selected' : ''}>${h} hora${h > 1 ? 's' : ''}</option>`).join('')}</select></label>
+          ${minutosTela('bdMin', 1)}
+          <label class="adm-field"><span>Depois, nome na lateral por</span><select id="bdHours" class="adm-select">${[1, 2, 3, 4, 6].map(h => `<option value="${h}" ${h === 3 ? 'selected' : ''}>${h} hora${h > 1 ? 's' : ''}</option>`).join('')}</select></label>
         </div>
         <label class="adm-field"><span>Mensagem (opcional)</span><input id="bdMsg" maxlength="120" placeholder="Ex.: Muitas felicidades! Hoje a casa brinda com você." /></label>
         <button class="adm-btn adm-btn-primary adm-btn-block" onclick="ImperadorAdmin.tvBirthday()">${I('gift', 16)} Mostrar na TV</button>
       </div>
-      ${ativos.length ? `<div class="adm-section-title"><h4>Na TV agora</h4></div><ul class="adm-bday-list">${ativos.map(b => `<li>
-        <span>${I('gift', 16)}</span><div><strong>${esc(b.name)}</strong><small>${b.table ? esc(b.table) + ' · ' : ''}até ${String(b.until).slice(11, 16)} · por ${esc(b.by || '')}</small></div>
-        <button class="adm-btn adm-btn-ghost adm-btn-sm" title="Mostrar a festa de novo na TV" onclick="ImperadorAdmin.act('tv_aniversario',{op:'replay',id:${jsq(b.id)}},{close:false})">${I('refresh', 14)} Festa de novo</button>
-        <button class="adm-btn adm-btn-ghost adm-btn-sm" title="Tirar da TV" onclick="ImperadorAdmin.act('tv_aniversario',{op:'del',id:${jsq(b.id)}},{close:false})">${I('trash', 14)}</button></li>`).join('')}</ul>` : ''}
+      ${naTvAgora(tv.birthdays, 'tv_aniversario', 'gift')}
     </div>`;
   }
   function tvConectar() {
@@ -905,7 +970,7 @@ const ImperadorAdmin = (() => {
   function tvBirthday() {
     const name = val('bdName').trim();
     if (name.length < 2) { A().showToast('Informe o nome do(a) aniversariante.', 'danger'); return; }
-    act('tv_aniversario', { name, table: val('bdTable'), message: val('bdMsg'), hours: +val('bdHours') || 3 }, { close: false });
+    act('tv_aniversario', { name, table: val('bdTable'), message: val('bdMsg'), minutes: +val('bdMin') || 1, hours: +val('bdHours') || 3 }, { close: false });
   }
   function tvCall() {
     const name = val('tvName').trim();
@@ -3416,7 +3481,7 @@ Corona 24x600ml 3 un x 235,00 = 705,00
     openPdv, pdvFilter, pdvAdd, pdvQty, pdvSet, pdvFinish, viewOrder, cancelOrder, openPay,
     sellerDetail, openExpense, openEmployee, saveEmployee,
     openUser, userRole, userPerm, saveUser, deleteUser,
-    tvPromoAdd, tvPromoToggle, tvPromoDel, tvCall, tvBirthday, tvConectar, tvAdsTexto, tvAdsImagem, bebidaNova, bebidaPreco, bebidaExcluir, openSellItem, siPreview,
+    tvPromoAdd, tvPromoToggle, tvPromoDel, tvCall, tvBirthday, tvRei, reiBebida, reiEnviarFoto, tvConectar, tvAdsTexto, tvAdsImagem, bebidaNova, bebidaPreco, bebidaExcluir, openSellItem, siPreview,
     invSet, invSave, invFinish, invCsv, invPrint, reportCsv,
     chatOpen, chatSend, chatClose, readNote, readNoteText, noteTextToggle, noteManual, openNoteFile, safetyApplyAll, musAdmSearch, musAdmAdd, musGeoHere,
     folhaPagar, folhaEstornar, folhaVale, folhaValeExcluir, despesaPagar, despesaEstornar, caixaSangria, caixaFechar, caixaFecharOk, caixaDetalhe, reopenPay, radioVal, themeToggle,

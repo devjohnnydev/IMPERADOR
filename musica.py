@@ -921,7 +921,8 @@ def tv_salao(estado: Dict) -> Dict:
         "instagram": s.get("instagram") or "",
         "promos": [x.get("text") for x in (tv.get("promos") or []) if x.get("active") is not False and x.get("text")][:10],
         "call": call,
-        "birthdays": _aniversarios(tv),
+        "birthdays": _homenagens(tv, "birthdays"),
+        "kings": _homenagens(tv, "kings"),
         "music": publico(estado),
         "prices": _precos(estado) if tv.get("showPrices", True) is not False else [],
         "ads": _propagandas(estado, tv),
@@ -966,11 +967,11 @@ def _propagandas(estado: Dict, tv: Dict) -> Dict:
             "menu": _precos(estado) if ads.get("menu", True) is not False else []}
 
 
-def _aniversarios(tv: Dict) -> List[Dict]:
-    """Aniversariantes ainda no ar; "party" = foi enviado agora há pouco (tela de festa na TV)."""
+def _homenagens(tv: Dict, chave: str) -> List[Dict]:
+    """Aniversariantes ou reis do camarote ainda no ar; "party" = está nos minutos de tela cheia."""
     agora = datetime.now()
     saida = []
-    for b in tv.get("birthdays") or []:
+    for b in tv.get(chave) or []:
         if not isinstance(b, dict) or str(b.get("until") or "") <= agora.isoformat(timespec="seconds"):
             continue
         try:
@@ -978,7 +979,8 @@ def _aniversarios(tv: Dict) -> List[Dict]:
         except ValueError:
             idade = 999
         saida.append({"id": b.get("id"), "name": b.get("name"), "table": b.get("table") or "",
-                      "message": b.get("message") or "", "at": b.get("at"), "party": -120 < idade < 60})
+                      "message": b.get("message") or "", "at": b.get("at"), "party": -120 < idade < 60 * (b.get("minutes") or 1),
+                      **{k: b[k] for k in ("title", "drink", "image") if k in b}})
     return saida[-6:]
 
 

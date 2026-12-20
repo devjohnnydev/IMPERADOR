@@ -54,7 +54,7 @@ def _valido(o: Dict) -> bool:
 # Registro de atividades
 # ---------------------------------------------------------------------------
 ROTULOS = {
-    "tv_aniversario": "Aniversário na TV", "tv_conectar": "Conectou uma TV do salão",
+    "tv_aniversario": "Aniversário na TV", "tv_rei": "Rei do Camarote na TV", "tv_conectar": "Conectou uma TV do salão",
     "nota_salvar": "Lançou/alterou nota de entrada", "nota_excluir": "Excluiu nota de entrada",
     "nota_analisar": "Analisou nota de entrada", "produto_salvar": "Salvou produto do estoque",
     "produto_excluir": "Excluiu produto do estoque", "estoque_transferir": "Transferiu estoque",
