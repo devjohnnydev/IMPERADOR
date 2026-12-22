@@ -187,8 +187,7 @@
 .moderno .is-full .tvs-side { background: rgba(10,9,8,.9); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); transition: transform .45s cubic-bezier(.2,.8,.2,1); }
 .moderno .is-full.peek .tvs-side { box-shadow: -24px 0 60px rgba(0,0,0,.55); }
 .moderno .tvs-tk-track { -webkit-mask-image: linear-gradient(90deg, transparent, #000 3%, #000 97%, transparent); mask-image: linear-gradient(90deg, transparent, #000 3%, #000 97%, transparent); }
-.moderno .tvs-bday { background: linear-gradient(135deg, rgba(201,162,78,.2), rgba(232,72,107,.12)); animation: tvbGlow 2.6s ease-in-out infinite; }
-@keyframes tvbGlow { 50% { box-shadow: 0 0 2.2vw rgba(201,162,78,.35); } }
+.moderno .tvs-bday { background: linear-gradient(135deg, rgba(201,162,78,.2), rgba(232,72,107,.12)); box-shadow: 0 0 1.6vw rgba(201,162,78,.25); }
 .moderno .tvb-party { background: radial-gradient(ellipse at center, rgba(60,32,70,.82) 0%, rgba(8,6,12,.94) 70%); animation: tvbIn .7s ease-out both; }
 @keyframes tvbIn { from { opacity: 0; } to { opacity: 1; } }
 .moderno .tvb-box { animation: tvbPop 1s cubic-bezier(.2,1.4,.4,1) .2s both; }
@@ -225,6 +224,10 @@
   .tvr .tvb-msg { max-width: 88vw; }
   .tvs-bar button { font-size: 15px; padding: 8px 12px; min-height: 44px; }
 }
+/* Música continuando: a homenagem não tem nada se mexendo depois da entrada (vídeo não trava em TV fraca) */
+.leve .tvb-confetti i, .leve .tvb-balloons b, .moderno .leve .tvr-raios, .moderno .leve .tvr-coroa, .moderno .leve .tvb-cake, .moderno .leve .tvb-name { -webkit-animation: none; animation: none; }
+.moderno .leve .tvr-foto.recorte img, .moderno .leve .tvr-coroa, .moderno .leve .tvb-cake { -webkit-filter: none; filter: none; }
+
 @media (prefers-reduced-motion: reduce) {
   .tvb-confetti, .tvb-balloons { display: none; }
   .moderno .tvb-name, .moderno .tvb-cake, .moderno .tvs-bday, .moderno .tvr-raios, .moderno .tvr-coroa { animation: none; }

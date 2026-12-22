@@ -429,9 +429,13 @@
   const TITULO = { rei: 'Rei do Camarote', rainha: 'Rainha do Camarote', grupo: 'Camarote Real' };
   const titulo = (t) => TITULO[t] || (t ? esc(t) : TITULO.rei);    // ou o título escrito no painel (ex.: "O Bigode")
   const rnd = (a, b) => (a + Math.random() * (b - a)).toFixed(1);
-  function confetes(cores) {
+  // leve = a música continua: confete parado (só enfeite). Animação contínua por cima do clipe trava o vídeo em TV fraca.
+  function confetes(cores, leve) {
     let h = '';
-    for (let i = 0; i < (MODERNO ? 90 : 26); i++) h += `<i style="left:${rnd(0, 100)}%;background:${cores[i % cores.length]};width:${rnd(6, 13)}px;height:${rnd(10, 22)}px;animation-duration:${rnd(4.5, 9)}s;animation-delay:-${rnd(0, 9)}s"></i>`;
+    for (let i = 0; i < (leve ? 36 : MODERNO ? 90 : 26); i++) {
+      h += leve ? `<i style="left:${rnd(0, 100)}%;top:${rnd(0, 96)}%;background:${cores[i % cores.length]};width:${rnd(6, 13)}px;height:${rnd(10, 22)}px;-webkit-transform:rotate(${rnd(0, 180)}deg);transform:rotate(${rnd(0, 180)}deg)"></i>`
+        : `<i style="left:${rnd(0, 100)}%;background:${cores[i % cores.length]};width:${rnd(6, 13)}px;height:${rnd(10, 22)}px;animation-duration:${rnd(4.5, 9)}s;animation-delay:-${rnd(0, 9)}s"></i>`;
+    }
     return `<div class="tvb-confetti">${h}</div>`;
   }
   let bdayKey = '';
@@ -447,10 +451,11 @@
     const cores = ['#c9a24e', '#f3d27a', '#e8486b', '#4fc3f7', '#9be15d', '#b388ff', '#ffffff', '#ff9f43'];
     const nb = MODERNO ? 9 : 5;
     let baloes = '';
-    for (let i = 0; i < nb; i++) baloes += `<b style="left:${(i * 100 / nb + Math.random() * 6).toFixed(1)}%;background-color:${cores[(i * 3) % 8]};animation-duration:${rnd(9, 15)}s;animation-delay:-${rnd(0, 12)}s"></b>`;
-    $('tvsBday').innerHTML = `<div class="tvs-over tvb-party">
+    const leve = !party.pause;
+    for (let i = 0; i < nb; i++) baloes += `<b style="left:${(i * 100 / nb + Math.random() * 6).toFixed(1)}%;background-color:${cores[(i * 3) % 8]};${leve ? `bottom:auto;top:${rnd(2, 70)}%` : `animation-duration:${rnd(9, 15)}s;animation-delay:-${rnd(0, 12)}s`}"></b>`;
+    $('tvsBday').innerHTML = `<div class="tvs-over tvb-party${leve ? ' leve' : ''}">
       <div class="tvb-balloons">${baloes}</div>
-      ${confetes(cores)}
+      ${confetes(cores, leve)}
       <div class="tvs-centro"><div class="tvb-box">
         <span class="tvb-cake">${I('cake', 110)}</span>
         <span class="tvb-kicker">Hoje é dia de festa no Imperador</span>
@@ -464,9 +469,9 @@
   }
   function festaRei(r) {
     const grupo = r.title === 'grupo';
-    $('tvsBday').innerHTML = `<div class="tvs-over tvb-party tvr">
+    $('tvsBday').innerHTML = `<div class="tvs-over tvb-party tvr${r.pause ? '' : ' leve'}">
       <div class="tvr-raios"></div>
-      ${confetes(['#c9a24e', '#f3d27a', '#fff3c4', '#a87f2f'])}
+      ${confetes(['#c9a24e', '#f3d27a', '#fff3c4', '#a87f2f'], !r.pause)}
       <div class="tvs-centro"><div class="tvr-box${r.image ? '' : ' sem-foto'}">
         ${r.image ? `<div class="tvr-foto${r.image.indexOf('/img/') === 0 ? ' recorte' : ''}"><img id="tvrFoto" src="${esc(r.image)}" alt=""></div>` : ''}
         <div class="tvr-texto">
