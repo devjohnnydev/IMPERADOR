@@ -551,7 +551,7 @@
     $('tvmIdle').hidden = !!now;
     $('tvsName').textContent = salon.brandName || '';
     $('tvsIg').textContent = salon.instagram || '';
-    html('tvsLower', now ? "\n      <span class=\"tvm-kicker\">".concat(now.ritmo ? "Continuando no ritmo".concat(now.ritmo === 'mesmo estilo' ? '' : ': ' + esc(now.ritmo)) : now.house ? 'Seleção da casa' : 'Tocando agora', "</span>\n      <strong>").concat(esc(now.title), "</strong>\n      <span class=\"tvs-by\"><span>").concat(now.house ? 'Peça a sua pelo cardápio da mesa' : "pedida por <b>".concat(esc(now.name), "</b>").concat(now.table ? " \xB7 ".concat(esc(now.table)) : ''), "</span>\n        <span class=\"tvm-likes ").concat(pop(now), "\">").concat(I('heart', 18), " ").concat(now.likes || 0, "</span></span>") : '');
+    html('tvsLower', now ? "\n      <span class=\"tvm-kicker\">".concat(now.curtida ? 'Mais curtidas da noite' : now.ritmo ? "Continuando no ritmo".concat(now.ritmo === 'mesmo estilo' ? '' : ': ' + esc(now.ritmo)) : now.house ? 'Seleção da casa' : 'Tocando agora', "</span>\n      <strong>").concat(esc(now.title), "</strong>\n      <span class=\"tvs-by\"><span>").concat(now.house ? 'Peça a sua pelo cardápio da mesa' : "pedida por <b>".concat(esc(now.name), "</b>").concat(now.table ? " \xB7 ".concat(esc(now.table)) : ''), "</span>\n        <span class=\"tvm-likes ").concat(pop(now), "\">").concat(I('heart', 18), " ").concat(now.likes || 0, "</span></span>") : '');
     $('tvsCapa').hidden = !(semVideo && now);
     if (semVideo && now) html('tvsCapa', "<img src=\"https://i.ytimg.com/vi/".concat(encodeURIComponent(now.videoId), "/hqdefault.jpg\" alt=\"\"><p>O clipe n\xE3o abriu nesta TV. A fila continua normalmente.</p>"));
     var promos = salon.promos || [];
@@ -597,6 +597,7 @@
     var key = party ? party.id + '|' + party.at : '';
     if (key === bdayKey) return;
     bdayKey = key;
+    silenciar(!!(party && party.pause));
     if (!party) {
       $('tvsBday').innerHTML = '';
       return;
@@ -610,7 +611,7 @@
     var baloes = '';
     for (var i = 0; i < nb; i++) baloes += "<b style=\"left:".concat((i * 100 / nb + Math.random() * 6).toFixed(1), "%;background-color:").concat(cores[i * 3 % 8], ";animation-duration:").concat(rnd(9, 15), "s;animation-delay:-").concat(rnd(0, 12), "s\"></b>");
     $('tvsBday').innerHTML = "<div class=\"tvs-over tvb-party\">\n      <div class=\"tvb-balloons\">".concat(baloes, "</div>\n      ").concat(confetes(cores), "\n      <div class=\"tvs-centro\"><div class=\"tvb-box\">\n        <span class=\"tvb-cake\">").concat(I('cake', 110), "</span>\n        <span class=\"tvb-kicker\">Hoje \xE9 dia de festa no Imperador</span>\n        <h2>Feliz anivers\xE1rio</h2>\n        <strong class=\"tvb-name").concat(party.name.length > 14 ? ' longo' : '', "\">").concat(esc(party.name), "</strong>\n        ").concat(party.table ? "<p class=\"tvb-table\">".concat(esc(party.table), "</p>") : '', "\n        <p class=\"tvb-msg\">").concat(party.message ? esc(party.message) : 'Muitas felicidades! Hoje a casa brinda com você.', "</p>\n      </div></div></div>");
-    sininho([[392, 0, .3], [392, .35, .15], [440, .5, .5], [392, 1, .5], [523, 1.5, .5], [494, 2, .9]]);
+    if (party.pause) sininho([[392, 0, .3], [392, .35, .15], [440, .5, .5], [392, 1, .5], [523, 1.5, .5], [494, 2, .9]]);
   }
   function festaRei(r) {
     var grupo = r.title === 'grupo';
@@ -621,7 +622,19 @@
       c.parentNode.className += ' sem-foto';
       c.parentNode.removeChild(c);
     };
-    sininho([[392, 0, .18], [392, .2, .18], [392, .4, .18], [523, .6, .7], [392, 1.3, .3], [523, 1.6, .3], [659, 1.9, .3], [784, 2.2, 1.2]]);
+    if (r.pause) sininho([[392, 0, .18], [392, .2, .18], [392, .4, .18], [523, .6, .7], [392, 1.3, .3], [523, 1.6, .3], [659, 1.9, .3], [784, 2.2, 1.2]]);
+  }
+  var mudoFesta = false;
+  function silenciar(sim) {
+    if (sim === mudoFesta || !playerReady) return;
+    mudoFesta = sim;
+    try {
+      if (sim) player.mute();else if (!needsSound) {
+        player.unMute();
+        player.setVolume(100);
+        if (player.getPlayerState() === 2) player.playVideo();
+      }
+    } catch (e) {}
   }
   var audio = null;
   function sininho(notas) {
@@ -654,9 +667,16 @@
   };
   var propaganda = false,
     adsSig = '',
+    adsUlt = '',
     adsTimer = null,
     adsPag = [],
     adsI = 0;
+  function janelaJunto(ads) {
+    if (ads.mode !== 'junto' || !ads.sinceMs) return false;
+    var s = (Date.now() + clockSkew - ads.sinceMs) / 1000,
+      ciclo = Math.max(2, ads.everyMinutes || 10) * 60;
+    return s >= -5 && (s % ciclo + ciclo) % ciclo < Math.max(10, ads.showSeconds || 30);
+  }
   function paginasPropaganda(ads) {
     var pags = (ads.slides || []).map(function (x) {
       return {
@@ -712,8 +732,8 @@
   }
   function pintarPropaganda() {
     var ads = salon.ads || {};
-    var quer = soPropaganda() || !music.now && !temMusica();
-    var sig = quer ? JSON.stringify(ads) : '';
+    var quer = soPropaganda() || janelaJunto(ads) || !music.now && !temMusica();
+    var sig = quer ? JSON.stringify([ads.slides, ads.menu, ads.seconds, soPropaganda()]) : '';
     if (sig === adsSig) return;
     adsSig = sig;
     clearInterval(adsTimer);
@@ -724,13 +744,22 @@
       $('tvsAds').innerHTML = '';
       return;
     }
-    adsI = 0;
+    if (sig !== adsUlt) {
+      adsUlt = sig;
+      adsI = 0;
+    } else adsI++;
     mostrarPagina();
     if (adsPag.length > 1) adsTimer = setInterval(function () {
       adsI++;
       mostrarPagina();
     }, Math.max(5, ads.seconds || 12) * 1000);
   }
+  setInterval(function () {
+    if (salon && music && salon.ads && salon.ads.mode === 'junto') {
+      pintarPropaganda();
+      pintarPrecos();
+    }
+  }, 1000);
   function pintarPrecos() {
     var el = $('tvsTicker');
     var itens = propaganda ? [] : salon.prices || [];

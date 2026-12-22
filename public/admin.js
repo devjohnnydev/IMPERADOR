@@ -731,6 +731,7 @@ const ImperadorAdmin = (() => {
           <label class="adm-check"><input type="checkbox" id="musOn" onchange="ImperadorAdmin.act('musica_config',{enabled:this.checked},{close:false})" ${on ? 'checked' : ''} /> Clientes podem pedir músicas</label>
           <label class="adm-check"><input type="checkbox" id="musRitmo" onchange="ImperadorAdmin.act('musica_config',{followStyle:this.checked},{close:false})" ${m.followStyle !== false ? 'checked' : ''} /> <span><strong>Continuar no ritmo:</strong> sem pedidos na fila, a TV segue com clipes do mesmo estilo da última música pedida (sertanejo segue sertanejo, funk segue funk)${m.requireApproval ? '. Com a aprovação ligada, só usa músicas que já foram aprovadas' : ''}</span></label>
           <label class="adm-check"><input type="checkbox" id="musAuto" onchange="ImperadorAdmin.act('musica_config',{autoplay:this.checked},{close:false})" ${m.autoplay !== false ? 'checked' : ''} /> <span><strong>Sequência vazia:</strong> tocar as músicas já pedidas pelos clientes até alguém pedir outra</span></label>
+          <label class="adm-check"><input type="checkbox" id="musCurtidas" onchange="ImperadorAdmin.act('musica_config',{replayLiked:this.checked},{close:false})" ${m.replayLiked !== false ? 'checked' : ''} /> <span><strong>Mais curtidas de volta:</strong> quando todos os pedidos forem atendidos, as músicas mais curtidas da noite tocam de novo (uma vez cada, da mais curtida para a menos), antes de seguir no ritmo</span></label>
           <label class="adm-check"><input type="checkbox" id="musAprov" onchange="ImperadorAdmin.act('musica_config',{requireApproval:this.checked},{close:false})" ${m.requireApproval ? 'checked' : ''} /> <span><strong>Aprovar antes de tocar</strong>: os pedidos só entram na fila depois que alguém da equipe aprovar</span></label>
           <div class="adm-form-row">
             <label class="adm-field"><span>Músicas por pessoa na fila</span><input id="musMax" type="number" min="1" max="10" value="${Number(m.maxPerPerson) || 2}" /></label>
@@ -867,15 +868,21 @@ const ImperadorAdmin = (() => {
     const noAr = !ligada ? 'A TV está só com música.'
       : !temArte ? '<b class="bad">Não há nada para mostrar: ligue o cardápio ou coloque uma imagem.</b>'
       : modo === 'sempre' ? `Propaganda no ar, sem música.${fila ? ` ${fila} pedido(s) guardado(s) na fila.` : ''}`
+      : modo === 'junto' ? `A música continua. A propaganda aparece por ${durTxt(ads.showSeconds || 30)} a cada ${ads.everyMinutes || 10} minutos e volta para as músicas.`
       : now || fila ? `Tocando os pedidos. A propaganda entra quando a fila acabar${fila ? ` (${fila} na fila)` : ''}.` : 'Propaganda no ar até alguém pedir música.';
     const op = (id, ic, nome, txt) => `<button class="adm-ads-op ${modo === id ? 'on' : ''}" ${use ? '' : 'disabled'} aria-pressed="${modo === id}" onclick="ImperadorAdmin.act('tv_propaganda_modo',{mode:'${id}'},{close:false,keep:true})">${I(ic, 20)}<span><strong>${nome}</strong><small>${txt}</small></span></button>`;
     return `<div class="adm-card adm-ads"><div class="adm-card-head"><h3>${I('image', 18)} Propaganda na TV</h3><span class="adm-badge ${ligada ? 'ok' : ''}">${ligada ? 'Ligada' : 'Desligada'}</span></div>
-      <label class="adm-ads-liga"><span class="adm-switch"><input type="checkbox" id="adsLiga" ${ligada ? 'checked' : ''} ${use ? '' : 'disabled'} onchange="ImperadorAdmin.act('tv_propaganda_modo',{mode:this.checked?'${ads.last === 'sempre' ? 'sempre' : 'vazia'}':'musica'},{close:false})" /><span></span></span>
+      <label class="adm-ads-liga"><span class="adm-switch"><input type="checkbox" id="adsLiga" ${ligada ? 'checked' : ''} ${use ? '' : 'disabled'} onchange="ImperadorAdmin.act('tv_propaganda_modo',{mode:this.checked?'junto':'musica'},{close:false})" /><span></span></span>
         <span><strong>Ligar a propaganda</strong><small>${noAr}</small></span></label>
       ${ligada ? `<div class="adm-ads-ops">
-        ${op('vazia', 'layers', 'Quando não tem pedido', 'Alguém pediu, toca. Acabou a fila, volta a propaganda')}
-        ${op('sempre', 'image', 'O tempo todo, sem música', 'Os pedidos ficam guardados na fila')}
-      </div>` : ''}
+        ${op('junto', 'sparkles', 'Por cima da música', 'A música continua. A propaganda aparece um pouco e volta para as músicas')}
+        ${op('vazia', 'layers', 'Quando não tem pedido', 'A música para quando a fila acaba e entra a propaganda')}
+        ${op('sempre', 'image', 'O tempo todo, sem música', 'A música para. Os pedidos ficam guardados na fila')}
+      </div>
+      ${modo === 'junto' ? `<div class="adm-form-row">
+        <label class="adm-field"><span>Fica na tela por</span><select id="adsShow" class="adm-select" ${use ? '' : 'disabled'} onchange="ImperadorAdmin.act('tv_propaganda',{op:'config',showSeconds:+this.value},{close:false,keep:true})">${[20, 30, 60, 120].map(s => `<option value="${s}" ${s === (ads.showSeconds || 30) ? 'selected' : ''}>${durTxt(s)}</option>`).join('')}</select></label>
+        <label class="adm-field"><span>Repete a cada</span><select id="adsEvery" class="adm-select" ${use ? '' : 'disabled'} onchange="ImperadorAdmin.act('tv_propaganda',{op:'config',everyMinutes:+this.value},{close:false,keep:true})">${[5, 10, 15, 30, 60].map(m => `<option value="${m}" ${m === (ads.everyMinutes || 10) ? 'selected' : ''}>${m} minutos</option>`).join('')}</select></label>
+      </div>` : ''}` : ''}
       <div id="tvLigadas">${tvLigadas()}</div>
       <div class="adm-section-title"><h4>O que aparece na propaganda</h4></div>
       <label class="adm-check"><input type="checkbox" id="adsMenu" ${ads.menu !== false ? 'checked' : ''} ${edit ? '' : 'disabled'} onchange="ImperadorAdmin.act('tv_propaganda',{op:'config',menu:this.checked},{close:false})" /> <span><strong>Cardápio com os preços</strong>: sempre igual ao cardápio do site</span></label>
@@ -905,14 +912,16 @@ const ImperadorAdmin = (() => {
     } catch (e) { A().showToast('❌ ' + esc(e.message || 'Não foi possível enviar a imagem.'), 'danger'); }
   }
   // Homenagens na TV (aniversário e rei do camarote): o que os dois quadros têm em comum
-  const minutosTela = (id, padrao) => `<label class="adm-field"><span>Tela cheia por</span><select id="${id}" class="adm-select">${[1, 2, 3, 5, 10].map(m => `<option value="${m}" ${m === padrao ? 'selected' : ''}>${m} minuto${m > 1 ? 's' : ''}</option>`).join('')}</select></label>`;
+  const durTxt = (s) => s < 60 ? `${s} segundos` : `${Math.round(s / 60)} minuto${s >= 120 ? 's' : ''}`;
+  const tempoTela = (id, padrao) => `<label class="adm-field"><span>Tela cheia por</span><select id="${id}" class="adm-select">${[20, 30, 60, 120, 180, 300, 600].map(s => `<option value="${s}" ${s === padrao ? 'selected' : ''}>${durTxt(s)}</option>`).join('')}</select></label>`;
+  const musicaTela = (id) => `<label class="adm-field"><span>E a música?</span><select id="${id}" class="adm-select"><option value="0">Continua tocando</option><option value="1">Para (sem som) e toca a fanfarra</option></select></label>`;
   function naTvAgora(lista, acao, icone, extra) {
     const agora = new Date();
     const nowIso = new Date(agora - agora.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
     const ativos = (lista || []).filter(b => String(b.until || '') > nowIso);
     return ativos.length ? `<div class="adm-section-title"><h4>Na TV agora</h4></div><ul class="adm-bday-list">${ativos.map(b => `<li>
         <span>${I(icone, 16)}</span><div><strong>${esc(b.name)}</strong><small>${b.table ? esc(b.table) + ' · ' : ''}${extra ? esc(b[extra] || '') + ' · ' : ''}até ${String(b.until).slice(11, 16)} · por ${esc(b.by || '')}</small></div>
-        <button class="adm-btn adm-btn-ghost adm-btn-sm" title="Mostrar em tela cheia de novo, por ${b.minutes || 1} min" onclick="ImperadorAdmin.act('${acao}',{op:'replay',id:${jsq(b.id)}},{close:false,keep:true})">${I('refresh', 14)} De novo</button>
+        <button class="adm-btn adm-btn-ghost adm-btn-sm" title="Mostrar em tela cheia de novo, por ${durTxt(b.seconds || 60 * (b.minutes || 1))}" onclick="ImperadorAdmin.act('${acao}',{op:'replay',id:${jsq(b.id)}},{close:false,keep:true})">${I('refresh', 14)} De novo</button>
         <button class="adm-btn adm-btn-ghost adm-btn-sm" title="Tirar da TV agora" onclick="ImperadorAdmin.act('${acao}',{op:'del',id:${jsq(b.id)}},{close:false,keep:true})">${I('trash', 14)} Tirar</button></li>`).join('')}</ul>` : '';
   }
   // Rei do camarote: mimo para quem comprou uma bebida especial
@@ -938,7 +947,10 @@ const ImperadorAdmin = (() => {
           <label class="adm-field"><span>Nome da bebida</span><input id="reiNomeBebida" maxlength="60" placeholder="Ex.: Blue Label 750 ml" /></label>
           <button class="adm-btn adm-btn-ghost" style="margin-top:8px" onclick="ImperadorAdmin.reiEnviarFoto()">${I('camera', 16)} Colocar foto da garrafa</button></div>
         <div class="adm-form-row">
-          ${minutosTela('reiMin', 2)}
+          ${tempoTela('reiMin', 30)}
+          ${musicaTela('reiPausa')}
+        </div>
+        <div class="adm-form-row">
           <label class="adm-field"><span>Depois, nome na lateral por</span><select id="reiHoras" class="adm-select"><option value="0">não mostrar</option>${[1, 2, 3, 4].map(h => `<option value="${h}" ${h === 1 ? 'selected' : ''}>${h} hora${h > 1 ? 's' : ''}</option>`).join('')}</select></label>
         </div>
         <label class="adm-field"><span>Mensagem (opcional)</span><input id="reiMsg" maxlength="120" placeholder="Ex.: Bom gosto é para poucos. O Imperador brinda com você!" /></label>
@@ -974,18 +986,21 @@ const ImperadorAdmin = (() => {
     const title = val('reiTitulo') === 'outro' ? val('reiTituloTxt').trim() : val('reiTitulo');
     if (title.length < 2) { A().showToast('Escreva o título que vai aparecer na TV.', 'danger'); return; }
     const ok = await act('tv_rei', { name, table: val('reiMesa'), title, item, drink: val('reiNomeBebida'), image: item ? '' : reiFoto,
-      minutes: +val('reiMin'), hours: +val('reiHoras'), message: val('reiMsg') }, { close: false });
+      seconds: +val('reiMin'), pauseMusic: val('reiPausa') === '1', hours: +val('reiHoras'), message: val('reiMsg') }, { close: false });
     if (ok) { reiFoto = ''; reiBebida(); }
   }
   // Aniversariante na TV
   function tvBirthdayCard(tv) {
     return `<div class="adm-card adm-bday-card"><div class="adm-card-head"><h3>${I('gift', 18)} Aniversário na TV</h3></div>
-      <p class="adm-muted-p">A TV mostra uma tela de festa com confete pelos minutos que você escolher. Depois o nome fica na lateral da TV.</p>
+      <p class="adm-muted-p">A TV mostra uma tela de festa com confete pelo tempo que você escolher e depois volta para as músicas. O nome fica na lateral da TV.</p>
       <div class="adm-form">
         <label class="adm-field"><span>Nome do(a) aniversariante</span><input id="bdName" maxlength="40" placeholder="Ex.: Juliana" onkeydown="if(event.key==='Enter'){event.preventDefault();ImperadorAdmin.tvBirthday()}" /></label>
         <div class="adm-form-row">
           <label class="adm-field"><span>Mesa (opcional)</span><input id="bdTable" maxlength="30" placeholder="Ex.: Mesa 7" /></label>
-          ${minutosTela('bdMin', 1)}
+          ${tempoTela('bdMin', 30)}
+        </div>
+        <div class="adm-form-row">
+          ${musicaTela('bdPausa')}
           <label class="adm-field"><span>Depois, nome na lateral por</span><select id="bdHours" class="adm-select">${[1, 2, 3, 4, 6].map(h => `<option value="${h}" ${h === 3 ? 'selected' : ''}>${h} hora${h > 1 ? 's' : ''}</option>`).join('')}</select></label>
         </div>
         <label class="adm-field"><span>Mensagem (opcional)</span><input id="bdMsg" maxlength="120" placeholder="Ex.: Muitas felicidades! Hoje a casa brinda com você." /></label>
@@ -1002,7 +1017,7 @@ const ImperadorAdmin = (() => {
   function tvBirthday() {
     const name = val('bdName').trim();
     if (name.length < 2) { A().showToast('Informe o nome do(a) aniversariante.', 'danger'); return; }
-    act('tv_aniversario', { name, table: val('bdTable'), message: val('bdMsg'), minutes: +val('bdMin') || 1, hours: +val('bdHours') || 3 }, { close: false });
+    act('tv_aniversario', { name, table: val('bdTable'), message: val('bdMsg'), seconds: +val('bdMin') || 30, pauseMusic: val('bdPausa') === '1', hours: +val('bdHours') || 3 }, { close: false });
   }
   function tvCall() {
     const name = val('tvName').trim();

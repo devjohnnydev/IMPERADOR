@@ -275,6 +275,7 @@ body.admin-mode #appRoot { padding: 0; max-width: none; margin: 0; }
   padding: 10px 12px; font: inherit; font-size: .9rem; outline: 0; transition: border-color .15s, background .15s; width: 100%;
 }
 .adm-field input:focus, .adm-field select:focus, .adm-field textarea:focus { border-color: rgba(226,182,90,.55); background: rgba(var(--adm-fg-rgb),.07); }
+.adm-field[hidden], .adm-check[hidden] { display: none; }
 .adm-field small { color: var(--adm-dim); font-weight: 400; font-size: .74rem; }
 .adm-check { display: flex; align-items: center; gap: 9px; font-size: .86rem; color: var(--adm-text); cursor: pointer; }
 .adm-check input { width: 17px; height: 17px; accent-color: var(--adm-accent); }

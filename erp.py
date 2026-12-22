@@ -1463,11 +1463,14 @@ def acao_tv_propaganda_modo(estado: Dict, p: Dict, user: Dict) -> str:
     if modo not in musica.MODOS_TV:
         raise ErroNegocio("Escolha o que a TV deve mostrar.")
     ads = estado.setdefault("tv", {}).setdefault("ads", {})
+    if modo == "junto" and ads.get("mode") != "junto":
+        ads["sinceMs"] = int(_time.time() * 1000)     # a primeira propaganda entra agora
     ads["mode"] = modo
     if modo != "musica":
         ads["last"] = modo      # ao ligar de novo, volta para a mesma escolha
     musica.ao_mudar_modo(estado)
     return {"musica": "A TV voltou para a música.", "vazia": "Sem pedidos na fila, a TV mostra a propaganda.",
+            "junto": "Propaganda por cima da música: a música continua tocando.",
             "sempre": "Propaganda no ar. A música parou e os pedidos ficam guardados na fila."}[modo]
 
 
@@ -1491,6 +1494,12 @@ def acao_tv_propaganda(estado: Dict, p: Dict, user: Dict) -> str:
             ads["menu"] = bool(p.get("menu"))
         if "seconds" in p:
             ads["seconds"] = max(5, min(120, int(_num(p.get("seconds"), 12))))
+        if "showSeconds" in p:
+            ads["showSeconds"] = max(10, min(600, int(_num(p.get("showSeconds"), 30))))
+        if "everyMinutes" in p:
+            ads["everyMinutes"] = max(2, min(120, int(_num(p.get("everyMinutes"), 10))))
+        if ads.get("mode") == "junto" and ("showSeconds" in p or "everyMinutes" in p):
+            ads["sinceMs"] = int(_time.time() * 1000)     # mudou o tempo: mostra já, para conferir
         return "Propaganda da TV atualizada."
     alvo = next((x for x in itens if x.get("id") == p.get("id")), None)
     if not alvo:
@@ -1529,16 +1538,18 @@ def _homenagem(estado: Dict, p: Dict, chave: str, quem: str, novo: Callable) -> 
             tv[chave] = [b for b in lista if b is not alvo]
             return f"{alvo['name']}: homenagem tirada da TV."
         alvo["at"] = _agora()
-        alvo["until"] = max(alvo["until"], fim(minutes=alvo.get("minutes") or 1))
+        alvo["until"] = max(alvo["until"], fim(seconds=musica._segundos_tela(alvo)))
         return f"{alvo['name']} na TV de novo!"
     nome = _txt(p.get("name"), 40)
     if len(nome) < 2:
         raise ErroNegocio(f"Informe o nome {quem}.")
-    minutos = max(1, min(10, int(_num(p.get("minutes")) or 1)))
+    # tempo da tela cheia: em segundos (20 s, 30 s...) ou, nos pedidos antigos, em minutos
+    segundos = int(_num(p.get("seconds"))) or 60 * int(_num(p.get("minutes")) or 1)
+    segundos = max(10, min(600, segundos))
     b = {"id": _id("HOM"), "name": nome, "table": _txt(p.get("table"), 30), "message": _txt(p.get("message"), 120),
-         "minutes": minutos, "at": _agora(), **novo()}
+         "seconds": segundos, "minutes": max(1, round(segundos / 60)), "pause": bool(p.get("pauseMusic")), "at": _agora(), **novo()}
     horas = max(0, min(8, int(_num(p.get("hours")))))
-    b["until"] = fim(hours=horas, minutes=minutos)
+    b["until"] = fim(hours=horas, seconds=segundos)
     tv[chave] = (lista + [b])[-6:]
     return ""
 

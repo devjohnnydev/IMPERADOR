@@ -392,7 +392,7 @@
     $('tvsName').textContent = salon.brandName || '';
     $('tvsIg').textContent = salon.instagram || '';
     html('tvsLower', now ? `
-      <span class="tvm-kicker">${now.ritmo ? `Continuando no ritmo${now.ritmo === 'mesmo estilo' ? '' : ': ' + esc(now.ritmo)}` : now.house ? 'Seleção da casa' : 'Tocando agora'}</span>
+      <span class="tvm-kicker">${now.curtida ? 'Mais curtidas da noite' : now.ritmo ? `Continuando no ritmo${now.ritmo === 'mesmo estilo' ? '' : ': ' + esc(now.ritmo)}` : now.house ? 'Seleção da casa' : 'Tocando agora'}</span>
       <strong>${esc(now.title)}</strong>
       <span class="tvs-by"><span>${now.house ? 'Peça a sua pelo cardápio da mesa' : `pedida por <b>${esc(now.name)}</b>${now.table ? ` · ${esc(now.table)}` : ''}`}</span>
         <span class="tvm-likes ${pop(now)}">${I('heart', 18)} ${now.likes || 0}</span></span>` : '');
@@ -441,6 +441,7 @@
     const key = party ? party.id + '|' + party.at : '';
     if (key === bdayKey) return;            // não reinicia a animação a cada atualização
     bdayKey = key;
+    silenciar(!!(party && party.pause));
     if (!party) { $('tvsBday').innerHTML = ''; return; }
     if (party.drink) { festaRei(party); return; }
     const cores = ['#c9a24e', '#f3d27a', '#e8486b', '#4fc3f7', '#9be15d', '#b388ff', '#ffffff', '#ff9f43'];
@@ -458,8 +459,8 @@
         ${party.table ? `<p class="tvb-table">${esc(party.table)}</p>` : ''}
         <p class="tvb-msg">${party.message ? esc(party.message) : 'Muitas felicidades! Hoje a casa brinda com você.'}</p>
       </div></div></div>`;
-    // primeira frase do "Parabéns a você" em sininhos (melodia de domínio público)
-    sininho([[392, 0, .3], [392, .35, .15], [440, .5, .5], [392, 1, .5], [523, 1.5, .5], [494, 2, .9]]);
+    // primeira frase do "Parabéns a você" em sininhos (melodia de domínio público), só com a música parada
+    if (party.pause) sininho([[392, 0, .3], [392, .35, .15], [440, .5, .5], [392, 1, .5], [523, 1.5, .5], [494, 2, .9]]);
   }
   function festaRei(r) {
     const grupo = r.title === 'grupo';
@@ -479,7 +480,18 @@
       </div></div></div>`;
     const foto = $('tvrFoto');
     if (foto) foto.onerror = () => { const c = foto.parentNode; c.parentNode.className += ' sem-foto'; c.parentNode.removeChild(c); };
-    sininho([[392, 0, .18], [392, .2, .18], [392, .4, .18], [523, .6, .7], [392, 1.3, .3], [523, 1.6, .3], [659, 1.9, .3], [784, 2.2, 1.2]]);   // fanfarra
+    if (r.pause) sininho([[392, 0, .18], [392, .2, .18], [392, .4, .18], [523, .6, .7], [392, 1.3, .3], [523, 1.6, .3], [659, 1.9, .3], [784, 2.2, 1.2]]);   // fanfarra
+  }
+  // "Parar a música" na homenagem: tira o som do clipe (a fila segue no tempo certo) e devolve no fim.
+  // Com a música continuando, a TV não toca a fanfarra: em muitas TVs um segundo som cala o YouTube.
+  let mudoFesta = false;
+  function silenciar(sim) {
+    if (sim === mudoFesta || !playerReady) return;
+    mudoFesta = sim;
+    try {
+      if (sim) player.mute();
+      else if (!needsSound) { player.unMute(); player.setVolume(100); if (player.getPlayerState() === 2) player.playVideo(); }
+    } catch (e) { /* ignora */ }
   }
   let audio = null;
   function sininho(notas) {
@@ -506,7 +518,13 @@
   const brl = (v) => 'R$ ' + Number(v).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 
   // ------------------------------------------------------------------ Propaganda: imagens, textos e o cardápio
-  let propaganda = false, adsSig = '', adsTimer = null, adsPag = [], adsI = 0;
+  let propaganda = false, adsSig = '', adsUlt = '', adsTimer = null, adsPag = [], adsI = 0;
+  // "Por cima da música": aparece por alguns segundos a cada tantos minutos, contando de quando foi ligada (igual em todas as TVs)
+  function janelaJunto(ads) {
+    if (ads.mode !== 'junto' || !ads.sinceMs) return false;
+    const s = (Date.now() + clockSkew - ads.sinceMs) / 1000, ciclo = Math.max(2, ads.everyMinutes || 10) * 60;
+    return s >= -5 && ((s % ciclo) + ciclo) % ciclo < Math.max(10, ads.showSeconds || 30);
+  }
   function paginasPropaganda(ads) {
     const pags = (ads.slides || []).map(x => ({ tipo: 'arte', image: x.image, text: x.text }));
     // Cardápio: até 7 itens por quadro, dois quadros por tela, sem deixar quadro quase vazio
@@ -542,8 +560,8 @@
   }
   function pintarPropaganda() {
     const ads = salon.ads || {};
-    const quer = soPropaganda() || (!music.now && !temMusica());
-    const sig = quer ? JSON.stringify(ads) : '';
+    const quer = soPropaganda() || janelaJunto(ads) || (!music.now && !temMusica());
+    const sig = quer ? JSON.stringify([ads.slides, ads.menu, ads.seconds, soPropaganda()]) : '';
     if (sig === adsSig) return;
     adsSig = sig;
     clearInterval(adsTimer);
@@ -551,10 +569,13 @@
     propaganda = adsPag.length > 0;
     $('tvsAds').hidden = !propaganda;
     if (!propaganda) { $('tvsAds').innerHTML = ''; return; }
-    adsI = 0;
+    if (sig !== adsUlt) { adsUlt = sig; adsI = 0; } else adsI++;     // mesma propaganda: continua de onde parou
     mostrarPagina();
     if (adsPag.length > 1) adsTimer = setInterval(() => { adsI++; mostrarPagina(); }, Math.max(5, ads.seconds || 12) * 1000);
   }
+
+  // a janela da propaganda abre e fecha no segundo certo, sem esperar a próxima atualização
+  setInterval(() => { if (salon && music && salon.ads && salon.ads.mode === 'junto') { pintarPropaganda(); pintarPrecos(); } }, 1000);
 
   function pintarPrecos() {
     const el = $('tvsTicker');

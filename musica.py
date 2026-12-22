@@ -22,7 +22,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -34,7 +34,7 @@ class ErroMusica(Exception):
 PALAVRAS_PADRAO = ("porra, caralho, puta, puto, putaria, foda, foder, fodase, buceta, boceta, piroca, xoxota, "
                    "arrombado, arrombada, cacete, merda, desgraça, vagabunda, safada, novinha, cu")
 PADRAO = {"enabled": True, "maxPerPerson": 2, "maxMinutes": 8, "requireApproval": False, "blockedWords": PALAVRAS_PADRAO,
-          "autoplay": True, "cooldownMinutes": 5, "followStyle": True}
+          "autoplay": True, "cooldownMinutes": 5, "followStyle": True, "replayLiked": True}
 ID_VIDEO = re.compile(r"^[A-Za-z0-9_-]{11}$")
 ID_CLIENTE = re.compile(r"^[A-Za-z0-9_-]{8,40}$")
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"
@@ -258,14 +258,21 @@ def _limpo(x: Optional[Dict]) -> Optional[Dict]:
     return {"id": x.get("id"), "videoId": x.get("videoId"), "title": x.get("title"), "author": x.get("author"),
             "name": x.get("name"), "table": x.get("table"), "likes": len(x.get("likedBy") or []),
             "seconds": x.get("seconds") or 0, "at": x.get("at"), "startedAt": x.get("startedAt"),
-            "startedMs": x.get("startedMs") or 0, "house": bool(x.get("house")), "ritmo": x.get("ritmo") or ""}
+            "startedMs": x.get("startedMs") or 0, "house": bool(x.get("house")), "ritmo": x.get("ritmo") or "",
+            "curtida": bool(x.get("curtida"))}
 
 
-MODOS_TV = ("musica", "vazia", "sempre")
+MODOS_TV = ("musica", "junto", "vazia", "sempre")
+
+
+def musica_continua(modo: str) -> bool:
+    """musica e junto (propaganda por cima): a música nunca para."""
+    return modo in ("musica", "junto")
 
 
 def modo_tv(estado: Dict) -> str:
-    """musica = nunca para | vazia = sem pedidos, propaganda | sempre = só propaganda."""
+    """musica = nunca para | junto = propaganda por cima da música, de tempos em tempos |
+    vazia = sem pedidos, propaganda | sempre = só propaganda."""
     tv = estado.get("tv") if isinstance(estado.get("tv"), dict) else {}
     modo = (tv.get("ads") or {}).get("mode")
     return modo if modo in MODOS_TV else "musica"
@@ -275,7 +282,7 @@ def ao_mudar_modo(estado: Dict) -> None:
     """Tira do ar a música que o novo modo não toca. Pedido de cliente cortado volta para o começo da fila."""
     m, modo = config(estado), modo_tv(estado)
     atual = m.get("now")
-    if not atual or modo == "musica" or (modo == "vazia" and not atual.get("house")):
+    if not atual or musica_continua(modo) or (modo == "vazia" and not atual.get("house")):
         return
     if not atual.get("house"):
         volta = {k: v for k, v in atual.items() if k not in ("startedAt", "startedMs")}
@@ -287,7 +294,7 @@ def ao_mudar_modo(estado: Dict) -> None:
 def publico(estado: Dict) -> Dict:
     tv = estado.get("tv") if isinstance(estado.get("tv"), dict) else {}
     m = tv.get("music") or {}
-    so_pedidos = modo_tv(estado) != "musica"    # sem pedidos entra a propaganda, não a seleção da casa
+    so_pedidos = not musica_continua(modo_tv(estado))    # sem pedidos entra a propaganda, não a seleção da casa
     base = None if so_pedidos else _ritmo_base(m)
     return {
         "enabled": bool(m.get("enabled", PADRAO["enabled"])),
@@ -449,6 +456,47 @@ def _guardar(m: Dict, item: Dict) -> None:
     m["library"] = lib[:300]
 
 
+def _noite() -> str:
+    """A noite do bar: depois da meia-noite ainda conta como a noite anterior (vira às 10 h)."""
+    return (datetime.now() - timedelta(hours=10)).strftime("%Y-%m-%d")
+
+
+def _anotar_curtidas(m: Dict, item: Dict) -> None:
+    """Terminou de tocar: guarda quantas curtidas a música teve nesta noite."""
+    n = len(item.get("likedBy") or [])
+    if not n or item.get("house"):
+        return
+    noite = _noite()
+    for x in m["library"]:
+        if x.get("videoId") == item.get("videoId"):
+            x["likes"] = max(n, int(x.get("likes") or 0)) if x.get("likesNoite") == noite else n
+            x["likesNoite"] = noite
+            return
+
+
+def _das_curtidas(m: Dict) -> Optional[Dict]:
+    """Acabaram os pedidos: as mais curtidas da noite tocam de novo, uma vez cada, da mais curtida para a menos."""
+    if m.get("replayLiked") is False:
+        return None
+    noite = _noite()
+    ja = m.get("curtidasVoltaram") if isinstance(m.get("curtidasVoltaram"), dict) else {}
+    if ja.get("noite") != noite:
+        ja = {"noite": noite, "ids": []}
+    recentes = {x.get("videoId") for x in m["history"][:3]}
+    palavras = m.get("blockedWords", PALAVRAS_PADRAO)
+    ok = [x for x in m["library"] if x.get("likesNoite") == noite and int(x.get("likes") or 0) > 0
+          and x.get("videoId") not in ja["ids"] and x.get("videoId") not in recentes and x.get("videoId") not in m["blocked"]
+          and not palavra_proibida(f"{x.get('title', '')} {x.get('author', '')}", palavras)]
+    if not ok:
+        return None
+    x = sorted(ok, key=lambda v: (-int(v.get("likes") or 0), str(v.get("at") or "")))[0]
+    ja["ids"] = (ja["ids"] + [x["videoId"]])[-200:]
+    m["curtidasVoltaram"] = ja
+    return {"id": "CASA-" + secrets.token_hex(4).upper(), "videoId": x["videoId"], "title": x.get("title") or "Clipe",
+            "author": x.get("author") or "", "seconds": x.get("seconds") or 0, "name": "Mais curtidas da noite",
+            "table": "", "cid": "", "likedBy": [], "at": _agora(), "house": True, "curtida": True}
+
+
 def _da_casa(m: Dict) -> Optional[Dict]:
     """Fila vazia: escolhe uma das músicas já pedidas (sem repetir as últimas)."""
     if not m.get("autoplay", True) or not m["library"]:
@@ -593,7 +641,7 @@ def ritmo_preparar(estado: Dict, minimo: int = 1) -> None:
     """Busca os parecidos no YouTube. Demora cerca de 1 s: chamar sempre FORA do lock do estado."""
     m = ((estado.get("tv") or {}).get("music") or {}) if isinstance(estado.get("tv"), dict) else {}
     base = _ritmo_base(m)
-    if not base or m.get("requireApproval") or modo_tv(estado) != "musica":
+    if not base or m.get("requireApproval") or not musica_continua(modo_tv(estado)):
         return
     with _RITMO_LOCK:
         r = _RITMO.get(base["videoId"])
@@ -686,10 +734,11 @@ def acao_proxima(estado: Dict, p: Dict, user: Dict) -> str:
         return "Fila já avançou."  # outra TV já trocou a música
     if atual:
         m["history"] = ([dict(atual, endedAt=_agora())] + m["history"])[:30]
+        _anotar_curtidas(m, atual)
     _ordenar(m)
     proximo = m["queue"].pop(0) if m["queue"] else None
-    if not proximo and modo == "musica":
-        proximo = _do_ritmo(m) or _da_sequencia(m) or _da_casa(m)
+    if not proximo and musica_continua(modo):
+        proximo = _das_curtidas(m) or _do_ritmo(m) or _da_sequencia(m) or _da_casa(m)
     if proximo:
         proximo = dict(proximo, startedAt=_agora(), startedMs=int(time.time() * 1000))
         _guardar(m, proximo)
@@ -848,6 +897,8 @@ def acao_config(estado: Dict, p: Dict, user: Dict) -> str:
             pass
     if "followStyle" in p:
         m["followStyle"] = bool(p.get("followStyle"))
+    if "replayLiked" in p:
+        m["replayLiked"] = bool(p.get("replayLiked"))
     if "autoplay" in p:
         m["autoplay"] = bool(p.get("autoplay"))
     if "cooldownMinutes" in p:
@@ -963,8 +1014,15 @@ def tvs_ligadas() -> Dict:
 def _propagandas(estado: Dict, tv: Dict) -> Dict:
     ads = tv.get("ads") if isinstance(tv.get("ads"), dict) else {}
     return {"mode": modo_tv(estado), "seconds": int(ads.get("seconds") or 12),
+            "showSeconds": int(ads.get("showSeconds") or 30), "everyMinutes": int(ads.get("everyMinutes") or 10),
+            "sinceMs": int(ads.get("sinceMs") or 0),
             "slides": [{"image": x.get("image") or "", "text": x.get("text") or ""} for x in (ads.get("items") or []) if x.get("active") is not False],
             "menu": _precos(estado) if ads.get("menu", True) is not False else []}
+
+
+def _segundos_tela(b: Dict) -> int:
+    """Tempo da tela cheia de uma homenagem (as antigas guardavam só os minutos)."""
+    return int(b.get("seconds") or 60 * (b.get("minutes") or 1))
 
 
 def _homenagens(tv: Dict, chave: str) -> List[Dict]:
@@ -979,7 +1037,8 @@ def _homenagens(tv: Dict, chave: str) -> List[Dict]:
         except ValueError:
             idade = 999
         saida.append({"id": b.get("id"), "name": b.get("name"), "table": b.get("table") or "",
-                      "message": b.get("message") or "", "at": b.get("at"), "party": -120 < idade < 60 * (b.get("minutes") or 1),
+                      "message": b.get("message") or "", "at": b.get("at"), "party": -120 < idade < _segundos_tela(b),
+                      "pause": bool(b.get("pause")),
                       **{k: b[k] for k in ("title", "drink", "image") if k in b}})
     return saida[-6:]
 
