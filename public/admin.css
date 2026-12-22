@@ -287,6 +287,7 @@ body.admin-mode #appRoot { padding: 0; max-width: none; margin: 0; }
 .adm-summary > div { padding: 12px 14px; border-radius: 12px; background: rgba(0,0,0,.18); border: 1px solid var(--adm-border); }
 .adm-summary small { display: block; color: var(--adm-dim); font-size: .75rem; }
 .adm-summary strong { font-size: 1.05rem; font-weight: 600; }
+.adm-summary .adm-taxa .adm-btn { display: flex; margin-top: 8px; width: 100%; justify-content: center; }
 .adm-detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
 .adm-detail-grid > div { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; border-radius: 12px; background: rgba(0,0,0,.16); border: 1px solid var(--adm-border); }
 .adm-detail-grid small { color: var(--adm-dim); font-size: .75rem; }
@@ -883,3 +884,49 @@ html[data-theme="light"] .adm-main::after { opacity: .07; }
 .adm-ads-liga small { display: block; margin-top: 2px; color: var(--adm-muted); }
 .adm-switch input:focus-visible + span { outline: 2px solid var(--adm-accent-2); outline-offset: 2px; }
 .adm-switch input:disabled + span { opacity: .45; cursor: not-allowed; }
+
+/* Ranking dos vendedores (dia / semana / mês) */
+.adm-ranking .adm-card-head { flex-wrap: wrap; gap: 10px; }
+.adm-rank-top { display: grid; grid-template-columns: auto 1.4fr 1fr 1fr; gap: 14px; align-items: center; padding: 14px 16px; margin: 4px 0 14px;
+  border-radius: 14px; border: 1px solid var(--adm-border-gold, rgba(212,175,55,.35)); background: linear-gradient(135deg, rgba(212,175,55,.14), rgba(212,175,55,.03)); }
+.adm-rank-top small { display: block; color: var(--adm-dim); font-size: .74rem; }
+.adm-rank-top strong { font-size: 1.15rem; font-weight: 700; }
+.adm-rank-top .ok strong { color: var(--adm-ok); }
+.adm-rank-medal { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; color: #d4af37; background: rgba(212,175,55,.15); }
+.adm-rank-adm td { opacity: .8; }
+.adm-rank-adm small { display: block; color: var(--adm-dim); font-weight: 400; }
+.adm-rank-nota { display: block; margin-top: 10px; color: var(--adm-dim); font-size: .76rem; }
+.adm-muted-txt { color: var(--adm-dim); margin: 6px 0 12px; }
+.adm-vend-sel { margin: 4px 0 2px; max-width: 100%; }
+@media (max-width: 640px) {
+  .adm-rank-top { grid-template-columns: auto 1fr; }
+  .adm-rank-top > div:nth-child(3), .adm-rank-top > div:nth-child(4) { grid-column: span 1; }
+}
+
+/* Chamados das mesas: alerta fixo no topo de todas as telas */
+#admCallsSlot { position: sticky; top: 0; z-index: 30; }
+.adm-calls-bar { margin: 0 28px 14px; padding: 12px 14px; border-radius: 14px; background: linear-gradient(135deg, rgba(245,158,11,.2), rgba(245,158,11,.07));
+  border: 1px solid rgba(245,158,11,.55); box-shadow: 0 10px 30px rgba(0,0,0,.35); background-color: var(--adm-surface, #15171d); }
+.adm-calls-bar-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: #f59e0b; margin-bottom: 8px; }
+.adm-calls-bar-head strong { color: var(--adm-fg, #fff); font-size: .98rem; }
+.adm-calls-bar-head small { color: var(--adm-dim); font-size: .76rem; flex-basis: 100%; }
+.adm-call-row { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 11px; background: rgba(0,0,0,.22); margin-top: 6px; flex-wrap: wrap; }
+.adm-call-row.novo { border-left: 3px solid #f59e0b; }
+.adm-call-row.com { border-left: 3px solid var(--adm-ok, #10b981); }
+.adm-call-ico { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: #f59e0b; background: rgba(245,158,11,.15); flex-shrink: 0; }
+.adm-call-info { flex: 1; min-width: 160px; }
+.adm-call-info strong { display: block; font-size: .92rem; }
+.adm-call-info small { color: var(--adm-dim); font-size: .78rem; }
+.adm-call-st { font-size: .74rem; font-weight: 600; padding: 4px 9px; border-radius: 99px; background: rgba(245,158,11,.18); color: #f59e0b; white-space: nowrap; display: inline-flex; gap: 4px; align-items: center; }
+.adm-call-row.com .adm-call-st { background: rgba(16,185,129,.15); color: var(--adm-ok, #10b981); }
+.adm-call-row.novo .adm-call-st { animation: admPisca 1.4s ease-in-out infinite; }
+@keyframes admPisca { 50% { opacity: .45; } }
+.adm-call-acts { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.adm-call-acts .adm-select.sm { max-width: 170px; }
+.adm-stars { color: #e6c158; letter-spacing: 1px; }
+@media (max-width: 760px) {
+  .adm-calls-bar { margin: 0 10px 12px; }
+  .adm-call-acts { width: 100%; }
+  .adm-call-acts > * { flex: 1; }
+  .adm-call-acts .adm-select.sm { max-width: none; }
+}

@@ -513,7 +513,7 @@ const ImperadorHome = (() => {
         <div class="hm-price-hero-inner">
           <div class="hm-crumbs"><a href="#inicio" onclick="ImperadorHome.goHome(event)">Início</a><span>/</span><em>Cardápio com preços</em></div>
           <h1>Cardápio</h1>
-          <p>Todos os produtos e preços, organizados por categoria.${Number(s.serviceFeePercent) ? ` Taxa de serviço opcional de ${esc(s.serviceFeePercent)}%.` : ''}</p>
+          <p>Todos os produtos e preços, organizados por categoria.</p>
           <div class="hm-price-tools">
             <label class="hm-search">${ico('search', 16)}<input type="search" placeholder="Buscar no cardápio" oninput="ImperadorHome.filterPrices(this.value)" /></label>
             <button class="hm-btn hm-btn-line hm-btn-sm" onclick="window.print()">${ico('printer', 16)} Imprimir</button>

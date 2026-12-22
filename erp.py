@@ -910,17 +910,119 @@ def acao_pedido_atualizar(estado: Dict, p: Dict, user: Dict) -> str:
         pedido.update({"paymentStatus": "pendente", "paidAt": None, "paidBy": None, "paidById": None})
     elif p.get("paymentMethod") and pedido.get("paymentStatus") != "pago":
         pedido["paymentMethod"] = _txt(p.get("paymentMethod"), 30)
-    if p.get("assignToMe") and not pedido.get("sellerId"):
-        pedido["sellerId"], pedido["sellerName"] = user["id"], user["name"]
+    if "serviceFee" in p:
+        # taxa de serviço: decisão do bar, pedido a pedido (o cliente vê só o que comprou)
+        if pedido.get("paymentStatus") == "pago":
+            raise ErroNegocio("Pedido já recebido. Reabra o pagamento para mudar a taxa de serviço.")
+        pct = _num((estado.get("settings") or {}).get("serviceFeePercent"), 10)
+        sub = _num(pedido.get("subtotal"))
+        pedido["serviceFee"] = round(sub * pct / 100, 2) if p.get("serviceFee") else 0.0
+        pedido["total"] = round(sub + pedido["serviceFee"], 2)
+        if not (p.get("orderStatus") or novo_pg):
+            return "Taxa de serviço colocada." if pedido["serviceFee"] else "Taxa de serviço retirada."
+    if "sellerId" in p:
+        # venda direta do site fica com a Administração; quem gerencia Vendas pode passar para um vendedor
+        if not pode_editar:
+            raise ErroNegocio("Só quem gerencia Vendas pode passar a venda para um vendedor.")
+        uid = _txt(p.get("sellerId"), 60)
+        if uid:
+            reg = next((u for u in auth.listar_usuarios() if u.get("id") == uid and u.get("active")), None)
+            if not reg or not auth.pode(reg, "vendas", "use"):
+                raise ErroNegocio("Vendedor não encontrado ou sem acesso a Vendas.")
+            pedido["sellerId"], pedido["sellerName"] = uid, reg.get("name") or reg.get("username")
+        else:
+            pedido["sellerId"], pedido["sellerName"] = "", ""
+        pedido.setdefault("sellerHistory", []).append({"at": _agora(), "by": user["name"], "to": pedido["sellerName"] or "Administração"})
+        return f"Venda passada para {pedido['sellerName']}." if uid else "Venda devolvida para a Administração."
     return "Pedido atualizado."
 
 
+def _chamado(estado: Dict, cid: Any) -> Dict:
+    c = next((x for x in estado.get("waiterCalls", []) or [] if x.get("id") == cid), None)
+    if not c:
+        raise ErroNegocio("Chamado não encontrado.")
+    return c
+
+
+def _primeiro_nome(nome: Any) -> str:
+    return (str(nome or "").strip().split() or ["Atendente"])[0]
+
+
+def _avisar_chat(estado: Dict, c: Dict, texto: str) -> None:
+    """Chamado feito pelo chat: o cliente recebe o retorno na própria conversa."""
+    chat = next((x for x in estado.get("chats", []) or [] if c.get("chatId") and x.get("id") == c.get("chatId")), None)
+    if chat and chat.get("status") == "aberto":
+        _msg(chat, "bot", texto)
+
+
+def acao_chamado_direcionar(estado: Dict, p: Dict, user: Dict) -> str:
+    """Quem gerencia o dia passa o chamado para uma atendente (ou pega para si: "Eu vou").
+    O cliente fica sabendo que o chamado foi visto e quem está indo."""
+    c = _chamado(estado, p.get("id"))
+    if c.get("status") != "pendente":
+        raise ErroNegocio("Este chamado já foi atendido.")
+    uid = _txt(p.get("userId"), 60) or user["id"]
+    if uid == user["id"]:
+        nome = user["name"]
+    else:
+        if not auth.pode(user, "vendas", "edit"):
+            raise ErroNegocio("Só quem gerencia Vendas passa o chamado para outra pessoa.")
+        reg = next((u for u in auth.listar_usuarios() if u.get("id") == uid and u.get("active")), None)
+        if not reg or not auth.pode(reg, "vendas", "use"):
+            raise ErroNegocio("Atendente não encontrada ou sem acesso a Vendas.")
+        nome = reg.get("name") or reg.get("username")
+    agora = _agora()
+    c.update({"assignedToId": uid, "assignedToName": nome, "assignedBy": user["name"], "assignedAt": agora})
+    c.setdefault("ackAt", agora)
+    _avisar_chat(estado, c, f"Já vimos o seu chamado! {_primeiro_nome(nome)} está indo até a {c.get('tableId') or 'sua mesa'}.")
+    return "Chamado com você. O cliente já sabe que você está indo." if uid == user["id"] else f"Chamado passado para {nome}. O cliente já foi avisado."
+
+
 def acao_chamado_resolver(estado: Dict, p: Dict, user: Dict) -> str:
-    for c in estado.get("waiterCalls", []):
-        if c.get("id") == p.get("id"):
-            c["status"] = "atendido"
-            c["resolvedBy"] = user["name"]
-    return "Chamado atendido."
+    c = _chamado(estado, p.get("id"))
+    if c.get("status") == "pendente":
+        agora = _agora()
+        c.update({"status": "atendido", "resolvedBy": user["name"], "resolvedById": user["id"], "resolvedAt": agora})
+        c.setdefault("ackAt", agora)
+        if not c.get("assignedToName"):
+            c["assignedToName"], c["assignedToId"] = user["name"], user["id"]
+        _avisar_chat(estado, c, "Chamado atendido. Se precisar de mais alguma coisa, é só chamar!")
+    return "Chamado atendido. O cliente foi avisado."
+
+
+SEGREDO_CHAMADO = _re_ids.compile(r"^[A-Za-z0-9_-]{16,64}$")
+
+
+def _chamado_cliente(estado: Dict, p: Dict) -> Dict:
+    ref, seg = str(p.get("ref") or ""), str(p.get("secret") or "")
+    c = next((x for x in estado.get("waiterCalls", []) or [] if ref and x.get("clientRef") == ref), None)
+    if not c or not c.get("secret") or not SEGREDO_CHAMADO.fullmatch(seg) or not secrets.compare_digest(c["secret"], seg):
+        raise ErroNegocio("Chamado não encontrado.")
+    return c
+
+
+def chamado_status(estado: Dict, p: Dict) -> Dict:
+    """O que o cliente vê do chamado dele: enviado, visto (quem está indo) ou atendido."""
+    c = _chamado_cliente(estado, p)
+    etapa = "atendido" if c.get("status") == "atendido" else "visto" if c.get("ackAt") else "enviado"
+    return {"call": {"stage": etapa, "who": _primeiro_nome(c.get("assignedToName")) if c.get("assignedToName") else "",
+                     "type": c.get("type"), "table": c.get("tableId"), "rated": bool(c.get("feedback"))}}
+
+
+def chamado_avaliar(estado: Dict, p: Dict) -> Dict:
+    c = _chamado_cliente(estado, p)
+    if c.get("status") != "atendido":
+        raise ErroNegocio("Você pode avaliar depois que o chamado for atendido.")
+    if c.get("feedback"):
+        raise ErroNegocio("Este atendimento já foi avaliado. Obrigado!")
+    try:
+        nota = int(p.get("rating"))
+    except (TypeError, ValueError):
+        nota = 0
+    if not 1 <= nota <= 5:
+        raise ErroNegocio("Escolha de 1 a 5 estrelas.")
+    c["feedback"] = {"rating": nota, "comment": _txt(p.get("comment"), 300), "at": _agora()}
+    return chamado_status(estado, p)
 
 
 MOTIVOS_CHAMADO = {
@@ -947,8 +1049,7 @@ def aplicar_sync_publico(estado: Dict, payload: Dict, user: Optional[Dict]) -> i
             base = _montar_pedido(estado, ped.get("items"), vendedor, oid, publico=True)
         except ErroNegocio:
             continue
-        pct = _num((estado.get("settings") or {}).get("serviceFeePercent"), 10)
-        taxa = round(base["subtotal"] * pct / 100, 2) if _num(ped.get("serviceFee")) > 0 else 0.0
+        taxa = 0.0      # pedido do cliente entra sem taxa; o bar coloca no pedido, se quiser
         agora = _agora()
         pedido = {
             "id": oid, "tableId": _txt(ped.get("tableId"), 40), "customerName": _txt(ped.get("customerName"), 80),
@@ -978,11 +1079,15 @@ def aplicar_sync_publico(estado: Dict, payload: Dict, user: Optional[Dict]) -> i
             mensagem = MOTIVOS_CHAMADO[tipo] + (f" — {obs}" if obs else "")
         else:  # botões antigos do tablet
             mensagem = _txt(ch.get("message"), 160) or MOTIVOS_CHAMADO[tipo]
-        estado["waiterCalls"].insert(0, {
+        novo = {
             "id": _id("CALL"), "clientRef": ref, "tableId": _txt(ch.get("tableId"), 40),
             "customerName": nome, "type": tipo, "message": mensagem,
             "createdAt": _agora()[11:16], "ts": _agora(), "status": "pendente",
-        })
+        }
+        seg = str(ch.get("secret") or "")
+        if SEGREDO_CHAMADO.fullmatch(seg):     # o cliente acompanha o chamado (visto / atendido) e pode avaliar
+            novo["secret"] = seg
+        estado["waiterCalls"].insert(0, novo)
         refs_ch.add(ref)
         adicionados += 1
     return adicionados
@@ -1684,7 +1789,8 @@ def chat_enviar(estado: Dict, p: Dict) -> Dict:
         tipo, motivo = r["intent"]
         estado.setdefault("waiterCalls", []).insert(0, {
             "id": _id("CALL"), "tableId": chat["table"], "type": tipo, "status": "pendente",
-            "message": f"{motivo} — {chat['name']}", "createdAt": _agora()[11:16], "chatId": chat["id"]})
+            "message": f"{motivo} — {chat['name']}", "customerName": chat["name"], "createdAt": _agora()[11:16],
+            "ts": _agora(), "chatId": chat["id"]})
         respostas = {"conta": "Pedido de conta enviado! O atendente já vai até a sua mesa para fazer a cobrança.",
                      "garcom": "Já chamei o atendente para a sua mesa.",
                      "carvao": "Pedido de troca de carvão enviado para a tabacaria."}
@@ -1722,8 +1828,7 @@ def chat_confirmar(estado: Dict, p: Dict) -> Dict:
     linhas = [{"itemId": i.get("itemId"), "qty": i.get("qty"), "notes": i.get("notes", "")} for i in (p.get("items") or [])[:20]]
     oid = _novo_id_pedido(estado)
     base = _montar_pedido(estado, linhas, None, oid, publico=True)
-    pct = _num((estado.get("settings") or {}).get("serviceFeePercent"), 10)
-    taxa = round(base["subtotal"] * pct / 100, 2) if (estado.get("settings") or {}).get("enableServiceFeeByDefault") else 0.0
+    taxa = 0.0      # o cliente vê só o que comprou; a taxa de serviço é colocada pelo bar no pedido
     agora = _agora()
     pedido = {"id": oid, "tableId": chat["table"], "customerName": chat["name"], "source": "Chat do cliente",
               "paymentMethod": "A cobrar na mesa", "paymentStatus": "pendente", "orderStatus": "recebido",
@@ -1840,6 +1945,7 @@ ACOES: Dict[str, Tuple[str, str, Callable]] = {
     "venda_criar": ("vendas", "use", acao_venda_criar),
     "pedido_atualizar": ("vendas", "use", acao_pedido_atualizar),
     "chamado_resolver": ("vendas", "use", acao_chamado_resolver),
+    "chamado_direcionar": ("vendas", "use", acao_chamado_direcionar),
     "despesa_salvar": ("financeiro", "edit", acao_despesa_salvar),
     "despesa_excluir": ("financeiro", "edit", acao_despesa_excluir),
     "funcionario_salvar": ("financeiro", "edit", acao_funcionario_salvar),
@@ -1916,6 +2022,8 @@ def estado_para_usuario(estado: Dict, user: Dict) -> Dict:
     marcar_esgotados(e)
     for c in e.get("chats", []) or []:
         c.pop("token", None)
+    for c in e.get("waiterCalls", []) or []:
+        c.pop("secret", None)
     for d in (e.get("iam") or {}).get("devices", []) or []:
         d.pop("key", None)
     if user.get("isAdmin"):

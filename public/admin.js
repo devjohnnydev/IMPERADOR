@@ -54,7 +54,7 @@ const ImperadorAdmin = (() => {
   let meta = { users: [], roles: {}, sessions: [], devicesOnline: {}, staffNames: [] };
   let view = {
     recebimento: 'pendente', aprovacoes: 'pendente', estoque: 'posicao', estoqueQ: '', estoqueCat: '',
-    vendas: 'abertos', vendasPeriodo: 'hoje', vendasVendedor: '', comissoesMes: thisMonth(),
+    vendas: 'abertos', vendasPeriodo: 'hoje', rankPeriodo: 'hoje', vendasVendedor: '', comissoesMes: thisMonth(),
     financeiro: 'resumo', financeiroMes: thisMonth(), site: 'home', produtosQ: '', produtosCat: '',
     iam: 'usuarios', chatSel: '', reposicaoTodos: false, produtosDisp: 'todos', invQ: '', invMes: thisMonth(),
     cardapioFiltro: 'todos', cardapioQ: '', estrategiaMes: thisMonth(), auditQ: '', auditUser: ''
@@ -135,8 +135,14 @@ const ImperadorAdmin = (() => {
       if ((!o && c.unreadStaff) || (o && c.unreadStaff > (o.unreadStaff || 0))) A().showToast(`${I('chat', 15)} Nova mensagem no chat — <strong>${esc(c.table)}</strong> (${esc(c.name)})`, 'gold');
     });
     const oldCalls = new Set((prev.waiterCalls || []).map(x => x.id));
-    (next.waiterCalls || []).filter(x => x.status === 'pendente' && !oldCalls.has(x.id))
-      .forEach(x => A().showToast(`${I('bell', 15)} <strong>${esc(x.tableId)}${x.customerName ? ' · ' + esc(x.customerName) : ''}</strong>: ${esc(x.message)}`, 'gold'));
+    const eu = me() ? me().id : '';
+    const novos = (next.waiterCalls || []).filter(x => x.status === 'pendente' && !oldCalls.has(x.id));
+    novos.forEach(x => A().showToast(`${I('bell', 15)} <strong>${esc(x.tableId)}${x.customerName ? ' · ' + esc(x.customerName) : ''}</strong>: ${esc(x.message)}`, 'gold'));
+    // chamado passado para mim por quem gerencia
+    const antes = new Map((prev.waiterCalls || []).map(x => [x.id, x.assignedToId]));
+    const paraMim = (next.waiterCalls || []).filter(x => x.status === 'pendente' && eu && x.assignedToId === eu && antes.get(x.id) !== eu && x.assignedBy && x.assignedBy !== (me() || {}).name);
+    paraMim.forEach(x => A().showToast(`${I('bell', 15)} <strong>Chamado para você:</strong> ${esc(x.tableId)}${x.customerName ? ' · ' + esc(x.customerName) : ''} — ${esc(x.message)}`, 'gold'));
+    if (novos.length || paraMim.length) sinal();
   }
   setInterval(async () => {
     if (!isLoggedIn() || A().getUi().viewMode !== 'admin' || document.hidden) return;
@@ -153,6 +159,7 @@ const ImperadorAdmin = (() => {
       const typing = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
       const modalOpen = document.getElementById('modalContainer')?.style.display === 'block';
       if (!typing && !modalOpen) rerender(true);
+      else pintarChamados();
     } catch (e) { /* sem conexão */ }
   }, 10000);
 
@@ -442,9 +449,78 @@ const ImperadorAdmin = (() => {
               <button class="adm-icon-btn" title="Atualizar dados" onclick="ImperadorAdmin.refresh()">${I('refresh', 18)}</button>
             </div>
           </header>
+          <div id="admCallsSlot">${chamadosAlerta()}</div>
           <section class="adm-content">${content}</section>
         </main>
       </div>`;
+  }
+
+  // --------------------------------------------------------------------------
+  // CHAMADOS DAS MESAS: alerta em todas as telas de quem está gerenciando o dia
+  // --------------------------------------------------------------------------
+  const MOTIVO_ICO = { conta: 'receipt', garcom: 'bell', pedido: 'utensils', carvao: 'flame' };
+  function chamadosVisiveis() {
+    if (!can('vendas', 'use')) return [];
+    const eu = me() ? me().id : '';
+    return (S().waiterCalls || []).filter(c => c.status === 'pendente' && (can('vendas', 'edit') || !c.assignedToId || c.assignedToId === eu));
+  }
+  function chamadosAlerta() {
+    const lista = chamadosVisiveis();
+    if (!lista.length) return '';
+    const eu = me() ? me().id : '', gerente = can('vendas', 'edit');
+    return `<div class="adm-calls-bar" role="alert">
+      <div class="adm-calls-bar-head">${I('bell', 18)} <strong>${lista.length === 1 ? '1 chamado da mesa' : lista.length + ' chamados das mesas'}</strong>
+        <small>${gerente ? 'Passe para uma atendente ou marque como atendido. O cliente recebe o aviso na hora.' : 'O cliente recebe o aviso quando você pega o chamado.'}</small></div>
+      ${lista.map(c => {
+        const meu = c.assignedToId && c.assignedToId === eu;
+        return `<div class="adm-call-row ${c.assignedToId ? 'com' : 'novo'}">
+          <span class="adm-call-ico">${I(MOTIVO_ICO[c.type] || 'bell', 18)}</span>
+          <div class="adm-call-info"><strong>${esc(c.tableId || 'Mesa ?')}${c.customerName ? ' · ' + esc(c.customerName) : ''}</strong>
+            <small>${esc(c.message || '')} · ${esc(c.createdAt || '')}</small></div>
+          <span class="adm-call-st">${c.assignedToId ? `${I('check', 13)} ${meu ? 'Com você' : 'Com ' + esc(c.assignedToName || '')}` : 'Novo'}</span>
+          <div class="adm-call-acts">
+            ${gerente ? `<select class="adm-select sm" title="Passar para uma atendente" onchange="if(this.value)ImperadorAdmin.chamadoPara(${jsq(c.id)}, this.value)">
+              <option value="">${c.assignedToId ? 'Trocar atendente…' : 'Passar para…'}</option>
+              ${vendedores().filter(u => u.id !== c.assignedToId).map(u => `<option value="${esc(u.id)}">${esc(u.name)}</option>`).join('')}</select>` : ''}
+            ${!meu ? `<button class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ImperadorAdmin.chamadoPara(${jsq(c.id)}, '')">${I('user', 14)} Eu vou</button>` : ''}
+            <button class="adm-btn adm-btn-ok adm-btn-sm" onclick="ImperadorAdmin.act('chamado_resolver',{id:${jsq(c.id)}},{close:false})">${I('check', 14)} Atendido</button>
+          </div></div>`;
+      }).join('')}
+    </div>`;
+  }
+  function chamadoPara(id, userId) { return act('chamado_direcionar', { id, userId }, { close: false }); }
+  function pintarChamados() {
+    const slot = document.getElementById('admCallsSlot');
+    if (slot && !slot.contains(document.activeElement)) slot.innerHTML = chamadosAlerta();
+  }
+  // histórico do dia, com a avaliação do cliente
+  function chamadosHoje() {
+    const hoje = (S().waiterCalls || []).filter(c => c.status === 'atendido' && String(c.ts || c.resolvedAt || '').slice(0, 10) === today());
+    if (!hoje.length) return '';
+    const notas = hoje.filter(c => c.feedback);
+    const media = notas.length ? notas.reduce((s, c) => s + c.feedback.rating, 0) / notas.length : 0;
+    const est = (n) => '★'.repeat(n) + '☆'.repeat(5 - n);
+    return `<div class="adm-card"><div class="adm-card-head"><h3>${I('bell', 18)} Chamados atendidos hoje</h3>
+        <span class="adm-chip">${hoje.length} atendido(s)${notas.length ? ` · nota média ${media.toFixed(1).replace('.', ',')} ★` : ''}</span></div>
+      <div class="adm-table-wrap"><table class="adm-table"><thead><tr><th>Mesa / cliente</th><th>Motivo</th><th>Quem atendeu</th><th>Avaliação do cliente</th></tr></thead>
+      <tbody>${hoje.slice(0, 40).map(c => `<tr><td><strong>${esc(c.tableId || '')}</strong>${c.customerName ? `<small>${esc(c.customerName)}</small>` : ''}</td>
+        <td>${esc(c.message || '')}<small>${esc(c.createdAt || '')}${c.resolvedAt ? ' → ' + esc(String(c.resolvedAt).slice(11, 16)) : ''}</small></td>
+        <td>${esc(c.assignedToName || c.resolvedBy || '')}</td>
+        <td>${c.feedback ? `<span class="adm-stars">${est(c.feedback.rating)}</span>${c.feedback.comment ? `<small>“${esc(c.feedback.comment)}”</small>` : ''}` : '<span class="muted">—</span>'}</td></tr>`).join('')}</tbody></table></div></div>`;
+  }
+  // aviso sonoro curto quando chega chamado novo
+  function sinal() {
+    try {
+      const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+      const ctx = sinal.ctx = sinal.ctx || new C();
+      [0, 0.18].forEach((t, i) => {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.frequency.value = i ? 1320 : 880; o.connect(g); g.connect(ctx.destination);
+        g.gain.setValueAtTime(0.0001, ctx.currentTime + t); g.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + t + 0.35);
+        o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.4);
+      });
+    } catch (e) { /* sem som */ }
   }
 
   function renderModule(mod) {
@@ -572,16 +648,11 @@ const ImperadorAdmin = (() => {
         <button class="adm-btn adm-btn-primary" onclick="ImperadorApp.setAdminTab('tv')">${I('monitor', 16)} Gerenciar TV</button></div>`);
     }
     parts.push(`<div class="adm-kpis">${kpis.join('')}</div>`);
+    if (can('comissoes') || can('vendas', 'edit')) parts.push(rankingVendedores());
 
     if (can('vendas', 'use')) {
-      const calls = (st.waiterCalls || []).filter(x => x.status === 'pendente');
-      if (calls.length) {
-        parts.push(`<div class="adm-card adm-card-alert"><div class="adm-card-head"><h3>${I('bell', 18)} Chamados das mesas</h3><span class="adm-badge warn">${calls.length}</span></div>
-          <div class="adm-calls">${calls.map(x => `
-            <div class="adm-call"><div><strong>${esc(x.tableId)}${x.customerName ? ` · ${esc(x.customerName)}` : ''}</strong><small>${esc(x.message)} · ${esc(x.createdAt)}</small></div>
-            <button class="adm-btn adm-btn-sm adm-btn-ok" onclick="ImperadorAdmin.act('chamado_resolver',{id:${jsq(x.id)}},{close:false})">${I('check', 15)} Atendido</button></div>`).join('')}
-          </div></div>`);
-      }
+      const hist = chamadosHoje();     // os chamados abertos aparecem no alerta do topo
+      if (hist && can('vendas', 'edit')) parts.push(hist);
     }
 
     const row = [];
@@ -2510,15 +2581,13 @@ Corona 24x600ml 3 un x 235,00 = 705,00
         ${kpi('Minha comissão no mês', brl(mineMonth.reduce((s, o) => s + (Number(o.subtotal) || 0), 0) * myPct / 100), `${pct(myPct)} sobre os itens`, 'percent', 'tone-gold')}
         ${kpi('Total listado', brl(total), `${valid.length} pedido(s) no filtro`, 'receipt')}
       </div>` : ''}
-      ${calls.length ? `<div class="adm-card adm-card-alert"><div class="adm-card-head"><h3>${I('bell', 18)} Chamados das mesas</h3></div><div class="adm-calls">${calls.map(x => `
-        <div class="adm-call"><div><strong>${esc(x.tableId)}${x.customerName ? ` · ${esc(x.customerName)}` : ''}</strong><small>${esc(x.message)} · ${esc(x.createdAt)}</small></div>
-        <button class="adm-btn adm-btn-sm adm-btn-ok" onclick="ImperadorAdmin.act('chamado_resolver',{id:${jsq(x.id)}},{close:false})">${I('check', 15)} Atendido</button></div>`).join('')}</div></div>` : ''}
+      ${view.vendas !== 'chat' ? chamadosHoje() : ''}
       ${view.vendas === 'chat' ? `<div class="adm-toolbar">${tabs('vendas', [['abertos', 'Em aberto'], ['todos', 'Todos'], ['cancelados', 'Cancelados'], ['chat', 'Chat de pedidos', counts().chats]])}</div>${vendasChat()}` : `
       <div class="adm-toolbar">
         ${tabs('vendas', [['abertos', 'Em aberto'], ['todos', 'Todos'], ['cancelados', 'Cancelados'], ['chat', 'Chat de pedidos', counts().chats]])}
         <div class="adm-toolbar-right">
           <select class="adm-select" onchange="ImperadorAdmin.setView('vendasPeriodo', this.value)">${[['hoje', 'Hoje'], ['7d', 'Últimos 7 dias'], ['mes', 'Este mês'], ['tudo', 'Tudo']].map(([v, l]) => `<option value="${v}" ${view.vendasPeriodo === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
-          ${!ownOnly && sellers.length ? `<select class="adm-select" onchange="ImperadorAdmin.setView('vendasVendedor', this.value)"><option value="">Todos os vendedores</option><option value="_none" ${view.vendasVendedor === '_none' ? 'selected' : ''}>Autoatendimento</option>${sellers.map(([id, n]) => `<option value="${esc(id)}" ${view.vendasVendedor === id ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : ''}
+          ${!ownOnly && sellers.length ? `<select class="adm-select" onchange="ImperadorAdmin.setView('vendasVendedor', this.value)"><option value="">Todos os vendedores</option><option value="_none" ${view.vendasVendedor === '_none' ? 'selected' : ''}>Administração (site)</option>${sellers.map(([id, n]) => `<option value="${esc(id)}" ${view.vendasVendedor === id ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : ''}
           ${can('vendas', 'use') ? `<button class="adm-btn adm-btn-primary" onclick="ImperadorAdmin.openPdv()">${I('plus', 16)} Nova venda</button>` : ''}
         </div>
       </div>
@@ -2530,7 +2599,7 @@ Corona 24x600ml 3 un x 235,00 = 705,00
           return `<tr class="${o.orderStatus === 'cancelado' ? 'row-off' : ''}">
             <td><strong>${esc(o.id)}</strong><small>${fmtDate(o.ts || o.createdAt)}</small></td>
             <td>${esc(o.tableId || '—')}${o.customerName ? `<small>${esc(o.customerName)}</small>` : ''}</td>
-            <td>${o.sellerName ? esc(o.sellerName) : '<span class="muted">Autoatendimento</span>'}</td>
+            <td>${o.sellerName ? esc(o.sellerName) : '<span class="muted">Administração</span>'}</td>
             <td><small class="clip">${(o.items || []).map(l => `${l.qty}× ${esc(l.name)}`).join(', ')}</small></td>
             <td class="r"><strong>${brl(o.total)}</strong></td>
             <td>${statusPill(o.paymentStatus)}<small>${esc(o.paymentMethod || '')}</small></td>
@@ -2619,7 +2688,9 @@ Corona 24x600ml 3 un x 235,00 = 705,00
       body: `
         <div class="adm-detail-grid">
           <div><small>Data e hora da compra</small><strong>${dia}</strong><strong>${hora || ''}</strong></div>
-          <div><small>Vendedor</small><strong>${esc(o.sellerName || 'Autoatendimento')}</strong><small>${esc(o.source || '')}</small></div>
+          <div><small>Vendedor</small>${can('vendas', 'edit') && o.orderStatus !== 'cancelado' ? `<select class="adm-select sm adm-vend-sel" onchange="ImperadorAdmin.passarVenda(${jsq(o.id)}, this.value)">
+            <option value="">Administração</option>${vendedores().map(u => `<option value="${esc(u.id)}" ${o.sellerId === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}
+            ${o.sellerId && !vendedores().some(u => u.id === o.sellerId) ? `<option value="${esc(o.sellerId)}" selected>${esc(o.sellerName || '')}</option>` : ''}</select>` : `<strong>${esc(o.sellerName || 'Administração')}</strong>`}<small>${esc(o.source || '')}${!o.sellerId && can('vendas', 'edit') ? ' · pode passar para um vendedor' : ''}</small></div>
           <div><small>Pagamento</small>${statusPill(o.paymentStatus)}<small>${esc(o.paymentMethod || '')}</small></div>
           <div><small>Preparo</small>${statusPill(o.orderStatus)}</div>
         </div>
@@ -2628,7 +2699,8 @@ Corona 24x600ml 3 un x 235,00 = 705,00
         <tbody>${itens.map(linha).join('')}</tbody></table></div>
         <div class="adm-summary">
           <div><small>Soma dos itens</small><strong>${brl(o.subtotal)}</strong></div>
-          <div><small>Taxa de serviço</small><strong>${brl(o.serviceFee)}</strong></div>
+          <div class="adm-taxa"><small>Taxa de serviço</small><strong>${brl(o.serviceFee)}</strong>${o.orderStatus !== 'cancelado' && o.paymentStatus !== 'pago' && can('vendas', 'use') ? `
+            <button class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ImperadorAdmin.taxaPedido(${jsq(o.id)}, ${Number(o.serviceFee) > 0 ? 'false' : 'true'})">${Number(o.serviceFee) > 0 ? `${I('x', 14)} Tirar a taxa` : `${I('plus', 14)} Colocar ${Number((S().settings || {}).serviceFeePercent) || 10}%`}</button>` : ''}</div>
           <div><small>Total</small><strong>${brl(o.total)}</strong></div>
           ${showCost ? `<div class="ok"><small>Lucro bruto</small><strong>${brl((Number(o.subtotal) || 0) - (Number(o.costTotal) || 0))}</strong></div>` : ''}
         </div>
@@ -2638,6 +2710,14 @@ Corona 24x600ml 3 un x 235,00 = 705,00
       footer: `${can('vendas', 'edit') && o.orderStatus !== 'cancelado' ? `<button class="adm-btn adm-btn-danger-ghost" onclick="ImperadorAdmin.cancelOrder(${jsq(o.id)})">${I('x-circle', 16)} Cancelar pedido</button>${o.paymentStatus === 'pago' ? `<button class="adm-btn adm-btn-ghost" onclick="ImperadorAdmin.reopenPay(${jsq(o.id)})">${I('refresh', 16)} Reabrir pagamento</button>` : ''}<span class="gm-foot-space"></span>` : ''}
         <button class="adm-btn adm-btn-ghost" onclick="ImperadorAdmin.closeModal()">Fechar</button>`
     });
+  }
+  async function passarVenda(id, sellerId) {
+    await act('pedido_atualizar', { id, sellerId }, { close: false });
+    viewOrder(id);
+  }
+  async function taxaPedido(id, on) {
+    await act('pedido_atualizar', { id, serviceFee: on }, { close: false });
+    viewOrder(id);
   }
   async function cancelOrder(id) {
     const reason = await ImperadorUI.input('Motivo do cancelamento (o estoque será estornado):');
@@ -2650,7 +2730,7 @@ Corona 24x600ml 3 un x 235,00 = 705,00
       body: `<div class="adm-paygrid">${['PIX', 'Dinheiro', 'Cartão de débito', 'Cartão de crédito'].map((m, i) => `
         <label class="adm-route"><input type="radio" name="payM" value="${m}" ${i === 0 ? 'checked' : ''} /><div><strong>${I(m === 'PIX' ? 'pix' : m === 'Dinheiro' ? 'money' : 'card', 18)} ${m}</strong></div></label>`).join('')}</div>`,
       footer: `<button class="adm-btn adm-btn-ghost" onclick="ImperadorAdmin.closeModal()">Cancelar</button>
-        <button class="adm-btn adm-btn-ok" onclick="ImperadorAdmin.act('pedido_atualizar',{id:${jsq(o.id)},paymentStatus:'pago',paymentMethod:document.querySelector('input[name=payM]:checked').value,assignToMe:true})">${I('check', 16)} Confirmar recebimento</button>`
+        <button class="adm-btn adm-btn-ok" onclick="ImperadorAdmin.act('pedido_atualizar',{id:${jsq(o.id)},paymentStatus:'pago',paymentMethod:document.querySelector('input[name=payM]:checked').value})">${I('check', 16)} Confirmar recebimento</button>`
     });
   }
 
@@ -2719,11 +2799,16 @@ Corona 24x600ml 3 un x 235,00 = 705,00
   // --------------------------------------------------------------------------
   // MÓDULO: VENDEDORES & COMISSÕES
   // --------------------------------------------------------------------------
-  function sellerStats(month) {
+  // quem pode receber uma venda: usuários ativos com acesso a Vendas
+  function vendedores() {
+    return (meta.users || []).filter(u => u.active && (u.isAdmin || ((u.permissions || {}).vendas && u.permissions.vendas !== 'none' && u.permissions.vendas !== 'view')))
+      .sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  }
+  function sellerStats(month, filtro) {
     const map = {};
-    validOrders().filter(o => orderDay(o).slice(0, 7) === month).forEach(o => {
+    validOrders().filter(filtro || (o => orderDay(o).slice(0, 7) === month)).forEach(o => {
       const id = o.sellerId || '';
-      const s = map[id] = map[id] || { id, name: o.sellerName || 'Autoatendimento (QR / tablet)', orders: 0, subtotal: 0, total: 0, items: 0, days: {}, products: {} };
+      const s = map[id] = map[id] || { id, name: o.sellerName || 'Administração (vendas do site)', orders: 0, subtotal: 0, total: 0, items: 0, days: {}, products: {} };
       s.orders++; s.subtotal += Number(o.subtotal) || 0; s.total += Number(o.total) || 0;
       const d = orderDay(o);
       s.days[d] = s.days[d] || { orders: 0, subtotal: 0 };
@@ -2752,6 +2837,38 @@ Corona 24x600ml 3 un x 235,00 = 705,00
     return `<select class="adm-select" onchange="ImperadorAdmin.setView('${key}', this.value)">${opts.join('')}</select>`;
   }
 
+  // Ranking dos vendedores: hoje, nesta semana (segunda a hoje) e no mês
+  function inicioSemana() {
+    const d = new Date(), x = new Date(d.getFullYear(), d.getMonth(), d.getDate() - (d.getDay() + 6) % 7);
+    return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}`;
+  }
+  function rankingVendedores() {
+    const per = view.rankPeriodo || 'hoje';
+    const filtro = per === 'hoje' ? (o => orderDay(o) === today())
+      : per === 'semana' ? (o => { const d = orderDay(o); return d >= inicioSemana() && d <= today(); })
+      : (o => orderDay(o).slice(0, 7) === thisMonth());
+    const stats = sellerStats(null, filtro).filter(s => s.orders || s.id);
+    const vend = stats.filter(s => s.id), adm = stats.find(s => !s.id);
+    const top = vend.filter(s => s.subtotal > 0)[0];
+    const nome = { hoje: 'do dia', semana: 'da semana', mes: 'do mês' }[per];
+    return `<div class="adm-card adm-ranking">
+      <div class="adm-card-head"><h3>${I('trophy', 18)} Vendedor que mais vendeu</h3>
+        ${tabs('rankPeriodo', [['hoje', 'Hoje'], ['semana', 'Semana'], ['mes', 'Mês']])}</div>
+      ${top ? `<div class="adm-rank-top"><span class="adm-rank-medal">${I('trophy', 26)}</span>
+        <div><small>Destaque ${nome}</small><strong>${esc(top.name)}</strong></div>
+        <div><small>Vendeu</small><strong>${brl(top.subtotal)}</strong><small>${top.orders} pedido(s)</small></div>
+        <div class="ok"><small>Comissão</small><strong>${brl(top.commission)}</strong><small>${pct(top.pct)}</small></div></div>`
+        : `<p class="adm-muted-txt">Nenhuma venda de vendedor ${nome} ainda.</p>`}
+      ${stats.length ? `<div class="adm-table-wrap"><table class="adm-table">
+        <thead><tr><th>#</th><th>Vendedor</th><th class="r">Pedidos</th><th class="r">Vendido</th><th class="r">Comissão</th></tr></thead>
+        <tbody>${vend.map((s, i) => `<tr><td>${i + 1}º</td><td><strong>${esc(s.name)}</strong></td><td class="r">${s.orders}</td>
+          <td class="r"><strong>${brl(s.subtotal)}</strong></td><td class="r ok">${brl(s.commission)} <small>${pct(s.pct)}</small></td></tr>`).join('')}
+          ${adm ? `<tr class="adm-rank-adm"><td>—</td><td><strong>Administração</strong><small>vendas diretas pelo site, sem comissão</small></td><td class="r">${adm.orders}</td>
+          <td class="r"><strong>${brl(adm.subtotal)}</strong></td><td class="r">—</td></tr>` : ''}</tbody></table></div>` : ''}
+      <small class="adm-rank-nota">Vendido = soma dos itens, sem a taxa de serviço. As vendas do site ficam com a Administração; para passar uma para um vendedor, abra o pedido em Vendas.</small>
+    </div>`;
+  }
+
   function mComissoes() {
     const stats = sellerStats(view.comissoesMes);
     const tot = stats.reduce((s, x) => s + x.subtotal, 0);
@@ -2770,6 +2887,7 @@ Corona 24x600ml 3 un x 235,00 = 705,00
           <button class="adm-btn adm-btn-primary" onclick="ImperadorAdmin.act('comissao_config',{mode:document.querySelector('input[name=cmMode]:checked').value,percent:document.getElementById('cmPct').value},{close:false})">${I('save', 16)} Salvar regra</button>
         </div>` : ''}
       </div>
+      ${rankingVendedores()}
       <div class="adm-toolbar"><div class="adm-toolbar-left">${I('calendar', 18)} ${monthOptions('comissoesMes')}</div></div>
       <div class="adm-kpis">
         ${kpi('Vendido no mês', brl(tot), `${stats.reduce((s, x) => s + x.orders, 0)} pedidos`, 'cart')}
@@ -3538,7 +3656,7 @@ Corona 24x600ml 3 un x 235,00 = 705,00
     openReceipt, dSet, rowSet, rowNP, rowProduct, rowAdd, rowDel, saveReceipt, deleteReceipt, viewReceipt, reviewReceipt,
     openProduct, saveProduct, openTransfer, trRoute, trPreview, doTransfer, openAdjust,
     openRecipe, rcSet, rcRow, rcAdd, rcDel, rcUseSuggested, saveRecipe,
-    openPdv, pdvFilter, pdvAdd, pdvQty, pdvSet, pdvFinish, viewOrder, cancelOrder, openPay,
+    openPdv, pdvFilter, pdvAdd, pdvQty, pdvSet, pdvFinish, viewOrder, taxaPedido, passarVenda, chamadoPara, cancelOrder, openPay,
     sellerDetail, openExpense, openEmployee, saveEmployee,
     openUser, userRole, userPerm, saveUser, deleteUser,
     tvPromoAdd, tvPromoToggle, tvPromoDel, tvCall, tvBirthday, tvRei, reiBebida, reiEnviarFoto, tvConectar, tvAdsTexto, tvAdsImagem, bebidaNova, bebidaPreco, bebidaExcluir, openSellItem, siPreview,

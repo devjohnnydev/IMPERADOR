@@ -19,9 +19,12 @@ const ImperadorChat = (() => {
   let pollTimer = null;
   let localSeq = 0;
   let mode = 'chat';          // 'chat' = pedido pelo chat · 'call' = chamar atendente
-  let callSent = null;        // {name, table, type, at}
-  let preType = 'garcom';
   const CALL_KEY = 'IMPERADOR_CALL_NAME';
+  const CALL_TRACK = 'IMPERADOR_CALL_V2';
+  let callSent = loadCall();  // {name, table, type, at, ref, secret, stage, who, rated}
+  let preType = 'garcom';
+  let callTimer = null;
+  let nota = 0;
   const MOTIVOS = [
     ['garcom', 'Atendimento na mesa', 'bell'],
     ['pedido', 'Fazer um pedido', 'utensils'],
@@ -35,6 +38,21 @@ const ImperadorChat = (() => {
       if (c && c.chatId && c.token) return c;
     } catch (e) { /* ignora */ }
     return null;
+  }
+  function loadCall() {
+    try {
+      const c = JSON.parse(localStorage.getItem(CALL_TRACK) || 'null');
+      if (c && c.at && Date.now() - c.at < 3 * 3600 * 1000) return c;
+    } catch (e) { /* ignora */ }
+    return null;
+  }
+  function saveCall() {
+    try { callSent ? localStorage.setItem(CALL_TRACK, JSON.stringify(callSent)) : localStorage.removeItem(CALL_TRACK); } catch (e) { /* ignora */ }
+  }
+  function segredo() {
+    const b = new Uint8Array(18);
+    (window.crypto || window.msCrypto).getRandomValues(b);
+    return Array.from(b, x => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'[x & 63]).join('');
   }
   function persist() {
     try { conv ? localStorage.setItem(KEY, JSON.stringify(conv)) : localStorage.removeItem(KEY); } catch (e) { /* ignora */ }
@@ -83,7 +101,7 @@ const ImperadorChat = (() => {
     box.innerHTML = `
       <div class="ch-fabs ${open ? 'hidden' : ''}">
         <button class="ch-fab ch-fab-call" onclick="ImperadorChat.openCall()" aria-label="Chamar atendente na mesa">
-          ${I('bell', 20)}<span>Chamar atendente</span>
+          ${I('bell', 20)}<span>${callSent && callSent.ref && callSent.stage === 'visto' ? 'A caminho da sua mesa' : callSent && callSent.ref && callSent.stage === 'atendido' && !callSent.rated ? 'Avaliar atendimento' : 'Chamar atendente'}</span>
         </button>
         ${window.ImperadorMusica && ImperadorMusica.enabled() ? `<button class="ch-fab ch-fab-call ch-fab-music" onclick="ImperadorMusica.open()" aria-label="Pedir música na TV">
           ${I('sparkles', 20)}<span>Pedir música</span>
@@ -128,12 +146,28 @@ const ImperadorChat = (() => {
     if (callSent) {
       const wait = Math.max(0, 30 - Math.floor((Date.now() - callSent.at) / 1000));
       const motivo = (MOTIVOS.find(m => m[0] === callSent.type) || MOTIVOS[0])[1];
+      const st = callSent.stage || 'enviado';
+      const passo = (id, txt, n) => `<li class="${['enviado', 'visto', 'atendido'].indexOf(st) >= n ? 'on' : ''}">${txt}</li>`;
+      const texto = st === 'atendido' ? `Seu chamado foi atendido${callSent.who ? ` por <strong>${esc(callSent.who)}</strong>` : ''}.`
+        : st === 'visto' ? `Já vimos o seu chamado! <strong>${esc(callSent.who || 'Um atendente')}</strong> está indo até a mesa <strong>${esc(callSent.table)}</strong>.`
+        : `Chamado enviado: <strong>${esc(motivo)}</strong> na mesa <strong>${esc(callSent.table)}</strong>. Assim que a equipe ver, você recebe o aviso aqui.`;
+      const avaliar = st === 'atendido' && callSent.ref && !callSent.rated ? `
+          <div class="ch-rate">
+            <strong>Como foi o atendimento?</strong>
+            <div class="ch-stars" role="radiogroup" aria-label="Nota">${[1, 2, 3, 4, 5].map(n => `<button type="button" class="${n <= nota ? 'on' : ''}" aria-label="${n} estrela(s)" onclick="ImperadorChat.rate(${n})">★</button>`).join('')}</div>
+            <input id="clFeed" maxlength="300" placeholder="Quer deixar um comentário? (opcional)" />
+            <div class="ch-error" id="clFeedErr"></div>
+            <button class="ch-btn" ${nota ? '' : 'disabled'} onclick="ImperadorChat.sendFeedback()">${I('check', 16)} Enviar avaliação</button>
+          </div>` : st === 'atendido' && callSent.rated ? `<p class="ch-rate-ok">${I('check-circle', 16)} Obrigado pela avaliação!</p>` : '';
       return `
         <div class="ch-call-done">
-          <span class="ch-call-ok">${I('check', 30)}</span>
-          <h3>Pronto, ${esc(callSent.name)}!</h3>
-          <p>Já avisamos a equipe: <strong>${esc(motivo)}</strong> na mesa <strong>${esc(callSent.table)}</strong>. Um atendente está indo até você.</p>
-          <button class="ch-btn" ${wait ? 'disabled' : ''} onclick="ImperadorChat.callAgain()">${I('bell', 16)} ${wait ? `Chamar de novo em ${wait}s` : 'Chamar de novo'}</button>
+          <span class="ch-call-ok ${st}">${I(st === 'enviado' ? 'bell' : 'check', 30)}</span>
+          <h3>${st === 'enviado' ? `Pronto, ${esc(callSent.name)}!` : st === 'visto' ? 'Estamos providenciando!' : 'Atendido!'}</h3>
+          ${callSent.ref ? `<ol class="ch-steps">${passo('enviado', 'Enviado', 0)}${passo('visto', 'Visto', 1)}${passo('atendido', 'Atendido', 2)}</ol>` : ''}
+          <p>${texto}</p>
+          ${avaliar}
+          ${st !== 'atendido' ? `<button class="ch-btn ghost" ${wait ? 'disabled' : ''} onclick="ImperadorChat.callAgain()">${I('bell', 16)} ${wait ? `Chamar de novo em ${wait}s` : 'Chamar de novo'}</button>`
+            : `<button class="ch-btn ghost" onclick="ImperadorChat.callAgain()">${I('bell', 16)} Fazer outro chamado</button>`}
           <button class="ch-link" onclick="ImperadorChat.toggle(false)">Fechar</button>
         </div>`;
     }
@@ -154,12 +188,47 @@ const ImperadorChat = (() => {
   function openCall(type) {
     mode = 'call';
     preType = MOTIVOS.some(m => m[0] === type) ? type : 'garcom';
-    if (callSent && Date.now() - callSent.at > 5 * 60 * 1000) callSent = null;
+    if (callSent && Date.now() - callSent.at > 5 * 60 * 1000 && (callSent.stage === 'atendido' || !callSent.ref) && (callSent.rated || !callSent.ref)) { callSent = null; saveCall(); }
     toggle(true);
     setTimeout(() => document.getElementById(savedName() ? 'clTable' : 'clName')?.focus(), 80);
   }
 
-  function callAgain() { callSent = null; paint(); }
+  function callAgain() { callSent = null; nota = 0; saveCall(); paint(); }
+
+  // acompanha o chamado: o cliente vê quando a equipe viu, quem está indo e quando foi atendido
+  async function checkCall() {
+    if (!callSent || !callSent.ref || document.hidden) return;
+    try {
+      const d = await call('/api/public/call', { ref: callSent.ref, secret: callSent.secret });
+      const c = d.call || {}, antes = callSent.stage;
+      Object.assign(callSent, { stage: c.stage, who: c.who, rated: c.rated });
+      saveCall();
+      if (c.stage !== antes) {
+        if (!(open && mode === 'call')) {
+          if (c.stage === 'visto') A().showToast(`${I('check', 15)} Já vimos o seu chamado! <strong>${esc(c.who || 'Um atendente')}</strong> está indo até a sua mesa.`, 'emerald');
+          if (c.stage === 'atendido') A().showToast(`${I('check', 15)} Chamado atendido. Toque em <strong>Chamar atendente</strong> para avaliar.`, 'emerald');
+        }
+        paint();
+      }
+      if (c.stage === 'atendido' && (c.rated || Date.now() - callSent.at > 3 * 3600 * 1000)) clearInterval(callTimer);
+    } catch (e) {
+      if (e.status === 400) { clearInterval(callTimer); callSent.ref = ''; saveCall(); }
+    }
+  }
+  function trackCall() {
+    clearInterval(callTimer);
+    if (callSent && callSent.ref && !(callSent.stage === 'atendido' && callSent.rated)) callTimer = setInterval(checkCall, 5000);
+  }
+  function rate(n) { nota = n; const t = (document.getElementById('clFeed') || {}).value; paint(); const f = document.getElementById('clFeed'); if (f && t) f.value = t; }
+  async function sendFeedback() {
+    if (!callSent || !nota) return;
+    const err = document.getElementById('clFeedErr');
+    try {
+      const d = await call('/api/public/call-feedback', { ref: callSent.ref, secret: callSent.secret, rating: nota, comment: (document.getElementById('clFeed') || {}).value || '' });
+      Object.assign(callSent, { rated: true, stage: (d.call || {}).stage || callSent.stage });
+      saveCall(); clearInterval(callTimer); paint();
+    } catch (e) { if (err) err.textContent = e.message; }
+  }
 
   async function sendCall() {
     const name = (document.getElementById('clName')?.value || '').trim();
@@ -170,15 +239,17 @@ const ImperadorChat = (() => {
     if (!name || !table) { if (err) err.textContent = 'Informe seu nome e a mesa.'; return; }
     const btn = document.getElementById('clBtn');
     if (btn) btn.disabled = true;
+    const ref = 'call-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), secret = segredo();
     try {
       const res = await fetch('/api/public/sync', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ waiterCalls: [{ id: 'call-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), tableId: table, customerName: name, type, note }] })
+        body: JSON.stringify({ waiterCalls: [{ id: ref, secret, tableId: table, customerName: name, type, note }] })
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.ok === false) throw new Error(data.error || 'Não foi possível chamar agora.');
       try { localStorage.setItem(CALL_KEY, name); } catch (e) { /* ignora */ }
-      callSent = { name, table, type, at: Date.now() };
+      callSent = { name, table, type, at: Date.now(), ref, secret, stage: 'enviado' };
+      nota = 0; saveCall(); trackCall();
       paint();
       const tick = setInterval(() => { if (mode !== 'call' || !open || !callSent) return clearInterval(tick); paint(); if (Date.now() - callSent.at > 31000) clearInterval(tick); }, 1000);
     } catch (e) {
@@ -396,7 +467,8 @@ const ImperadorChat = (() => {
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount);
   else mount();
+  trackCall();
 
-  return { toggle, openChat, start, send, quick, qty, discard, pick, confirm, reset, openCall, sendCall, callAgain };
+  return { toggle, openChat, start, send, quick, qty, discard, pick, confirm, reset, openCall, sendCall, callAgain, rate, sendFeedback };
 })();
 window.ImperadorChat = ImperadorChat;

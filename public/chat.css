@@ -143,3 +143,17 @@ body.device-locked .mode-pills, body.device-locked .table-selector-pill { displa
 /* Itens esgotados no cardápio e no tablet */
 .imp-item-card.sold-out, .tablet-product-card.sold-out { position: relative; opacity: .5; filter: grayscale(.6); cursor: not-allowed; }
 .sold-out-tag { position: absolute; top: 10px; right: 10px; z-index: 2; padding: 4px 10px; border-radius: 99px; font-size: .72rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; background: #ef4444; color: #fff; }
+
+/* Acompanhamento do chamado e avaliação */
+.ch-call-ok.enviado { color: #e6c158; background: rgba(212,175,55,.14); border-color: rgba(212,175,55,.45); }
+.ch-steps { list-style: none; display: flex; gap: 6px; margin: 2px 0 0; padding: 0; width: 100%; }
+.ch-steps li { flex: 1; padding: 7px 4px; border-radius: 9px; font-size: .74rem; letter-spacing: .02em; color: rgba(238,240,244,.45);
+  background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); }
+.ch-steps li.on { color: #10b981; background: rgba(16,185,129,.12); border-color: rgba(16,185,129,.4); font-weight: 600; }
+.ch-rate { width: 100%; display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 14px; background: rgba(212,175,55,.07); border: 1px solid rgba(212,175,55,.3); }
+.ch-stars { display: flex; justify-content: center; gap: 6px; }
+.ch-stars button { font-size: 2rem; line-height: 1; padding: 2px 4px; background: none; border: 0; cursor: pointer; color: rgba(238,240,244,.25); transition: transform .15s, color .15s; }
+.ch-stars button.on { color: #e6c158; }
+.ch-stars button:active { transform: scale(1.2); }
+.ch-rate input { width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.14); background: rgba(0,0,0,.25); color: inherit; font: inherit; }
+.ch-rate-ok { display: flex; align-items: center; gap: 6px; color: #10b981 !important; font-weight: 600; }

@@ -447,6 +447,23 @@ class ImperadorPythonHandler(BaseHTTPRequestHandler):
             self._responder_json(200, {"ok": True, "added": qtd})
             return
 
+        # ---- Chamado do cliente: acompanhar (visto / atendido) e avaliar ------
+        if rota in ("/api/public/call", "/api/public/call-feedback"):
+            if not _limite_ok(self._ip(), "chamado", 60):
+                self._responder_json(429, {"ok": False, "error": "Aguarde um instante."})
+                return
+            with _estado_lock:
+                estado = carregar_estado()
+                try:
+                    resultado = (erp.chamado_status if rota == "/api/public/call" else erp.chamado_avaliar)(estado, payload)
+                except erp.ErroNegocio as exc:
+                    self._responder_json(400, {"ok": False, "error": str(exc)})
+                    return
+                if rota == "/api/public/call-feedback":
+                    salvar_estado_completo(estado)
+            self._responder_json(200, {"ok": True, **resultado})
+            return
+
         # ---- TV do salão: pede os 4 números para conectar sem digitar o link ----
         if rota == "/api/tv/parear":
             if not _limite_ok(self._ip(), "tv-parear", 10):

@@ -747,9 +747,7 @@ const ImperadorApp = (() => {
     }
 
     const subtotal = ui.cart.reduce((sum, i) => sum + i.unitPrice * i.qty, 0);
-    const feePct = Number(state.settings.serviceFeePercent) || 0;
-    const fee = ui.includeServiceFee && feePct ? subtotal * feePct / 100 : 0;
-    const total = subtotal + fee;
+    const total = subtotal;     // o cliente vê só o que comprou; a taxa de serviço é decisão do bar no pedido
     const pays = [['Aberto na Comanda', 'Pagar no final', 'lança na conta da mesa'], ['PIX QR Code', 'PIX agora', 'QR Code e copia e cola'], ['Cartão na Mesa', 'Cartão', 'o atendente leva a maquininha']];
     return `${head('Seu pedido', 'Confira os itens e envie. É só isso.')}
       <ul class="mn-lines">
@@ -772,8 +770,6 @@ const ImperadorApp = (() => {
       </div>
 
       <div class="mn-totals">
-        <div><span>Itens</span><span>${formatBRL(subtotal)}</span></div>
-        ${feePct ? `<label class="mn-fee"><input type="checkbox" ${ui.includeServiceFee ? 'checked' : ''} onchange="ImperadorApp.menuFee(this.checked)" /> <span>Taxa de serviço (${feePct}%)</span><span>${formatBRL(fee)}</span></label>` : ''}
         <div class="mn-total"><span>Total</span><strong>${formatBRL(total)}</strong></div>
       </div>
       <p class="mn-err" id="mnErr" hidden></p>
@@ -822,14 +818,12 @@ const ImperadorApp = (() => {
     try { localStorage.setItem(NOME_KEY, name); } catch (e) { /* ignora */ }
 
     const subtotal = ui.cart.reduce((sum, i) => sum + i.unitPrice * i.qty, 0);
-    const feePct = Number(state.settings.serviceFeePercent) || 0;
-    const fee = ui.includeServiceFee && feePct ? subtotal * feePct / 100 : 0;
     const items = ui.cart.map((c, i) => ({ itemId: c.itemId, name: c.name, qty: c.qty, price: c.unitPrice,
       notes: [c.notes, i === 0 ? note : ''].filter(Boolean).join(' • ') }));
     const order = {
       id: 'QR' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
       tableId: ui.selectedTable, customerName: name, source: 'Cardápio QR Code',
-      paymentMethod: menuPay, serviceFee: fee > 0 ? 1 : 0, items,
+      paymentMethod: menuPay, serviceFee: 0, items,
     };
     menuSending = true;
     keepCartFields(() => {});
@@ -838,7 +832,7 @@ const ImperadorApp = (() => {
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok || !data.added) throw new Error(data.error || 'Não conseguimos enviar. Confira a internet e tente de novo, ou chame o atendente.');
       syncedIds.add(order.id);
-      menuSent = { items: ui.cart.slice(), total: subtotal + fee, pay: menuPay };
+      menuSent = { items: ui.cart.slice(), total: subtotal, pay: menuPay };
       ui.cart = [];
       menuSending = false;
       refreshCartSheet();
@@ -861,7 +855,7 @@ const ImperadorApp = (() => {
 
     const subtotal = ui.cart.reduce((sum, i) => sum + i.unitPrice * i.qty, 0);
     const feePct = state.settings.serviceFeePercent || 10;
-    const serviceFee = ui.includeServiceFee ? subtotal * (feePct / 100) : 0;
+    const serviceFee = 0;   // o cliente vê só o que comprou; a taxa é colocada pelo bar no pedido
     const grandTotal = subtotal + serviceFee;
 
     return `
@@ -988,13 +982,6 @@ const ImperadorApp = (() => {
             <div class="summary-line">
               <span>Subtotal dos Itens</span>
               <span>${formatBRL(subtotal)}</span>
-            </div>
-            <div class="summary-line" style="align-items:center">
-              <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-                <input type="checkbox" ${ui.includeServiceFee ? 'checked' : ''} onchange="ImperadorApp.toggleServiceFee(this.checked)" />
-                <span>Taxa Atendimento (${feePct}%)</span>
-              </label>
-              <span>${formatBRL(serviceFee)}</span>
             </div>
             <div class="summary-line total">
               <span>Total a Pagar</span>
@@ -1158,7 +1145,7 @@ const ImperadorApp = (() => {
 
     const subtotal = ui.cart.reduce((sum, i) => sum + i.unitPrice * i.qty, 0);
     const feePct = state.settings.serviceFeePercent || 10;
-    const serviceFee = ui.includeServiceFee ? subtotal * (feePct / 100) : 0;
+    const serviceFee = 0;   // o cliente vê só o que comprou; a taxa é colocada pelo bar no pedido
     const grandTotal = subtotal + serviceFee;
 
     const pixPayload = generatePixPayload(grandTotal);
@@ -1221,10 +1208,6 @@ const ImperadorApp = (() => {
                 <span>Itens (${ui.cart.reduce((a, b) => a + b.qty, 0)} unid):</span>
                 <span>${formatBRL(subtotal)}</span>
               </div>
-              <div style="display:flex;justify-content:space-between;margin-bottom:4px;color:var(--text-muted)">
-                <span>Taxa de Serviço (${feePct}%):</span>
-                <span>${formatBRL(serviceFee)}</span>
-              </div>
               <div style="display:flex;justify-content:space-between;font-weight:800;color:var(--gold-light);font-size:0.95rem;border-top:1px solid var(--border-subtle);padding-top:6px">
                 <span>Total do Pedido (${escapeHtml(ui.selectedTable)}):</span>
                 <span>${formatBRL(grandTotal)}</span>
@@ -1270,7 +1253,7 @@ const ImperadorApp = (() => {
 
     const subtotal = ui.cart.reduce((sum, i) => sum + i.unitPrice * i.qty, 0);
     const feePct = state.settings.serviceFeePercent || 10;
-    const serviceFee = ui.includeServiceFee ? subtotal * (feePct / 100) : 0;
+    const serviceFee = 0;   // o cliente vê só o que comprou; a taxa é colocada pelo bar no pedido
     const total = subtotal + serviceFee;
     const costTotal = ui.cart.reduce((sum, i) => sum + (Number(i.costPrice) || 0) * i.qty, 0);
 
