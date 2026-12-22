@@ -892,7 +892,12 @@ def acao_pedido_atualizar(estado: Dict, p: Dict, user: Dict) -> str:
         pedido.update({"orderStatus": "cancelado", "cancelReason": motivo, "cancelledBy": user["name"], "cancelledAt": _agora()})
         return "Pedido cancelado e estoque estornado."
     if p.get("orderStatus") in ("recebido", "preparando", "pronto", "entregue"):
+        mudou = pedido.get("orderStatus") != p["orderStatus"]
         pedido["orderStatus"] = p["orderStatus"]
+        if mudou and pedido.get("delivery"):
+            aviso = {"pronto": "Seu pedido está pronto e vai sair para entrega!", "entregue": "Pedido entregue. Bom proveito e obrigado pela preferência!"}
+            if p["orderStatus"] in aviso:
+                _avisar_chat(estado, pedido, aviso[p["orderStatus"]])
     novo_pg = p.get("paymentStatus")
     if novo_pg == "pago" and pedido.get("paymentStatus") != "pago":
         if p.get("paymentMethod"):
@@ -917,7 +922,7 @@ def acao_pedido_atualizar(estado: Dict, p: Dict, user: Dict) -> str:
         pct = _num((estado.get("settings") or {}).get("serviceFeePercent"), 10)
         sub = _num(pedido.get("subtotal"))
         pedido["serviceFee"] = round(sub * pct / 100, 2) if p.get("serviceFee") else 0.0
-        pedido["total"] = round(sub + pedido["serviceFee"], 2)
+        pedido["total"] = round(sub + pedido["serviceFee"] + _num(pedido.get("deliveryFee")), 2)
         if not (p.get("orderStatus") or novo_pg):
             return "Taxa de serviço colocada." if pedido["serviceFee"] else "Taxa de serviço retirada."
     if "sellerId" in p:
@@ -988,6 +993,38 @@ def acao_chamado_resolver(estado: Dict, p: Dict, user: Dict) -> str:
             c["assignedToName"], c["assignedToId"] = user["name"], user["id"]
         _avisar_chat(estado, c, "Chamado atendido. Se precisar de mais alguma coisa, é só chamar!")
     return "Chamado atendido. O cliente foi avisado."
+
+
+def texto_entrega(pedido: Dict) -> str:
+    """Mensagem para o cliente com a taxa de entrega e o total (vai no chat e no WhatsApp)."""
+    d = pedido.get("delivery") or {}
+    total = _num(pedido.get("total"))
+    pag = d.get("payment") or pedido.get("paymentMethod") or ""
+    if pag == "Dinheiro" and _num(d.get("changeFor")) >= total > 0:
+        pag += f" (troco para {_brl(d['changeFor'])}: levamos {_brl(_num(d['changeFor']) - total)} de troco)"
+    elif pag == "Dinheiro" and _num(d.get("changeFor")):
+        pag += f" (troco para {_brl(d['changeFor'])}, menor que o total: confirme o valor com a gente)"
+    elif pag == "Dinheiro":
+        pag += " (sem troco)"
+    return (f"Pedido {pedido.get('id')}: itens {_brl(pedido.get('subtotal'))} + entrega {_brl(pedido.get('deliveryFee'))} = "
+            f"total {_brl(total)}. Pagamento: {pag}. Já estamos preparando o seu pedido!")
+
+
+def acao_entrega_taxa(estado: Dict, p: Dict, user: Dict) -> str:
+    """O bar define a taxa de entrega e o cliente recebe o total no chat."""
+    pedido = next((o for o in estado["orders"] if o.get("id") == p.get("id")), None)
+    if not pedido or not pedido.get("delivery"):
+        raise ErroNegocio("Pedido de entrega não encontrado.")
+    if pedido.get("orderStatus") == "cancelado" or pedido.get("paymentStatus") == "pago":
+        raise ErroNegocio("Este pedido não pode mais mudar.")
+    taxa = round(_num(p.get("fee")), 2)
+    if not 0 <= taxa <= 500:
+        raise ErroNegocio("Informe a taxa de entrega (de R$ 0 a R$ 500).")
+    pedido["deliveryFee"] = taxa
+    pedido["total"] = round(_num(pedido.get("subtotal")) + _num(pedido.get("serviceFee")) + taxa, 2)
+    pedido["delivery"].update({"status": "taxa_definida", "feeBy": user["name"], "feeAt": _agora()})
+    _avisar_chat(estado, pedido, texto_entrega(pedido))
+    return f"Taxa de entrega de {_brl(taxa)} definida. O cliente já viu o total de {_brl(pedido['total'])}."
 
 
 SEGREDO_CHAMADO = _re_ids.compile(r"^[A-Za-z0-9_-]{16,64}$")
@@ -1749,9 +1786,25 @@ def _chat_req(estado: Dict, cid: str, token: str) -> Dict:
     return chat
 
 
+PAGAMENTOS_ENTREGA = ("PIX", "Cartão na entrega", "Dinheiro")
+
+
+def _brl(v: Any) -> str:
+    return "R$ " + f"{_num(v):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
 def chat_iniciar(estado: Dict, p: Dict) -> Dict:
     nome = _txt(p.get("name"), 40)
-    mesa = _mesa_do_texto(estado, p.get("table"))
+    entrega = None
+    if p.get("mode") == "entrega":
+        # pedido para entrega (botão do WhatsApp no site): endereço e WhatsApp para o retorno
+        fone = _re_ids.sub(r"\D", "", str(p.get("phone") or ""))[:13]
+        endereco, ref = _txt(p.get("address"), 200), _txt(p.get("reference"), 120)
+        if not nome or len(fone) < 10 or len(endereco) < 8:
+            raise ErroNegocio("Informe o seu nome, o WhatsApp com DDD e o endereço de entrega.")
+        entrega, mesa = {"phone": fone, "address": endereco, "reference": ref}, "Entrega"
+    else:
+        mesa = _mesa_do_texto(estado, p.get("table"))
     if not nome or not mesa:
         raise ErroNegocio("Informe o seu nome e o número da mesa.")
     limite = datetime.now().timestamp() - 2 * 86400
@@ -1760,6 +1813,11 @@ def chat_iniciar(estado: Dict, p: Dict) -> Dict:
     chat = {"id": _id("CHAT"), "token": secrets.token_urlsafe(18), "name": nome, "table": mesa, "status": "aberto",
             "createdAt": _agora(), "updatedAt": _agora(), "messages": [], "orderIds": [], "unreadStaff": 0, "seq": 0}
     estado["chats"].append(chat)
+    if entrega:
+        chat["delivery"] = entrega
+        _msg(chat, "bot", f"Olá, {nome}! Pedido para entrega em {entrega['address']}. Escreva o que deseja, do seu jeito, "
+                          "ou toque em Ver cardápio. Depois que você enviar o pedido, calculamos a taxa de entrega e avisamos aqui.")
+        return {"chatId": chat["id"], "token": chat["token"], "chat": _chat_publico(chat)}
     _msg(chat, "bot", f"Olá, {nome}! Você está na {mesa}. Escreva o que deseja, do seu jeito — por exemplo: "
                       f"\"2 caipirinhas e uma batata\" ou \"mais um balde de cerveja\". Para chamar o atendente, escreva \"garçom\"; para pedir a conta, \"conta\".")
     return {"chatId": chat["id"], "token": chat["token"], "chat": _chat_publico(chat)}
@@ -1781,11 +1839,14 @@ def chat_enviar(estado: Dict, p: Dict) -> Dict:
     cats = {c["id"]: c.get("name", "") for c in estado.get("categories", [])}
     ja = []
     for o in estado.get("orders", []):
-        if o.get("id") in chat["orderIds"] or (o.get("tableId") == chat["table"] and o.get("paymentStatus") != "pago"):
+        if o.get("id") in chat["orderIds"] or (not chat.get("delivery") and o.get("tableId") == chat["table"] and o.get("paymentStatus") != "pago"):
             ja += [ln.get("itemId") for ln in o.get("items", [])]
     r = chat_pedido.interpretar(texto, itens_ativos, cats, ja)
 
-    if r["intent"]:
+    if r["intent"] and chat.get("delivery"):
+        # entrega não tem mesa: a mensagem vai para a equipe no chat
+        _msg(chat, "bot", "Sua mensagem foi enviada para a equipe. Já te respondemos por aqui.")
+    elif r["intent"]:
         tipo, motivo = r["intent"]
         estado.setdefault("waiterCalls", []).insert(0, {
             "id": _id("CALL"), "tableId": chat["table"], "type": tipo, "status": "pendente",
@@ -1826,10 +1887,35 @@ def chat_confirmar(estado: Dict, p: Dict) -> Dict:
         raise ErroNegocio("Esta conversa foi encerrada.")
     desde = int(p.get("since") or 0)
     linhas = [{"itemId": i.get("itemId"), "qty": i.get("qty"), "notes": i.get("notes", "")} for i in (p.get("items") or [])[:20]]
+    entrega = chat.get("delivery")
+    if entrega:
+        pag = p.get("payment") if p.get("payment") in PAGAMENTOS_ENTREGA else ""
+        if not pag:
+            raise ErroNegocio("Escolha a forma de pagamento.")
+        troco = 0.0
+        if pag == "Dinheiro" and not p.get("noChange"):
+            troco = round(_num(p.get("changeFor")), 2)
+            if troco <= 0:
+                raise ErroNegocio("Diga para quanto precisa de troco, ou marque que não precisa.")
     oid = _novo_id_pedido(estado)
     base = _montar_pedido(estado, linhas, None, oid, publico=True)
     taxa = 0.0      # o cliente vê só o que comprou; a taxa de serviço é colocada pelo bar no pedido
     agora = _agora()
+    if entrega:
+        if pag == "Dinheiro" and troco and troco < base["subtotal"]:
+            raise ErroNegocio(f"O valor para troco precisa ser maior que o total dos itens ({_brl(base['subtotal'])}).")
+        pedido = {"id": oid, "tableId": "Entrega", "customerName": chat["name"], "source": "Entrega (site)",
+                  "paymentMethod": pag, "paymentStatus": "pendente", "orderStatus": "recebido",
+                  "createdAt": agora.replace("T", " ")[:16], "ts": agora, "serviceFee": 0.0, "deliveryFee": 0.0,
+                  "total": base["subtotal"], "sellerId": "", "sellerName": "", "chatId": chat["id"],
+                  "delivery": {**entrega, "payment": pag, "changeFor": troco, "noChange": pag == "Dinheiro" and not troco,
+                               "status": "aguardando_taxa"}, **base}
+        estado["orders"].insert(0, pedido)
+        chat["orderIds"].append(oid)
+        _msg(chat, "bot", f"Pedido {oid} recebido! Itens: {_brl(base['subtotal'])}. Agora vamos calcular a taxa de entrega "
+                          f"para {entrega['address']} e te avisamos aqui em instantes.", orderId=oid)
+        chat["unreadStaff"] = int(chat.get("unreadStaff", 0)) + 1
+        return {"chat": _chat_publico(chat, desde)}
     pedido = {"id": oid, "tableId": chat["table"], "customerName": chat["name"], "source": "Chat do cliente",
               "paymentMethod": "A cobrar na mesa", "paymentStatus": "pendente", "orderStatus": "recebido",
               "createdAt": agora.replace("T", " ")[:16], "ts": agora, "serviceFee": taxa,
@@ -1946,6 +2032,7 @@ ACOES: Dict[str, Tuple[str, str, Callable]] = {
     "pedido_atualizar": ("vendas", "use", acao_pedido_atualizar),
     "chamado_resolver": ("vendas", "use", acao_chamado_resolver),
     "chamado_direcionar": ("vendas", "use", acao_chamado_direcionar),
+    "entrega_taxa": ("vendas", "use", acao_entrega_taxa),
     "despesa_salvar": ("financeiro", "edit", acao_despesa_salvar),
     "despesa_excluir": ("financeiro", "edit", acao_despesa_excluir),
     "funcionario_salvar": ("financeiro", "edit", acao_funcionario_salvar),

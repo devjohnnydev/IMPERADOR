@@ -25,6 +25,9 @@ const ImperadorChat = (() => {
   let preType = 'garcom';
   let callTimer = null;
   let nota = 0;
+  let startMode = '';         // '' = escolher · 'mesa' · 'entrega'
+  let pay = { payment: '', noChange: false };
+  const PAGAMENTOS = [['PIX', 'PIX', 'pix'], ['Cartão na entrega', 'Cartão', 'card'], ['Dinheiro', 'Dinheiro', 'money']];
   const MOTIVOS = [
     ['garcom', 'Atendimento na mesa', 'bell'],
     ['pedido', 'Fazer um pedido', 'utensils'],
@@ -114,7 +117,7 @@ const ImperadorChat = (() => {
         <header class="ch-head">
           <span class="ch-head-icon">${I('crown', 18)}</span>
           ${mode === 'call' ? `<div><strong>Chamar atendente</strong><small>Um atendente vai até a sua mesa</small></div>` : `
-          <div><strong>Pedido pelo chat</strong><small>${conv ? `${esc(conv.name)} · ${esc(conv.table)}` : 'Atendimento na sua mesa'}</small></div>
+          <div><strong>${conv && conv.delivery ? 'Pedido para entrega' : 'Pedido pelo chat'}</strong><small>${conv ? `${esc(conv.name)} · ${esc(conv.table)}` : 'Na mesa ou para entrega'}</small></div>
           ${conv ? `<button class="ch-icon" title="Nova conversa" onclick="ImperadorChat.reset()">${I('refresh', 16)}</button>` : ''}`}
           <button class="ch-icon" title="Fechar" onclick="ImperadorChat.toggle(false)">${I('x', 18)}</button>
         </header>
@@ -258,13 +261,48 @@ const ImperadorChat = (() => {
     }
   }
 
+  function waDireto() {
+    const n = String((A().getState().settings || {}).whatsapp || '').replace(/\D/g, '');
+    return n ? `https://wa.me/${n}?text=${encodeURIComponent('Olá! Vim pelo site.')}` : '';
+  }
+  function naMesa() {
+    const ui = A().getUi();
+    return ui.viewMode === 'tablet' || !!new URLSearchParams(location.search).get('mesa');
+  }
   function startForm() {
     const st = A().getState();
     const ui = A().getUi();
     const tables = st.tables || [];
     const pre = ui.selectedTable || '';
+    const modo = naMesa() ? 'mesa' : startMode;
+    const escolha = naMesa() ? '' : `<div class="ch-modo" role="radiogroup" aria-label="Onde">
+        <button type="button" class="${modo === 'mesa' ? 'on' : ''}" onclick="ImperadorChat.setMode('mesa')">${I('utensils', 18)}<span><strong>Estou no bar</strong><small>consumir no local</small></span></button>
+        <button type="button" class="${modo === 'entrega' ? 'on' : ''}" onclick="ImperadorChat.setMode('entrega')">${I('truck', 18)}<span><strong>Entrega</strong><small>levamos até você</small></span></button>
+      </div>`;
+    const wa = waDireto();
+    if (!modo) {
+      return `<div class="ch-start"><p>Como você quer o seu pedido?</p>${escolha}
+        <button class="ch-link" onclick="ImperadorChat.toggle(false); location.hash='#precos'">${I('utensils', 14)} Ver cardápio</button>
+        ${wa ? `<a class="ch-link" href="${esc(wa)}" target="_blank" rel="noopener">Prefiro falar direto no WhatsApp</a>` : ''}</div>`;
+    }
+    if (modo === 'entrega') {
+      return `
+      <form class="ch-start" onsubmit="event.preventDefault(); ImperadorChat.start()">
+        ${escolha}
+        <p>Escreva o pedido do seu jeito. Depois calculamos a taxa de entrega e avisamos aqui o valor total.</p>
+        <label><span>Seu nome</span><input id="chName" maxlength="40" required autocomplete="given-name" placeholder="Como podemos te chamar?" value="${esc(savedName())}" /></label>
+        <label><span>WhatsApp (com DDD)</span><input id="chPhone" maxlength="20" required inputmode="tel" autocomplete="tel" placeholder="(11) 99999-9999" /></label>
+        <label><span>Endereço de entrega</span><input id="chAddr" maxlength="200" required autocomplete="street-address" placeholder="Rua, número e bairro" /></label>
+        <label><span>Complemento / referência (opcional)</span><input id="chRef" maxlength="120" placeholder="Apto, bloco, ponto de referência" /></label>
+        <div class="ch-error" id="chErr"></div>
+        <button class="ch-btn" type="submit">${I('arrow-right', 16)} Começar pedido</button>
+        <button type="button" class="ch-link" onclick="ImperadorChat.toggle(false); location.hash='#precos'">${I('utensils', 14)} Ver cardápio</button>
+        ${wa ? `<a class="ch-link" href="${esc(wa)}" target="_blank" rel="noopener">Prefiro falar direto no WhatsApp</a>` : ''}
+      </form>`;
+    }
     return `
       <form class="ch-start" onsubmit="event.preventDefault(); ImperadorChat.start()">
+        ${escolha}
         <p>Faça seu pedido escrevendo do seu jeito. O atendente leva até a mesa e faz a cobrança.</p>
         <label><span>Seu nome</span><input id="chName" maxlength="40" required autocomplete="given-name" placeholder="Como podemos te chamar?" /></label>
         <label><span>Número da mesa</span>
@@ -284,9 +322,11 @@ const ImperadorChat = (() => {
       <div class="ch-msgs" id="chMsgs">${conv.messages.map(renderMsg).join('')}${busy ? '<div class="ch-typing"><i></i><i></i><i></i></div>' : ''}</div>
       ${closed ? `<div class="ch-closed">Atendimento encerrado. <button onclick="ImperadorChat.reset()">Começar outro pedido</button></div>` : `
       <div class="ch-quick">
+        ${conv.delivery ? `<button onclick="ImperadorChat.toggle(false); location.hash='#precos'">${I('utensils', 14)} Ver cardápio</button>
+        ${waDireto() ? `<a href="${esc(waDireto())}" target="_blank" rel="noopener">${I('whatsapp', 14)} Falar no WhatsApp</a>` : ''}` : `
         <button onclick="ImperadorChat.quick('Chama o garçom, por favor')">${I('bell', 14)} Chamar garçom</button>
         <button onclick="ImperadorChat.quick('Pode trazer a conta')">${I('receipt', 14)} Pedir a conta</button>
-        <button onclick="ImperadorChat.toggle(false); location.hash='#precos'">${I('utensils', 14)} Ver cardápio</button>
+        <button onclick="ImperadorChat.toggle(false); location.hash='#precos'">${I('utensils', 14)} Ver cardápio</button>`}
       </div>
       <form class="ch-input" onsubmit="event.preventDefault(); ImperadorChat.send()">
         <input id="chText" maxlength="300" autocomplete="off" placeholder="Ex.: mais um balde de cerveja" ${busy ? 'disabled' : ''} />
@@ -310,7 +350,14 @@ const ImperadorChat = (() => {
                 <span>${it.qty}</span>
                 <button onclick="ImperadorChat.qty(${JSON.stringify(m.id).replace(/"/g, '&quot;')},${idx},1)" aria-label="Mais">${I('plus', 13)}</button></div>`}
             </div>`).join('')}
-          <div class="ch-total"><span>Total</span><strong>${brl(total)}</strong></div>
+          <div class="ch-total"><span>${conv.delivery ? 'Itens' : 'Total'}</span><strong>${brl(total)}</strong></div>
+          ${conv.delivery && !done ? `<div class="ch-pay">
+            <small>Forma de pagamento na entrega</small>
+            <div class="ch-pay-opts">${PAGAMENTOS.map(([v, t, ic]) => `<button type="button" class="${pay.payment === v ? 'on' : ''}" onclick="ImperadorChat.setPay(${jsq(v)})">${I(ic, 15)} ${t}</button>`).join('')}</div>
+            ${pay.payment === 'Dinheiro' ? `<label class="ch-troco"><span>Troco para quanto?</span><input id="chTroco" inputmode="decimal" placeholder="Ex.: 100" value="${esc(pay.noChange ? '' : pay.troco || '')}" oninput="ImperadorChat.setTroco(this.value)" ${pay.noChange ? 'disabled' : ''} /></label>
+              <label class="ch-semtroco"><input type="checkbox" id="chNoChange" ${pay.noChange ? 'checked' : ''} onchange="ImperadorChat.setNoChange(this.checked)" /> Não preciso de troco</label>` : ''}
+            <small class="ch-pay-nota">+ taxa de entrega, que avisamos aqui depois que você enviar.</small>
+          </div>` : ''}
           ${done ? `<div class="ch-done">${I('check-circle', 15)} ${done === 'sent' ? 'Pedido enviado' : 'Cancelado'}</div>` : `
           <div class="ch-actions">
             <button class="ch-btn ghost" onclick="ImperadorChat.discard(${JSON.stringify(m.id).replace(/"/g, '&quot;')})">Corrigir</button>
@@ -349,13 +396,23 @@ const ImperadorChat = (() => {
     schedulePoll();
   }
 
+  function setMode(m) { startMode = m; paint(); }
+  function openDelivery() { mode = 'chat'; if (!conv && !naMesa()) startMode = ''; toggle(true); }   // pergunta: no local ou entrega
+  function setPay(v) { const t = (document.getElementById('chTroco') || {}).value; pay.payment = v; paint(); const i = document.getElementById('chTroco'); if (i && t) i.value = t; }
+  function setTroco(v) { pay.troco = v; }
+  function setNoChange(on) { pay.noChange = !!on; const i = document.getElementById('chTroco'); if (i) { i.disabled = pay.noChange; if (on) i.value = ''; } }
+
   async function start() {
     const name = (document.getElementById('chName')?.value || '').trim();
     const table = (document.getElementById('chTable')?.value || '').trim();
     const err = document.getElementById('chErr');
+    const entrega = !naMesa() && startMode === 'entrega';
+    const body = entrega ? { mode: 'entrega', name, phone: document.getElementById('chPhone')?.value || '', address: (document.getElementById('chAddr')?.value || '').trim(), reference: (document.getElementById('chRef')?.value || '').trim() } : { name, table };
     try {
-      const d = await call('/api/chat/start', { name, table });
-      conv = { chatId: d.chatId, token: d.token, name: d.chat.name, table: d.chat.table, seq: 0, messages: [], done: {}, status: 'aberto' };
+      const d = await call('/api/chat/start', body);
+      try { localStorage.setItem(CALL_KEY, name); } catch (e) { /* ignora */ }
+      conv = { chatId: d.chatId, token: d.token, name: d.chat.name, table: d.chat.table, seq: 0, messages: [], done: {}, status: 'aberto', delivery: entrega };
+      pay = { payment: '', noChange: false };
       merge(d.chat);
       paint();
       schedulePoll();
@@ -421,10 +478,18 @@ const ImperadorChat = (() => {
   async function confirm(id) {
     const m = findMsg(id);
     if (!m || busy) return;
+    const extra = {};
+    if (conv.delivery) {         // lê pagamento e troco antes de redesenhar a tela
+      if (!pay.payment) { A().showToast('Escolha a forma de pagamento.', 'danger'); return; }
+      const campo = (document.getElementById('chTroco') || {}).value || '';
+      pay.troco = campo;
+      const troco = Number(String(campo).replace(/[^\d,.]/g, '').replace(',', '.')) || 0;
+      Object.assign(extra, { payment: pay.payment, noChange: pay.payment === 'Dinheiro' && pay.noChange, changeFor: troco });
+    }
     busy = true;
     paint();
     try {
-      const d = await call('/api/chat/confirm', { chatId: conv.chatId, token: conv.token, items: m.proposal, since: conv.seq });
+      const d = await call('/api/chat/confirm', Object.assign({ chatId: conv.chatId, token: conv.token, items: m.proposal, since: conv.seq }, extra));
       conv.done = conv.done || {};
       conv.done[id] = 'sent';
       merge(d.chat);
@@ -443,6 +508,7 @@ const ImperadorChat = (() => {
 
   function reset() {
     conv = null;
+    startMode = '';
     persist();
     paint();
   }
@@ -469,6 +535,6 @@ const ImperadorChat = (() => {
   else mount();
   trackCall();
 
-  return { toggle, openChat, start, send, quick, qty, discard, pick, confirm, reset, openCall, sendCall, callAgain, rate, sendFeedback };
+  return { toggle, openChat, start, send, quick, qty, discard, pick, confirm, reset, openCall, sendCall, callAgain, rate, sendFeedback, setMode, openDelivery, setPay, setNoChange, setTroco };
 })();
 window.ImperadorChat = ImperadorChat;

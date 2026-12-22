@@ -386,7 +386,7 @@ const ImperadorHome = (() => {
           <a class="hm-equipe" href="javascript:void(0)" onclick="ImperadorApp.setViewMode('admin');ImperadorApp.setAdminTab('site')">Área da equipe</a>
         </div>
       </footer>
-      ${waLink('') ? `<a class="hm-wa-float" href="${esc(waLink('Olá! Vim pelo site.'))}" target="_blank" rel="noopener" aria-label="Falar no WhatsApp">${ico('whatsapp', 22)}</a>` : ''}`;
+      ${waLink('') ? `<a class="hm-wa-float" href="${esc(waLink('Olá! Vim pelo site.'))}" target="_blank" rel="noopener" aria-label="Pedir pelo WhatsApp: na mesa ou entrega" onclick="if(window.ImperadorChat){event.preventDefault();ImperadorChat.openDelivery()}">${ico('whatsapp', 22)}</a>` : ''}`;
   }
 
   function renderCartBar() {

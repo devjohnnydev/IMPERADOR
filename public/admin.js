@@ -142,7 +142,10 @@ const ImperadorAdmin = (() => {
     const antes = new Map((prev.waiterCalls || []).map(x => [x.id, x.assignedToId]));
     const paraMim = (next.waiterCalls || []).filter(x => x.status === 'pendente' && eu && x.assignedToId === eu && antes.get(x.id) !== eu && x.assignedBy && x.assignedBy !== (me() || {}).name);
     paraMim.forEach(x => A().showToast(`${I('bell', 15)} <strong>Chamado para você:</strong> ${esc(x.tableId)}${x.customerName ? ' · ' + esc(x.customerName) : ''} — ${esc(x.message)}`, 'gold'));
-    if (novos.length || paraMim.length) sinal();
+    const tinha = new Set((prev.orders || []).map(o => o.id));
+    const entregas = (next.orders || []).filter(o => o.delivery && !tinha.has(o.id));
+    entregas.forEach(o => A().showToast(`${I('truck', 15)} <strong>Pedido para entrega</strong> de ${esc(o.customerName || '')}: defina a taxa de entrega.`, 'gold'));
+    if (novos.length || paraMim.length || entregas.length) sinal();
   }
   setInterval(async () => {
     if (!isLoggedIn() || A().getUi().viewMode !== 'admin' || document.hidden) return;
@@ -368,7 +371,7 @@ const ImperadorAdmin = (() => {
     const erp = st.erp || {};
     const pend = (erp.receipts || []).filter(n => n.status === 'pendente').length;
     const low = (erp.products || []).filter(p => p.stock && totalUnits(p) <= (Number(p.minStock) || 0) && p.active !== false).length;
-    const calls = (st.waiterCalls || []).filter(c => c.status === 'pendente').length;
+    const calls = (st.waiterCalls || []).filter(c => c.status === 'pendente').length + entregasAguardando().length;
     const open = (st.orders || []).filter(o => o.orderStatus !== 'cancelado' && (o.paymentStatus !== 'pago' || o.orderStatus !== 'entregue')).length;
     const chats = (st.chats || []).reduce((s, c) => s + (Number(c.unreadStaff) || 0), 0);
     return { recebimento: pend, aprovacoes: pend, estoque: low, vendas: calls + open + chats, calls: calls + chats, chats };
@@ -464,13 +467,25 @@ const ImperadorAdmin = (() => {
     const eu = me() ? me().id : '';
     return (S().waiterCalls || []).filter(c => c.status === 'pendente' && (can('vendas', 'edit') || !c.assignedToId || c.assignedToId === eu));
   }
+  function entregasAguardando() {
+    return can('vendas', 'use') ? (S().orders || []).filter(o => o.delivery && o.delivery.status === 'aguardando_taxa' && o.orderStatus !== 'cancelado') : [];
+  }
   function chamadosAlerta() {
-    const lista = chamadosVisiveis();
-    if (!lista.length) return '';
+    const lista = chamadosVisiveis(), entregas = entregasAguardando();
+    if (!lista.length && !entregas.length) return '';
     const eu = me() ? me().id : '', gerente = can('vendas', 'edit');
+    const titulo = [lista.length ? (lista.length === 1 ? '1 chamado da mesa' : lista.length + ' chamados das mesas') : '',
+      entregas.length ? (entregas.length === 1 ? '1 entrega aguardando o valor' : entregas.length + ' entregas aguardando o valor') : ''].filter(Boolean).join(' · ');
     return `<div class="adm-calls-bar" role="alert">
-      <div class="adm-calls-bar-head">${I('bell', 18)} <strong>${lista.length === 1 ? '1 chamado da mesa' : lista.length + ' chamados das mesas'}</strong>
-        <small>${gerente ? 'Passe para uma atendente ou marque como atendido. O cliente recebe o aviso na hora.' : 'O cliente recebe o aviso quando você pega o chamado.'}</small></div>
+      <div class="adm-calls-bar-head">${I('bell', 18)} <strong>${titulo}</strong>
+        <small>${entregas.length && !lista.length ? 'Defina a taxa de entrega: o cliente vê o total na hora.' : gerente ? 'Passe para uma atendente ou marque como atendido. O cliente recebe o aviso na hora.' : 'O cliente recebe o aviso quando você pega o chamado.'}</small></div>
+      ${entregas.map(o => `<div class="adm-call-row novo">
+          <span class="adm-call-ico">${I('truck', 18)}</span>
+          <div class="adm-call-info"><strong>Entrega · ${esc(o.customerName || '')} · ${brl(o.subtotal)}</strong>
+            <small>${esc(o.delivery.address || '')}${o.delivery.reference ? ' (' + esc(o.delivery.reference) + ')' : ''} · ${esc(o.delivery.payment || '')}${o.delivery.payment === 'Dinheiro' ? (o.delivery.changeFor ? ' · troco p/ ' + brl(o.delivery.changeFor) : ' · sem troco') : ''}</small></div>
+          <span class="adm-call-st">Aguardando taxa</span>
+          <div class="adm-call-acts"><button class="adm-btn adm-btn-primary adm-btn-sm" onclick="ImperadorAdmin.viewOrder(${jsq(o.id)})">${I('truck', 14)} Definir taxa de entrega</button></div>
+        </div>`).join('')}
       ${lista.map(c => {
         const meu = c.assignedToId && c.assignedToId === eu;
         return `<div class="adm-call-row ${c.assignedToId ? 'com' : 'novo'}">
@@ -2694,6 +2709,7 @@ Corona 24x600ml 3 un x 235,00 = 705,00
           <div><small>Pagamento</small>${statusPill(o.paymentStatus)}<small>${esc(o.paymentMethod || '')}</small></div>
           <div><small>Preparo</small>${statusPill(o.orderStatus)}</div>
         </div>
+        ${o.delivery ? entregaBloco(o) : ''}
         <div class="adm-section-title"><h4>O que foi vendido <small>${itens.reduce((n, l) => n + (Number(l.qty) || 0), 0)} item(ns)</small></h4></div>
         <div class="adm-table-wrap"><table class="adm-table"><thead><tr><th>Item</th><th class="r">Qtd.</th><th class="r">Valor de cada</th>${showCost ? '<th class="r">Custo</th>' : ''}<th class="r">Total</th></tr></thead>
         <tbody>${itens.map(linha).join('')}</tbody></table></div>
@@ -2701,6 +2717,7 @@ Corona 24x600ml 3 un x 235,00 = 705,00
           <div><small>Soma dos itens</small><strong>${brl(o.subtotal)}</strong></div>
           <div class="adm-taxa"><small>Taxa de serviço</small><strong>${brl(o.serviceFee)}</strong>${o.orderStatus !== 'cancelado' && o.paymentStatus !== 'pago' && can('vendas', 'use') ? `
             <button class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ImperadorAdmin.taxaPedido(${jsq(o.id)}, ${Number(o.serviceFee) > 0 ? 'false' : 'true'})">${Number(o.serviceFee) > 0 ? `${I('x', 14)} Tirar a taxa` : `${I('plus', 14)} Colocar ${Number((S().settings || {}).serviceFeePercent) || 10}%`}</button>` : ''}</div>
+          ${o.delivery ? `<div><small>Entrega</small><strong>${o.delivery.status === 'aguardando_taxa' ? '<span class="muted">a definir</span>' : brl(o.deliveryFee)}</strong></div>` : ''}
           <div><small>Total</small><strong>${brl(o.total)}</strong></div>
           ${showCost ? `<div class="ok"><small>Lucro bruto</small><strong>${brl((Number(o.subtotal) || 0) - (Number(o.costTotal) || 0))}</strong></div>` : ''}
         </div>
@@ -2710,6 +2727,45 @@ Corona 24x600ml 3 un x 235,00 = 705,00
       footer: `${can('vendas', 'edit') && o.orderStatus !== 'cancelado' ? `<button class="adm-btn adm-btn-danger-ghost" onclick="ImperadorAdmin.cancelOrder(${jsq(o.id)})">${I('x-circle', 16)} Cancelar pedido</button>${o.paymentStatus === 'pago' ? `<button class="adm-btn adm-btn-ghost" onclick="ImperadorAdmin.reopenPay(${jsq(o.id)})">${I('refresh', 16)} Reabrir pagamento</button>` : ''}<span class="gm-foot-space"></span>` : ''}
         <button class="adm-btn adm-btn-ghost" onclick="ImperadorAdmin.closeModal()">Fechar</button>`
     });
+  }
+  // Entrega: endereço, pagamento, troco, taxa e mensagem pronta para o WhatsApp do cliente
+  const brlTxt = (v) => 'R$ ' + (Number(v) || 0).toFixed(2).replace('.', ',');
+  function entregaTexto(o) {
+    const d = o.delivery || {}, total = Number(o.total) || 0;
+    let pag = d.payment || o.paymentMethod || '';
+    if (pag === 'Dinheiro') pag += Number(d.changeFor) >= total && total > 0 ? ` (troco para ${brlTxt(d.changeFor)}: levamos ${brlTxt(d.changeFor - total)} de troco)` : Number(d.changeFor) ? ` (troco para ${brlTxt(d.changeFor)})` : ' (sem troco)';
+    return `Olá, ${o.customerName || ''}! Aqui é do ${(S().settings || {}).brandName || 'Imperador Lounge Bar'}.\n`
+      + `Seu pedido ${o.id}: ${(o.items || []).map(l => `${l.qty}x ${l.name}`).join(', ')}.\n`
+      + `Itens ${brlTxt(o.subtotal)} + entrega ${brlTxt(o.deliveryFee)} = total ${brlTxt(total)}.\n`
+      + `Pagamento: ${pag}.\nEndereço: ${d.address || ''}${d.reference ? ' (' + d.reference + ')' : ''}.\nJá estamos preparando!`;
+  }
+  function entregaWa(o) {
+    const n = String((o.delivery || {}).phone || '').replace(/\D/g, '');
+    return n ? `https://wa.me/${n.length <= 11 ? '55' + n : n}?text=${encodeURIComponent(entregaTexto(o))}` : '';
+  }
+  function entregaBloco(o) {
+    const d = o.delivery, pode = o.orderStatus !== 'cancelado' && o.paymentStatus !== 'pago' && can('vendas', 'use');
+    const aguardando = d.status === 'aguardando_taxa', wa = entregaWa(o);
+    return `<div class="adm-entrega ${aguardando ? 'aguardando' : ''}">
+      <div class="adm-entrega-info">
+        <div><small>${I('truck', 14)} Entregar em</small><strong>${esc(d.address || '')}</strong>${d.reference ? `<small>${esc(d.reference)}</small>` : ''}</div>
+        <div><small>${I('whatsapp', 14)} WhatsApp</small><strong>${esc(d.phone || '')}</strong></div>
+        <div><small>${I('money', 14)} Pagamento</small><strong>${esc(d.payment || '')}</strong>${d.payment === 'Dinheiro' ? `<small>${d.changeFor ? 'Troco para ' + brl(d.changeFor) : 'Não precisa de troco'}</small>` : ''}</div>
+      </div>
+      ${pode ? `<div class="adm-entrega-taxa">
+        <label><span>Taxa de entrega (R$)</span><input id="entTaxa" class="adm-select" type="number" min="0" max="500" step="0.5" value="${aguardando ? '' : esc(o.deliveryFee)}" placeholder="Ex.: 8" /></label>
+        <button class="adm-btn adm-btn-primary" onclick="ImperadorAdmin.entregaTaxa(${jsq(o.id)})">${I('check', 16)} ${aguardando ? 'Definir e avisar o cliente' : 'Atualizar a taxa'}</button>
+        ${!aguardando && wa ? `<a class="adm-btn adm-btn-ok" href="${esc(wa)}" target="_blank" rel="noopener">${I('whatsapp', 16)} Enviar no WhatsApp</a>` : ''}
+      </div>` : ''}
+      ${aguardando ? `<small class="adm-entrega-nota">O cliente está aguardando o valor da entrega. Assim que você definir, ele vê o total no chat${wa ? ' e você pode mandar no WhatsApp dele' : ''}.</small>`
+        : `<small class="adm-entrega-nota">${I('check', 13)} Taxa definida por ${esc(d.feeBy || '')}. O cliente já viu o total no chat.</small>`}
+    </div>`;
+  }
+  async function entregaTaxa(id) {
+    const v = (document.getElementById('entTaxa') || {}).value;
+    if (v === '' || v == null) { A().showToast('Informe a taxa de entrega (pode ser 0).', 'danger'); return; }
+    const r = await act('entrega_taxa', { id, fee: Number(String(v).replace(',', '.')) }, { close: false });
+    if (r) viewOrder(id);
   }
   async function passarVenda(id, sellerId) {
     await act('pedido_atualizar', { id, sellerId }, { close: false });
@@ -3656,7 +3712,7 @@ Corona 24x600ml 3 un x 235,00 = 705,00
     openReceipt, dSet, rowSet, rowNP, rowProduct, rowAdd, rowDel, saveReceipt, deleteReceipt, viewReceipt, reviewReceipt,
     openProduct, saveProduct, openTransfer, trRoute, trPreview, doTransfer, openAdjust,
     openRecipe, rcSet, rcRow, rcAdd, rcDel, rcUseSuggested, saveRecipe,
-    openPdv, pdvFilter, pdvAdd, pdvQty, pdvSet, pdvFinish, viewOrder, taxaPedido, passarVenda, chamadoPara, cancelOrder, openPay,
+    openPdv, pdvFilter, pdvAdd, pdvQty, pdvSet, pdvFinish, viewOrder, taxaPedido, passarVenda, chamadoPara, entregaTaxa, cancelOrder, openPay,
     sellerDetail, openExpense, openEmployee, saveEmployee,
     openUser, userRole, userPerm, saveUser, deleteUser,
     tvPromoAdd, tvPromoToggle, tvPromoDel, tvCall, tvBirthday, tvRei, reiBebida, reiEnviarFoto, tvConectar, tvAdsTexto, tvAdsImagem, bebidaNova, bebidaPreco, bebidaExcluir, openSellItem, siPreview,
