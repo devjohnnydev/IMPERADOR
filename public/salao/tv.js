@@ -584,11 +584,12 @@
   };
   function confetes(cores, leve) {
     var h = '';
-    for (var i = 0; i < (leve ? 36 : MODERNO ? 90 : 26); i++) {
-      h += leve ? "<i style=\"left:".concat(rnd(0, 100), "%;top:").concat(rnd(0, 96), "%;background:").concat(cores[i % cores.length], ";width:").concat(rnd(6, 13), "px;height:").concat(rnd(10, 22), "px;-webkit-transform:rotate(").concat(rnd(0, 180), "deg);transform:rotate(").concat(rnd(0, 180), "deg)\"></i>") : "<i style=\"left:".concat(rnd(0, 100), "%;background:").concat(cores[i % cores.length], ";width:").concat(rnd(6, 13), "px;height:").concat(rnd(10, 22), "px;animation-duration:").concat(rnd(4.5, 9), "s;animation-delay:-").concat(rnd(0, 9), "s\"></i>");
+    for (var i = 0; i < (leve ? CONFETE_LEVE : MODERNO ? 90 : 26); i++) {
+      h += "<i style=\"left:".concat(rnd(0, 100), "%;background:").concat(cores[i % cores.length], ";width:").concat(rnd(8, 14), "px;height:").concat(rnd(12, 22), "px;animation-duration:").concat(leve ? rnd(9, 14) : rnd(4.5, 9), "s;animation-delay:-").concat(rnd(0, 14), "s\"></i>");
     }
     return "<div class=\"tvb-confetti\">".concat(h, "</div>");
   }
+  var CONFETE_LEVE = 24;
   var bdayKey = '';
   function pintarFesta() {
     var party = (salon.birthdays || []).concat(salon.kings || []).filter(function (b) {
@@ -609,10 +610,10 @@
       return;
     }
     var cores = ['#c9a24e', '#f3d27a', '#e8486b', '#4fc3f7', '#9be15d', '#b388ff', '#ffffff', '#ff9f43'];
-    var nb = MODERNO ? 9 : 5;
+    var nb = MODERNO && party.pause ? 9 : 5;
     var baloes = '';
     var leve = !party.pause;
-    for (var i = 0; i < nb; i++) baloes += "<b style=\"left:".concat((i * 100 / nb + Math.random() * 6).toFixed(1), "%;background-color:").concat(cores[i * 3 % 8], ";").concat(leve ? "bottom:auto;top:".concat(rnd(2, 70), "%") : "animation-duration:".concat(rnd(9, 15), "s;animation-delay:-").concat(rnd(0, 12), "s"), "\"></b>");
+    for (var i = 0; i < nb; i++) baloes += "<b style=\"left:".concat((i * 100 / nb + Math.random() * 6).toFixed(1), "%;background-color:").concat(cores[i * 3 % 8], ";animation-duration:").concat(rnd(11, 16), "s;animation-delay:-").concat(rnd(0, 12), "s\"></b>");
     $('tvsBday').innerHTML = "<div class=\"tvs-over tvb-party".concat(leve ? ' leve' : '', "\">\n      <div class=\"tvb-balloons\">").concat(baloes, "</div>\n      ").concat(confetes(cores, leve), "\n      <div class=\"tvs-centro\"><div class=\"tvb-box\">\n        <span class=\"tvb-cake\">").concat(I('cake', 110), "</span>\n        <span class=\"tvb-kicker\">Hoje \xE9 dia de festa no Imperador</span>\n        <h2>Feliz anivers\xE1rio</h2>\n        <strong class=\"tvb-name").concat(party.name.length > 14 ? ' longo' : '', "\">").concat(esc(party.name), "</strong>\n        ").concat(party.table ? "<p class=\"tvb-table\">".concat(esc(party.table), "</p>") : '', "\n        <p class=\"tvb-msg\">").concat(party.message ? esc(party.message) : 'Muitas felicidades! Hoje a casa brinda com você.', "</p>\n      </div></div></div>");
     if (party.pause) sininho([[392, 0, .3], [392, .35, .15], [440, .5, .5], [392, 1, .5], [523, 1.5, .5], [494, 2, .9]]);
   }

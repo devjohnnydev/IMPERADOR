@@ -224,9 +224,13 @@
   .tvr .tvb-msg { max-width: 88vw; }
   .tvs-bar button { font-size: 15px; padding: 8px 12px; min-height: 44px; }
 }
-/* Música continuando: a homenagem não tem nada se mexendo depois da entrada (vídeo não trava em TV fraca) */
-.leve .tvb-confetti i, .leve .tvb-balloons b, .moderno .leve .tvr-raios, .moderno .leve .tvr-coroa, .moderno .leve .tvb-cake, .moderno .leve .tvb-name { -webkit-animation: none; animation: none; }
+/* Música continuando: só movimento que pesa pouco (confete com poucas peças, balões, coroa e bolo pulando).
+   Fora: raios girando e brilho correndo no nome (redesenham a tela toda a cada quadro) e sombras com brilho. */
+.moderno .leve .tvr-raios, .moderno .leve .tvb-name { -webkit-animation: none; animation: none; }
 .moderno .leve .tvr-foto.recorte img, .moderno .leve .tvr-coroa, .moderno .leve .tvb-cake { -webkit-filter: none; filter: none; }
+.leve .tvb-confetti i, .leve .tvb-balloons b, .leve .tvr-coroa, .leve .tvb-cake { will-change: transform; }
+.legado .leve .tvr-coroa { -webkit-animation: tvbBounce 2.4s ease-in-out infinite; animation: tvbBounce 2.4s ease-in-out infinite; }
+.legado .leve .tvb-cake { -webkit-animation: tvbBounce 1.6s ease-in-out infinite; animation: tvbBounce 1.6s ease-in-out infinite; }
 
 @media (prefers-reduced-motion: reduce) {
   .tvb-confetti, .tvb-balloons { display: none; }

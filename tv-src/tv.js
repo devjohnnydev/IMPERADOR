@@ -429,15 +429,16 @@
   const TITULO = { rei: 'Rei do Camarote', rainha: 'Rainha do Camarote', grupo: 'Camarote Real' };
   const titulo = (t) => TITULO[t] || (t ? esc(t) : TITULO.rei);    // ou o título escrito no painel (ex.: "O Bigode")
   const rnd = (a, b) => (a + Math.random() * (b - a)).toFixed(1);
-  // leve = a música continua: confete parado (só enfeite). Animação contínua por cima do clipe trava o vídeo em TV fraca.
+  // leve = a música continua: movimento só do que pesa pouco (cada peça de confete animada pesa; medido: 90 peças
+  // tomavam o processador de uma TV fraca e o clipe travava). Poucas peças, mais devagar, coroa e balões mexendo.
   function confetes(cores, leve) {
     let h = '';
-    for (let i = 0; i < (leve ? 36 : MODERNO ? 90 : 26); i++) {
-      h += leve ? `<i style="left:${rnd(0, 100)}%;top:${rnd(0, 96)}%;background:${cores[i % cores.length]};width:${rnd(6, 13)}px;height:${rnd(10, 22)}px;-webkit-transform:rotate(${rnd(0, 180)}deg);transform:rotate(${rnd(0, 180)}deg)"></i>`
-        : `<i style="left:${rnd(0, 100)}%;background:${cores[i % cores.length]};width:${rnd(6, 13)}px;height:${rnd(10, 22)}px;animation-duration:${rnd(4.5, 9)}s;animation-delay:-${rnd(0, 9)}s"></i>`;
+    for (let i = 0; i < (leve ? CONFETE_LEVE : MODERNO ? 90 : 26); i++) {
+      h += `<i style="left:${rnd(0, 100)}%;background:${cores[i % cores.length]};width:${rnd(8, 14)}px;height:${rnd(12, 22)}px;animation-duration:${leve ? rnd(9, 14) : rnd(4.5, 9)}s;animation-delay:-${rnd(0, 14)}s"></i>`;
     }
     return `<div class="tvb-confetti">${h}</div>`;
   }
+  const CONFETE_LEVE = 24;
   let bdayKey = '';
   function pintarFesta() {
     // Se houver duas ao mesmo tempo, vale a enviada por último; quando ela acaba, a outra volta
@@ -449,10 +450,10 @@
     if (!party) { $('tvsBday').innerHTML = ''; return; }
     if (party.drink) { festaRei(party); return; }
     const cores = ['#c9a24e', '#f3d27a', '#e8486b', '#4fc3f7', '#9be15d', '#b388ff', '#ffffff', '#ff9f43'];
-    const nb = MODERNO ? 9 : 5;
+    const nb = MODERNO && party.pause ? 9 : 5;
     let baloes = '';
     const leve = !party.pause;
-    for (let i = 0; i < nb; i++) baloes += `<b style="left:${(i * 100 / nb + Math.random() * 6).toFixed(1)}%;background-color:${cores[(i * 3) % 8]};${leve ? `bottom:auto;top:${rnd(2, 70)}%` : `animation-duration:${rnd(9, 15)}s;animation-delay:-${rnd(0, 12)}s`}"></b>`;
+    for (let i = 0; i < nb; i++) baloes += `<b style="left:${(i * 100 / nb + Math.random() * 6).toFixed(1)}%;background-color:${cores[(i * 3) % 8]};animation-duration:${rnd(11, 16)}s;animation-delay:-${rnd(0, 12)}s"></b>`;
     $('tvsBday').innerHTML = `<div class="tvs-over tvb-party${leve ? ' leve' : ''}">
       <div class="tvb-balloons">${baloes}</div>
       ${confetes(cores, leve)}
