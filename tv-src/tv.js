@@ -111,7 +111,7 @@
     if (soPropaganda()) { syncPlayer(); pintar(); return; }
     if (!now && temMusica()) { pintar(); advance(''); return; }
     // Clipe que já deveria ter acabado (ex.: TVs desligadas): segue a fila
-    if (now && now.seconds && elapsed(now) > now.seconds + 8) { pintar(); advance(now.id); return; }
+    if (now && now.seconds && elapsed(now) > now.seconds + (tocandoAgora(now) ? 90 : 8)) { pintar(); advance(now.id); return; }
     // Sem vídeo nesta TV e sem duração conhecida: vale o limite do painel
     if (now && semVideo && !now.seconds && elapsed(now) > (music.maxMinutes || 8) * 60) { advance(now.id); return; }
     if (semVideo && playerReady && now && now.id !== idFalho) { semVideo = false; playingId = ''; }
@@ -226,6 +226,10 @@
   let repetidas = 0;          // novas tentativas do mesmo clipe depois de uma falha passageira
   let doInicio = '';          // clipe que não abriu no meio: toca do começo, sem acompanhar o ponto da fila
   let carga = 0;              // conta as cargas, para um temporizador antigo não mexer na nova
+  let retoma = null;          // erro do player no meio do clipe: volta do ponto onde parou {id, t}
+  let errosClipe = 0, idErros = '', pontoErro = -99;
+  let livre = '';             // clipe que voltou de um erro: esta TV segue o próprio tempo, sem pular para alcançar a fila
+  let lento = 0;              // quando o clipe carregou devagar pela última vez (internet)
   let ytTimer = null;
 
   function falhouVideo(motivo) {
@@ -261,15 +265,26 @@
         onReady: () => { playerReady = true; clearTimeout(ytTimer); syncPlayer(); },
         onStateChange: (ev) => {
           if (ev.data === YT.PlayerState.PLAYING) { jaTocou = true; errosSeguidos = 0; repetidas = 0; religarSom(); if (semVideo) { semVideo = false; pintar(); } }
+          if (ev.data === YT.PlayerState.BUFFERING) lento = Date.now();
           if (ev.data === YT.PlayerState.ENDED) advance(playingId);
         },
         onError: (ev) => {
-          // 5 = falha do player, muitas vezes passageira: tenta o mesmo clipe de novo antes de desistir
-          if (ev.data === 5 && repetidas < 3) {
-            const c = carga;
-            repetidas++;
-            setTimeout(() => { if (carga === c && estado() !== 1) tocarDoInicio(); }, 1500 * repetidas);
-            return;
+          // 5 = falha do player, muitas vezes passageira (internet): volta do ponto onde parou, nunca do começo.
+          // Erro de novo no mesmo ponto: pula alguns segundos. Insistiu: passa para a próxima música.
+          if (ev.data === 5 && playingId) {
+            let t = 0;
+            try { t = player.getCurrentTime() || 0; } catch (e) { /* ignora */ }
+            if (idErros !== playingId) { idErros = playingId; errosClipe = 0; pontoErro = -99; }
+            const mesmoPonto = Math.abs(t - pontoErro) < 8;
+            errosClipe++;
+            pontoErro = t;
+            if (errosClipe <= 6) {
+              const c = carga, id = playingId;
+              retoma = { id: id, t: t > 1 ? t + (mesmoPonto ? 3 * errosClipe : 0) : 0 };
+              setTimeout(() => { if (carga === c && playingId === id && estado() !== 1) { playingId = ''; syncPlayer(); } }, 1200);
+              return;
+            }
+            if (jaTocou) { advance(playingId); return; }
           }
           errosSeguidos++;
           // 2/100/101/150 = problema do clipe: passa para o próximo, como sempre.
@@ -282,6 +297,8 @@
     });
   }
   function estado() { try { return player.getPlayerState(); } catch (e) { return -9; } }
+  // Este clipe está tocando (ou carregando) nesta TV agora
+  function tocandoAgora(now) { return playerReady && !semVideo && playingId === now.id && (estado() === 1 || estado() === 3); }
   // Às vezes o YouTube não abre o clipe no meio (TV ligada com a música já andando).
   // Melhor tocar do começo do que ficar sem vídeo.
   function tocarDoInicio() {
@@ -299,22 +316,29 @@
     const pos = elapsed(now);
     if (now.id !== playingId) {
       const id = playingId = now.id;
-      if (id !== ultimoId) { ultimoId = id; repetidas = 0; }
-      player.loadVideoById({ videoId: now.videoId, startSeconds: pos > 2 && doInicio !== id ? pos : 0 });
+      if (id !== ultimoId) { ultimoId = id; repetidas = 0; retoma = null; livre = ''; }
+      let inicio = pos > 2 && doInicio !== id ? pos : 0;
+      if (retoma && retoma.id === id) { inicio = retoma.t; livre = id; retoma = null; }
+      player.loadVideoById({ videoId: now.videoId, startSeconds: inicio });
       const c = ++carga;
       setTimeout(checarSom, MODERNO ? 2500 : 6000);
       setTimeout(() => {      // parado sem avisar erro
         const st = estado();
-        if (carga === c && doInicio !== id && (st === -1 || st === 3) && !(player.getCurrentTime() > pos + 1)) tocarDoInicio();
+        if (carga !== c || doInicio === id || (st !== -1 && st !== 3) || player.getCurrentTime() > inicio + 1) return;
+        // voltando de um erro: tenta de novo um pouco à frente do mesmo ponto, não do começo
+        if (livre === id && errosClipe < 6) { errosClipe++; retoma = { id: id, t: inicio + 2 }; playingId = ''; syncPlayer(); }
+        else if (livre === id) advance(id);     // não voltou de jeito nenhum: segue para a próxima, sem recomeçar esta
+        else tocarDoInicio();
       }, MODERNO ? 12000 : 25000);
       setTimeout(() => { if (!jaTocou && playingId === id && carga === c) falhouVideo('o clipe não começou em 40 s (estado ' + estado() + ')'); }, 40000);
       return;
     }
     try {
-      // Mantém as TVs juntas: se esta se atrasou ou adiantou, pula para o ponto certo.
-      // TV antiga demora mais para carregar o trecho: tolera mais, senão fica pulando sem parar.
-      const st = estado();
-      if (st === 1 && doInicio !== now.id && now.startedMs && Math.abs(player.getCurrentTime() - pos) > (MODERNO ? 4 : 12)) player.seekTo(pos, true);
+      // Mantém as TVs juntas: se esta se adiantou ou ficou muito para trás, pula para o ponto certo.
+      // Atraso pequeno (a internet segurou o clipe) não pula: pular obriga a carregar de novo e trava outra vez.
+      const st = estado(), dif = player.getCurrentTime() - pos;
+      const tolera = dif < 0 ? (MODERNO ? 25 : 35) : (MODERNO ? 4 : 12);
+      if (st === 1 && doInicio !== now.id && livre !== now.id && now.startedMs && Date.now() - lento > 20000 && Math.abs(dif) > tolera) player.seekTo(pos, true);
       if (st === 2) player.playVideo();
       // Limite de duração definido no painel
       if (player.getCurrentTime() > (music.maxMinutes || 8) * 60) advance(playingId);
@@ -322,6 +346,7 @@
   }
   function checarSom() {
     if (!playerReady || semVideo || !playingId) return;
+    if (livre === playingId) return;    // voltando de um erro de internet: o som já estava liberado, não põe no mudo
     const st = estado();
     if (st !== 1 && st !== 3) {
       // O navegador bloqueou o som: toca sem som e pede um OK
@@ -378,7 +403,7 @@
     html('tvmInfo', `
       ${bdays.length ? `<div class="tvs-bday">${I('cake', 30)}<div><span class="tvm-kicker">${bdays.length > 1 ? 'Aniversariantes' : 'Aniversariante'} de hoje</span>
         <strong>${bdays.map(b => esc(b.name)).join(' · ')}</strong><small>Parabéns! O Imperador celebra com você.</small></div></div>` : ''}
-      ${reis.length ? `<div class="tvs-bday tvs-rei">${I('crown', 30)}<div><span class="tvm-kicker">${reis.length > 1 ? 'Camarote Real' : TITULO[reis[0].title] || TITULO.rei}</span>
+      ${reis.length ? `<div class="tvs-bday tvs-rei"><img class="tvs-coroa" src="/img/coroa-rei.png" alt=""><div><span class="tvm-kicker">${reis.length > 1 ? 'Camarote Real' : titulo(reis[0].title)}</span>
         <strong>${reis.map(b => esc(b.name)).join(' · ')}</strong><small>${reis.length > 1 ? 'O Imperador brinda com vocês.' : esc(reis[0].drink)}</small></div></div>` : ''}
       <div class="tvm-next">
         <h3>A seguir ${music.queue.length ? `<small>${music.queue.length}</small>` : ''}</h3>
@@ -402,6 +427,7 @@
 
   // Homenagens em tela cheia (aniversário e rei do camarote), pelos minutos escolhidos no painel
   const TITULO = { rei: 'Rei do Camarote', rainha: 'Rainha do Camarote', grupo: 'Camarote Real' };
+  const titulo = (t) => TITULO[t] || (t ? esc(t) : TITULO.rei);    // ou o título escrito no painel (ex.: "O Bigode")
   const rnd = (a, b) => (a + Math.random() * (b - a)).toFixed(1);
   function confetes(cores) {
     let h = '';
@@ -443,8 +469,8 @@
       <div class="tvs-centro"><div class="tvr-box${r.image ? '' : ' sem-foto'}">
         ${r.image ? `<div class="tvr-foto${r.image.indexOf('/img/') === 0 ? ' recorte' : ''}"><img id="tvrFoto" src="${esc(r.image)}" alt=""></div>` : ''}
         <div class="tvr-texto">
-          <span class="tvr-coroa">${I('crown', 120)}</span>
-          <h2>${TITULO[r.title] || TITULO.rei}</h2>
+          <img class="tvr-coroa" src="/img/coroa-rei.png" alt="">
+          <h2>${titulo(r.title)}</h2>
           <strong class="tvb-name${r.name.length > 10 ? ' longo' : ''}">${esc(r.name)}</strong>
           ${r.table ? `<p class="tvr-mesa">${esc(r.table)}</p>` : ''}
           <p class="tvr-bebida"><small>${grupo ? 'escolheram' : 'escolheu'}</small>${esc(r.drink)}</p>

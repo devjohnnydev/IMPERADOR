@@ -29,7 +29,6 @@
     "refresh": "<svg class=\"ico ico-refresh \" width=\"__T__\" height=\"__T__\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M20 11a8 8 0 0 0-14.8-4M4 4v4h4\"/><path d=\"M4 13a8 8 0 0 0 14.8 4M20 20v-4h-4\"/></svg>",
     "heart": "<svg class=\"ico ico-heart \" width=\"__T__\" height=\"__T__\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M12 20s-8-4.7-8-10.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 8 2.5C20 15.3 12 20 12 20z\"/></svg>",
     "cake": "<svg class=\"ico ico-cake \" width=\"__T__\" height=\"__T__\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8\"/><path d=\"M4 16s1.5-1 4-1 2.5 2 4 2 2.5-2 4-2 4 1 4 1\"/><path d=\"M2 21h20M7 8v3M12 8v3M17 8v3\"/><path d=\"M7 4h.01M12 4h.01M17 4h.01\"/></svg>",
-    "crown": "<svg class=\"ico ico-crown \" width=\"__T__\" height=\"__T__\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"m3 8 4 4 5-7 5 7 4-4-2 11H5z\"/><path d=\"M5 19h14\"/></svg>",
     "sparkles": "<svg class=\"ico ico-sparkles \" width=\"__T__\" height=\"__T__\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"m12 3 1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7-4.7-1.8 4.7-1.8z\"/><path d=\"m19 15 .8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z\"/></svg>",
     "megaphone": "<svg class=\"ico ico-megaphone \" width=\"__T__\" height=\"__T__\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M3 11v3a1 1 0 0 0 1 1h3l8 5V5l-8 5H4a1 1 0 0 0-1 1z\"/><path d=\"M19 9a4 4 0 0 1 0 6\"/><path d=\"m7 15 1.5 5h3L10 16\"/></svg>"
   };
@@ -178,7 +177,7 @@
       advance('');
       return;
     }
-    if (now && now.seconds && elapsed(now) > now.seconds + 8) {
+    if (now && now.seconds && elapsed(now) > now.seconds + (tocandoAgora(now) ? 90 : 8)) {
       pintar();
       advance(now.id);
       return;
@@ -290,6 +289,12 @@
   var repetidas = 0;
   var doInicio = '';
   var carga = 0;
+  var retoma = null;
+  var errosClipe = 0,
+    idErros = '',
+    pontoErro = -99;
+  var livre = '';
+  var lento = 0;
   var ytTimer = null;
   function falhouVideo(motivo) {
     if (semVideo) return;
@@ -363,16 +368,42 @@
               pintar();
             }
           }
+          if (ev.data === YT.PlayerState.BUFFERING) lento = Date.now();
           if (ev.data === YT.PlayerState.ENDED) advance(playingId);
         },
         onError: function onError(ev) {
-          if (ev.data === 5 && repetidas < 3) {
-            var c = carga;
-            repetidas++;
-            setTimeout(function () {
-              if (carga === c && estado() !== 1) tocarDoInicio();
-            }, 1500 * repetidas);
-            return;
+          if (ev.data === 5 && playingId) {
+            var t = 0;
+            try {
+              t = player.getCurrentTime() || 0;
+            } catch (e) {}
+            if (idErros !== playingId) {
+              idErros = playingId;
+              errosClipe = 0;
+              pontoErro = -99;
+            }
+            var mesmoPonto = Math.abs(t - pontoErro) < 8;
+            errosClipe++;
+            pontoErro = t;
+            if (errosClipe <= 6) {
+              var c = carga,
+                id = playingId;
+              retoma = {
+                id: id,
+                t: t > 1 ? t + (mesmoPonto ? 3 * errosClipe : 0) : 0
+              };
+              setTimeout(function () {
+                if (carga === c && playingId === id && estado() !== 1) {
+                  playingId = '';
+                  syncPlayer();
+                }
+              }, 1200);
+              return;
+            }
+            if (jaTocou) {
+              advance(playingId);
+              return;
+            }
           }
           errosSeguidos++;
           var doClipe = ev.data === 2 || ev.data === 100 || ev.data === 101 || ev.data === 150;
@@ -387,6 +418,9 @@
     } catch (e) {
       return -9;
     }
+  }
+  function tocandoAgora(now) {
+    return playerReady && !semVideo && playingId === now.id && (estado() === 1 || estado() === 3);
   }
   function tocarDoInicio() {
     doInicio = playingId;
@@ -411,16 +445,33 @@
       if (id !== ultimoId) {
         ultimoId = id;
         repetidas = 0;
+        retoma = null;
+        livre = '';
+      }
+      var inicio = pos > 2 && doInicio !== id ? pos : 0;
+      if (retoma && retoma.id === id) {
+        inicio = retoma.t;
+        livre = id;
+        retoma = null;
       }
       player.loadVideoById({
         videoId: now.videoId,
-        startSeconds: pos > 2 && doInicio !== id ? pos : 0
+        startSeconds: inicio
       });
       var c = ++carga;
       setTimeout(checarSom, MODERNO ? 2500 : 6000);
       setTimeout(function () {
         var st = estado();
-        if (carga === c && doInicio !== id && (st === -1 || st === 3) && !(player.getCurrentTime() > pos + 1)) tocarDoInicio();
+        if (carga !== c || doInicio === id || st !== -1 && st !== 3 || player.getCurrentTime() > inicio + 1) return;
+        if (livre === id && errosClipe < 6) {
+          errosClipe++;
+          retoma = {
+            id: id,
+            t: inicio + 2
+          };
+          playingId = '';
+          syncPlayer();
+        } else if (livre === id) advance(id);else tocarDoInicio();
       }, MODERNO ? 12000 : 25000);
       setTimeout(function () {
         if (!jaTocou && playingId === id && carga === c) falhouVideo('o clipe não começou em 40 s (estado ' + estado() + ')');
@@ -428,14 +479,17 @@
       return;
     }
     try {
-      var st = estado();
-      if (st === 1 && doInicio !== now.id && now.startedMs && Math.abs(player.getCurrentTime() - pos) > (MODERNO ? 4 : 12)) player.seekTo(pos, true);
+      var st = estado(),
+        dif = player.getCurrentTime() - pos;
+      var tolera = dif < 0 ? MODERNO ? 25 : 35 : MODERNO ? 4 : 12;
+      if (st === 1 && doInicio !== now.id && livre !== now.id && now.startedMs && Date.now() - lento > 20000 && Math.abs(dif) > tolera) player.seekTo(pos, true);
       if (st === 2) player.playVideo();
       if (player.getCurrentTime() > (music.maxMinutes || 8) * 60) advance(playingId);
     } catch (e) {}
   }
   function checarSom() {
     if (!playerReady || semVideo || !playingId) return;
+    if (livre === playingId) return;
     var st = estado();
     if (st !== 1 && st !== 3) {
       player.mute();
@@ -505,7 +559,7 @@
       reis = salon.kings || [];
     html('tvmInfo', "\n      ".concat(bdays.length ? "<div class=\"tvs-bday\">".concat(I('cake', 30), "<div><span class=\"tvm-kicker\">").concat(bdays.length > 1 ? 'Aniversariantes' : 'Aniversariante', " de hoje</span>\n        <strong>").concat(bdays.map(function (b) {
       return esc(b.name);
-    }).join(' · '), "</strong><small>Parab\xE9ns! O Imperador celebra com voc\xEA.</small></div></div>") : '', "\n      ").concat(reis.length ? "<div class=\"tvs-bday tvs-rei\">".concat(I('crown', 30), "<div><span class=\"tvm-kicker\">").concat(reis.length > 1 ? 'Camarote Real' : TITULO[reis[0].title] || TITULO.rei, "</span>\n        <strong>").concat(reis.map(function (b) {
+    }).join(' · '), "</strong><small>Parab\xE9ns! O Imperador celebra com voc\xEA.</small></div></div>") : '', "\n      ").concat(reis.length ? "<div class=\"tvs-bday tvs-rei\"><img class=\"tvs-coroa\" src=\"/img/coroa-rei.png\" alt=\"\"><div><span class=\"tvm-kicker\">".concat(reis.length > 1 ? 'Camarote Real' : titulo(reis[0].title), "</span>\n        <strong>").concat(reis.map(function (b) {
       return esc(b.name);
     }).join(' · '), "</strong><small>").concat(reis.length > 1 ? 'O Imperador brinda com vocês.' : esc(reis[0].drink), "</small></div></div>") : '', "\n      <div class=\"tvm-next\">\n        <h3>A seguir ").concat(music.queue.length ? "<small>".concat(music.queue.length, "</small>") : '', "</h3>\n        ").concat(music.queue.length ? "<ol>".concat(music.queue.slice(0, 7).map(function (x, i) {
       return "<li>\n          <span class=\"tvm-pos\">".concat(i + 1, "</span>\n          <div><strong>").concat(esc(x.title), "</strong><small>").concat(esc(x.name)).concat(x.table ? " \xB7 ".concat(esc(x.table)) : '', "</small></div>\n          <span class=\"tvm-likes ").concat(pop(x), "\">").concat(I('heart', 16), " ").concat(x.likes || 0, "</span></li>");
@@ -521,6 +575,9 @@
     rei: 'Rei do Camarote',
     rainha: 'Rainha do Camarote',
     grupo: 'Camarote Real'
+  };
+  var titulo = function titulo(t) {
+    return TITULO[t] || (t ? esc(t) : TITULO.rei);
   };
   var rnd = function rnd(a, b) {
     return (a + Math.random() * (b - a)).toFixed(1);
@@ -557,7 +614,7 @@
   }
   function festaRei(r) {
     var grupo = r.title === 'grupo';
-    $('tvsBday').innerHTML = "<div class=\"tvs-over tvb-party tvr\">\n      <div class=\"tvr-raios\"></div>\n      ".concat(confetes(['#c9a24e', '#f3d27a', '#fff3c4', '#a87f2f']), "\n      <div class=\"tvs-centro\"><div class=\"tvr-box").concat(r.image ? '' : ' sem-foto', "\">\n        ").concat(r.image ? "<div class=\"tvr-foto".concat(r.image.indexOf('/img/') === 0 ? ' recorte' : '', "\"><img id=\"tvrFoto\" src=\"").concat(esc(r.image), "\" alt=\"\"></div>") : '', "\n        <div class=\"tvr-texto\">\n          <span class=\"tvr-coroa\">").concat(I('crown', 120), "</span>\n          <h2>").concat(TITULO[r.title] || TITULO.rei, "</h2>\n          <strong class=\"tvb-name").concat(r.name.length > 10 ? ' longo' : '', "\">").concat(esc(r.name), "</strong>\n          ").concat(r.table ? "<p class=\"tvr-mesa\">".concat(esc(r.table), "</p>") : '', "\n          <p class=\"tvr-bebida\"><small>").concat(grupo ? 'escolheram' : 'escolheu', "</small>").concat(esc(r.drink), "</p>\n          <p class=\"tvb-msg\">").concat(r.message ? esc(r.message) : "Bom gosto \xE9 para poucos. O Imperador brinda com ".concat(grupo ? 'vocês' : 'você', "!"), "</p>\n        </div>\n      </div></div></div>");
+    $('tvsBday').innerHTML = "<div class=\"tvs-over tvb-party tvr\">\n      <div class=\"tvr-raios\"></div>\n      ".concat(confetes(['#c9a24e', '#f3d27a', '#fff3c4', '#a87f2f']), "\n      <div class=\"tvs-centro\"><div class=\"tvr-box").concat(r.image ? '' : ' sem-foto', "\">\n        ").concat(r.image ? "<div class=\"tvr-foto".concat(r.image.indexOf('/img/') === 0 ? ' recorte' : '', "\"><img id=\"tvrFoto\" src=\"").concat(esc(r.image), "\" alt=\"\"></div>") : '', "\n        <div class=\"tvr-texto\">\n          <img class=\"tvr-coroa\" src=\"/img/coroa-rei.png\" alt=\"\">\n          <h2>").concat(titulo(r.title), "</h2>\n          <strong class=\"tvb-name").concat(r.name.length > 10 ? ' longo' : '', "\">").concat(esc(r.name), "</strong>\n          ").concat(r.table ? "<p class=\"tvr-mesa\">".concat(esc(r.table), "</p>") : '', "\n          <p class=\"tvr-bebida\"><small>").concat(grupo ? 'escolheram' : 'escolheu', "</small>").concat(esc(r.drink), "</p>\n          <p class=\"tvb-msg\">").concat(r.message ? esc(r.message) : "Bom gosto \xE9 para poucos. O Imperador brinda com ".concat(grupo ? 'vocês' : 'você', "!"), "</p>\n        </div>\n      </div></div></div>");
     var foto = $('tvrFoto');
     if (foto) foto.onerror = function () {
       var c = foto.parentNode;

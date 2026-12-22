@@ -1573,7 +1573,8 @@ def acao_tv_rei(estado: Dict, p: Dict, user: Dict) -> str:
             bebida = {"drink": _txt(p.get("drink"), 60), "image": foto}
             if not bebida["drink"]:
                 raise ErroNegocio("Escreva o nome da bebida.")
-        return {**bebida, "title": p.get("title") if p.get("title") in TITULOS_REI else "rei", "by": user["name"]}
+        titulo = p.get("title") if p.get("title") in TITULOS_REI else _txt(p.get("title"), 30)
+        return {**bebida, "title": titulo if len(titulo) >= 2 else "rei", "by": user["name"]}
     return _homenagem(estado, p, "kings", "do cliente", novo) or f"{_txt(p.get('name'), 40)} é destaque na TV! 👑"
 
 

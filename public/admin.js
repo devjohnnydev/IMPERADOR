@@ -927,8 +927,9 @@ const ImperadorAdmin = (() => {
         <label class="adm-field"><span>Nome do cliente</span><input id="reiNome" maxlength="40" placeholder="Ex.: Ricardo" onkeydown="if(event.key==='Enter'){event.preventDefault();ImperadorAdmin.tvRei()}" /></label>
         <div class="adm-form-row">
           <label class="adm-field"><span>Mesa (opcional)</span><input id="reiMesa" maxlength="30" placeholder="Ex.: Mesa 7 ou Camarote 2" /></label>
-          <label class="adm-field"><span>Título</span><select id="reiTitulo" class="adm-select"><option value="rei">Rei do Camarote</option><option value="rainha">Rainha do Camarote</option><option value="grupo">Camarote Real (grupo)</option></select></label>
+          <label class="adm-field"><span>Título</span><select id="reiTitulo" class="adm-select" onchange="ImperadorAdmin.reiBebida()"><option value="rei">Rei do Camarote</option><option value="rainha">Rainha do Camarote</option><option value="grupo">Camarote Real (grupo)</option><option value="outro">Escrever outro título…</option></select></label>
         </div>
+        <label class="adm-field" id="reiTituloOutro" hidden><span>Título que aparece na TV</span><input id="reiTituloTxt" maxlength="30" placeholder="Ex.: O Bigode, O Patrão" /></label>
         <div class="adm-rei-bebida"><img id="reiPrev" alt="" hidden />
           <label class="adm-field"><span>Bebida que ele comprou</span><select id="reiBebida" class="adm-select" onchange="ImperadorAdmin.reiBebida()">
             <option value="royal">Royal Salute 21 Anos</option><option value="">Outra bebida (escrever o nome)…</option>
@@ -956,6 +957,8 @@ const ImperadorAdmin = (() => {
     img.hidden = !foto;
     if (foto) img.src = foto;
     document.getElementById('reiOutra').hidden = !!sel.value;
+    const outro = val('reiTitulo') === 'outro';
+    document.getElementById('reiTituloOutro').hidden = !outro;
   }
   async function reiEnviarFoto() {
     const files = await ImperadorHome.pickFiles(false);
@@ -968,7 +971,9 @@ const ImperadorAdmin = (() => {
     const name = val('reiNome').trim(), item = val('reiBebida');
     if (name.length < 2) { A().showToast('Informe o nome do cliente.', 'danger'); return; }
     if (!item && !val('reiNomeBebida').trim()) { A().showToast('Escreva o nome da bebida.', 'danger'); return; }
-    const ok = await act('tv_rei', { name, table: val('reiMesa'), title: val('reiTitulo'), item, drink: val('reiNomeBebida'), image: item ? '' : reiFoto,
+    const title = val('reiTitulo') === 'outro' ? val('reiTituloTxt').trim() : val('reiTitulo');
+    if (title.length < 2) { A().showToast('Escreva o título que vai aparecer na TV.', 'danger'); return; }
+    const ok = await act('tv_rei', { name, table: val('reiMesa'), title, item, drink: val('reiNomeBebida'), image: item ? '' : reiFoto,
       minutes: +val('reiMin'), hours: +val('reiHoras'), message: val('reiMsg') }, { close: false });
     if (ok) { reiFoto = ''; reiBebida(); }
   }
