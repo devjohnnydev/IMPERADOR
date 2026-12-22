@@ -38,6 +38,7 @@ from urllib.parse import parse_qs, urlparse
 
 import auth
 import erp
+import foto_padrao
 import midia
 import musica
 import nota_leitura
@@ -676,6 +677,12 @@ class ImperadorPythonHandler(BaseHTTPRequestHandler):
             if len(conteudo) > 12 * 1024 * 1024:
                 self._responder_json(413, {"ok": False, "error": "Imagem muito grande (máx. 12MB)"})
                 return
+            if payload.get("padrao") == "cardapio":
+                # foto de item do cardápio: sai no mesmo padrão das outras (1200x900, fundo dourado)
+                try:
+                    conteudo, ext = foto_padrao.padronizar(conteudo), "jpg"
+                except Exception as exc:     # imagem que o Pillow não abre: guarda como veio
+                    print(f"[upload] não padronizou a foto: {exc}")
             nome = f"{datetime.now().strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:8]}.{ext}"
             storage.store().media_gravar(nome, f"image/{'jpeg' if ext == 'jpg' else ext}", conteudo)
             self._responder_json(200, {"ok": True, "url": f"/uploads/{nome}"})

@@ -428,22 +428,40 @@ def _migrar_contato(estado: Dict) -> bool:
             alterou = True
     return alterou
 
-FOTOS_CARDAPIO_VERSAO = 3
+FOTOS_CARDAPIO_VERSAO = 4
+# Fotos de combo enviadas pelo painel em dez/2026: já existem padronizadas em public/cardapio
+# (mesmo fundo e tamanho das outras). Só troca se o item ainda estiver com esta foto.
+FOTOS_ENVIADAS_PADRONIZADAS = {
+    "/uploads/20261219-224251-da53700b.jpg", "/uploads/20261219-224024-061f3325.jpg",
+    "/uploads/20261219-225535-bb20bb7e.jpg", "/uploads/20261219-224541-5528e6f7.jpg",
+    "/uploads/20261207-085548-840a1caf.jpg",
+}
+
+
+def _slug_foto(nome: Any) -> str:
+    """"Dose Jack Daniel's Maçã" -> "dose-jack-daniels-maca" (nome do arquivo em public/cardapio)."""
+    import unicodedata
+    s = "".join(c for c in unicodedata.normalize("NFD", str(nome or "").lower()) if unicodedata.category(c) != "Mn")
+    s = s.replace("'", "").replace("’", "")
+    return _re_ids.sub(r"[^a-z0-9]+", "-", s).strip("-")[:80]
 
 
 def _migrar_fotos_cardapio(estado: Dict) -> bool:
-    """Itens da tabela de preços (imp-*) com foto provisória de banco de imagens recebem a
-    foto própria de public/cardapio. Fotos enviadas pelo painel (/uploads/) são mantidas."""
+    """Cada item do cardápio usa a sua foto padronizada de public/cardapio: pelo id (imp-*) ou pelo nome.
+    Troca só foto vazia, de banco de imagens, de versão antiga do public/cardapio ou as fotos de combo
+    listadas acima. Foto nova enviada pelo painel (/uploads/) é mantida."""
     pasta = Path(__file__).resolve().parent / "public" / "cardapio"
     alterou = False
     for item in estado.get("menuItems", []) or []:
         iid = str(item.get("id") or "")
         img = str(item.get("image") or "")
-        if not iid.startswith("imp-") or not (pasta / f"{iid}.jpg").exists():
+        alvo = iid if iid.startswith("imp-") and (pasta / f"{iid}.jpg").exists() else _slug_foto(item.get("name"))
+        if not alvo or not (pasta / f"{alvo}.jpg").exists():
             continue
-        if not img or img.startswith("https://images.unsplash.com/") or \
-                (img.startswith("/cardapio/") and img != f"/cardapio/{iid}.jpg?v={FOTOS_CARDAPIO_VERSAO}"):
-            item["image"] = f"/cardapio/{iid}.jpg?v={FOTOS_CARDAPIO_VERSAO}"
+        url = f"/cardapio/{alvo}.jpg?v={FOTOS_CARDAPIO_VERSAO}"
+        if not img or img.startswith("https://images.unsplash.com/") or (img.startswith("/cardapio/") and img != url) \
+                or img.split("?")[0] in FOTOS_ENVIADAS_PADRONIZADAS:
+            item["image"] = url
             alterou = True
     return alterou
 

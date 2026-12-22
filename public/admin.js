@@ -2410,7 +2410,7 @@ Corona 24x600ml 3 un x 235,00 = 705,00
     if (!files.length) return;
     A().showToast(`⏳ Enviando a foto de <strong>${esc(item.name)}</strong>...`);
     try {
-      const url = await ImperadorHome.uploadImageFile(files[0], true);
+      const url = await ImperadorHome.uploadImageFile(files[0], true, { padrao: 'cardapio' });
       await act('item_foto', { menuItemId: id, image: url }, { close: false });
     } catch (e) {
       A().showToast('❌ ' + esc(e.message || 'Não foi possível enviar a foto.'), 'danger');

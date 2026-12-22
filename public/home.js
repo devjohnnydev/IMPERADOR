@@ -757,13 +757,14 @@ const ImperadorHome = (() => {
   }
 
   // strict: não usa a imagem embutida se o servidor recusar (fotos do cardápio vão sempre para o banco)
-  async function uploadImageFile(file, strict = false) {
+  // extra: campos a mais para o servidor (ex.: { padrao: 'cardapio' } padroniza a foto do item)
+  async function uploadImageFile(file, strict = false, extra = null) {
     const dataUrl = await resizeImageFile(file);
     try {
       const res = await fetch('/api/upload', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ filename: file.name, dataUrl })
+        body: JSON.stringify(Object.assign({ filename: file.name, dataUrl }, extra || {}))
       });
       if (res.ok) {
         const j = await res.json();
