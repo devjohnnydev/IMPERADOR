@@ -2253,6 +2253,13 @@ Corona 24x600ml 3 un x 235,00 = 705,00
       ${grupos.length ? grupos.map(g => `
         ${g.c.hiddenOnSite && g.itens.some(i => i.available !== false) ? `<div class="adm-note adm-note-warn adm-dish-hidden">${I('eye-off', 16)} <span><strong>${esc(g.c.name)}</strong> está escondida do site: os itens ligados não aparecem na página inicial nem nas páginas do cardápio.</span>
           ${edit ? `<button class="adm-btn adm-btn-primary adm-btn-sm" onclick="ImperadorAdmin.act('categoria_visivel',{id:${jsq(g.c.id)},visible:true},{close:false})">${I('eye', 14)} Mostrar no site</button>` : ''}</div>` : ''}
+        ${editPrice && g.c.id !== '_outros' ? `<div class="adm-sec-frase ${g.c.description ? '' : 'vazia'}">${I('globe', 14)}
+          ${g.c.description ? `<span><small>Frase no site, abaixo de “${esc(g.c.name)}”:</small> “${esc(g.c.description)}”</span>
+            <button class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ImperadorAdmin.editarFrase(${jsq(g.c.id)})">${I('edit', 14)} Editar frase</button>
+            <button class="adm-btn adm-btn-danger-ghost adm-btn-sm" onclick="ImperadorAdmin.tirarFrase(${jsq(g.c.id)})">${I('x', 14)} Tirar do site</button>`
+            : `<span><small>Sem frase no site para “${esc(g.c.name)}”.</small></span>
+            <button class="adm-btn adm-btn-ghost adm-btn-sm" onclick="ImperadorAdmin.editarFrase(${jsq(g.c.id)})">${I('plus', 14)} Colocar frase</button>`}
+        </div>` : ''}
         <div class="adm-section-title adm-dish-cat"><h4>${esc(g.c.name)} <small>${g.itens.filter(i => i.available !== false).length}/${g.itens.length} ligados</small></h4>
           ${editPrice && g.c.id !== '_outros' ? `<div class="adm-dish-bulk adm-sec-tools">
             <button class="adm-btn adm-btn-primary adm-btn-sm" onclick="ImperadorAdmin.novoItemNaSecao(${jsq(g.c.id)})">${I('plus', 14)} Adicionar item</button>
@@ -2385,6 +2392,27 @@ Corona 24x600ml 3 un x 235,00 = 705,00
   }
   function salvarSecao(id) {
     act('categoria_salvar', { id, name: val('secName'), description: val('secDesc') });
+  }
+  // Frase da seção no site (ex.: "Todo combo acompanha 5 Red Bull...")
+  function editarFrase(id) {
+    const c = (S().categories || []).find(x => x.id === id);
+    if (!c) return;
+    openModal({
+      title: 'Frase da seção no site', subtitle: esc(c.name), icon: 'globe', size: 'sm',
+      body: `<div class="adm-form">
+        <label class="adm-field"><span>Aparece no site e no cardápio, logo abaixo de “${esc(c.name)}”</span>
+          <textarea id="fraseTxt" rows="4" maxlength="200" placeholder="Ex.: Todo combo acompanha 5 Red Bull e 5 gelos de coco.">${esc(c.description || '')}</textarea>
+          <small>Deixe em branco para não mostrar nenhuma frase.</small></label>
+      </div>`,
+      footer: `<button class="adm-btn adm-btn-ghost" onclick="ImperadorAdmin.closeModal()">Cancelar</button>
+        <button class="adm-btn adm-btn-primary" onclick="ImperadorAdmin.act('categoria_frase',{id:${jsq(id)},description:document.getElementById('fraseTxt').value})">${I('save', 16)} Salvar</button>`,
+    });
+    setTimeout(() => { const el = document.getElementById('fraseTxt'); if (el) el.focus(); }, 50);
+  }
+  async function tirarFrase(id) {
+    const c = (S().categories || []).find(x => x.id === id);
+    if (!c || !(await ImperadorUI.ask(`Tirar do site a frase de “${c.name}”?\n\n“${c.description}”`))) return;
+    act('categoria_frase', { id, description: '' }, { close: false });
   }
   async function excluirSecao(id) {
     const st = S();
@@ -3707,7 +3735,7 @@ Corona 24x600ml 3 un x 235,00 = 705,00
   }
 
   return {
-    trocarFoto, salvarPreco, editarItem, salvarItem, novoItemNaSecao, excluirItem, editarSecao, salvarSecao, excluirSecao, render, afterRender, isLoggedIn, me, can, level, applyServer, refresh, sessionInvalid: expire, setView, act, closeModal, openModal,
+    trocarFoto, salvarPreco, editarItem, salvarItem, novoItemNaSecao, excluirItem, editarSecao, salvarSecao, editarFrase, tirarFrase, excluirSecao, render, afterRender, isLoggedIn, me, can, level, applyServer, refresh, sessionInvalid: expire, setView, act, closeModal, openModal,
     doLogin, logout, togglePass, openPasswordModal, savePassword,
     openReceipt, dSet, rowSet, rowNP, rowProduct, rowAdd, rowDel, saveReceipt, deleteReceipt, viewReceipt, reviewReceipt,
     openProduct, saveProduct, openTransfer, trRoute, trPreview, doTransfer, openAdjust,

@@ -943,3 +943,10 @@ html[data-theme="light"] .adm-main::after { opacity: .07; }
 .adm-entrega-taxa input { width: 140px; }
 .adm-entrega-nota { color: var(--adm-dim); font-size: .78rem; display: flex; gap: 5px; align-items: center; }
 @media (max-width: 640px) { .adm-entrega-info { grid-template-columns: 1fr; } .adm-entrega-taxa > * { flex: 1; } .adm-entrega-taxa input { width: 100%; } }
+
+/* Frase da seção no site (Cardápio do dia) */
+.adm-sec-frase { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 14px 0 -4px; padding: 9px 12px; border-radius: 11px;
+  background: rgba(212,175,55,.07); border: 1px dashed rgba(212,175,55,.35); color: #d4af37; font-size: .86rem; }
+.adm-sec-frase span { flex: 1; min-width: 200px; color: var(--adm-fg, #eef0f4); }
+.adm-sec-frase small { display: block; color: var(--adm-dim); font-size: .74rem; }
+.adm-sec-frase.vazia { background: transparent; }

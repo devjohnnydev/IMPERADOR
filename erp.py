@@ -1357,6 +1357,15 @@ def acao_categoria_salvar(estado: Dict, p: Dict, user: Dict) -> str:
     return f"Seção “{nome}” criada. Agora adicione os itens dela." if criada else f"Seção “{nome}” salva."
 
 
+def acao_categoria_frase(estado: Dict, p: Dict, user: Dict) -> str:
+    """Só a frase que aparece no site abaixo do nome da seção (vazia = some do site)."""
+    cat = next((c for c in estado.get("categories", []) or [] if c.get("id") == _txt(p.get("id"), 40)), None)
+    if not cat:
+        raise ErroNegocio("Seção não encontrada.")
+    cat["description"] = _txt(p.get("description"), 200)
+    return f"Frase de “{cat.get('name')}” salva no site." if cat["description"] else f"Frase de “{cat.get('name')}” retirada do site."
+
+
 def acao_categoria_mover(estado: Dict, p: Dict, user: Dict) -> str:
     """Sobe/desce a seção no cardápio. Seções antigas (ordem 100+) continuam no fim."""
     todas = estado.get("categories", []) or []
@@ -2066,6 +2075,7 @@ ACOES: Dict[str, Tuple[str, str, Callable]] = {
     "bebida_excluir": ("produtos", "edit", acao_bebida_excluir),
     "categoria_visivel": ("produtos", "use", acao_categoria_visivel),
     "categoria_salvar": ("produtos", "edit", acao_categoria_salvar),
+    "categoria_frase": ("produtos", "edit", acao_categoria_frase),
     "categoria_mover": ("produtos", "edit", acao_categoria_mover),
     "categoria_excluir": ("produtos", "edit", acao_categoria_excluir),
     "item_excluir": ("produtos", "edit", acao_item_excluir),
